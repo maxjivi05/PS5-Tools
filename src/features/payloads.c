@@ -3591,7 +3591,7 @@ static int autoload_lists(al_list *out, int max)
     return n;
 }
 
-static int autoload_add_to(const char *virt_dir, const char *src, const char *fname, int wait_ms, int *added, char *err, size_t cap)
+static int autoload_add_to(const char *virt_dir, const char *src, const char *fname, int wait_ms, int front, int *added, char *err, size_t cap)
 {
     char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX], dst[PS5T_PATH_MAX];
     ps5t_path(dir, sizeof(dir), "%s", virt_dir);
@@ -3613,7 +3613,11 @@ static int autoload_add_to(const char *virt_dir, const char *src, const char *fn
     if (!(exists && autoload_has_line(text, fname))) {
         sbuf out;
         sb_init(&out);
+        if (front)
+            sb_printf(&out, "%s\n", fname);
         if (exists && len) {
+            if (front && wait_ms > 0)
+                sb_printf(&out, "!%d\n", wait_ms);
             sb_puts(&out, text);
             if (text[len - 1] != '\n')
                 sb_putc(&out, '\n');
@@ -3621,10 +3625,11 @@ static int autoload_add_to(const char *virt_dir, const char *src, const char *fn
             backup_name(dir, bak, sizeof(bak));
             if (fs_copy(path, bak, 0644) != 0)
                 rc = -1;
-            if (wait_ms > 0)
+            if (!front && wait_ms > 0)
                 sb_printf(&out, "!%d\n", wait_ms);
         }
-        sb_printf(&out, "%s\n", fname);
+        if (!front)
+            sb_printf(&out, "%s\n", fname);
         if (rc == 0)
             rc = fs_write_atomic(path, out.p, out.len, 0644);
         sb_free(&out);
@@ -3676,7 +3681,7 @@ static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap
     int added = 0, entries = 0;
     for (int i = 0; i < nl; i++) {
         int one = 0;
-        if (autoload_add_to(lists[i].dir, src, fname, 0, &one, err, cap) != 0)
+        if (autoload_add_to(lists[i].dir, src, fname, 0, 0, &one, err, cap) != 0)
             return -1;
         if (i == 0)
             added = one;
@@ -3694,6 +3699,7 @@ static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap
 }
 
 #define AUTOLOAD_WAIT_MS 30000
+#define KERNEL_WAIT_MS 3000
 
 static int line_is(const char *p, size_t len, const char *want)
 {
@@ -3719,19 +3725,24 @@ static int autoload_remove_from(const char *virt_dir, const char *fname, char *e
         free(text);
         return 0;
     }
-    char wait[16];
+    char wait[16], kwait[16];
     snprintf(wait, sizeof(wait), "!%d", AUTOLOAD_WAIT_MS);
+    snprintf(kwait, sizeof(kwait), "!%d", KERNEL_WAIT_MS);
     sbuf out;
     sb_init(&out);
     const char *held = NULL;
     size_t held_len = 0;
+    int after = 0;
     for (const char *p = text; p && *p;) {
         const char *end = strchr(p, '\n');
         size_t n = end ? (size_t)(end - p) + 1 : strlen(p);
         size_t body = end ? (size_t)(end - p) : n;
+        int was_after = after;
+        after = 0;
         if (line_is(p, body, fname)) {
             held = NULL;
-        } else {
+            after = 1;
+        } else if (!was_after || !line_is(p, body, kwait)) {
             if (held)
                 sb_putn(&out, held, held_len);
             held = NULL;
@@ -3885,15 +3896,27 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         }
         items[n++] = c.autoload[i];
     }
+    pl_source me;
+    int kernel = get_source(a->id, &me) == 0 && me.kernel;
     if (a->on && !found) {
         if (n >= AUTOLOAD_MAX) {
             str_copy(err, cap, "error.bad_request");
             return -1;
         }
-        if (n > 0 && items[n - 1].delay_ms < AUTOLOAD_WAIT_MS)
-            items[n - 1].delay_ms = AUTOLOAD_WAIT_MS;
-        str_copy(items[n].id, sizeof(items[n].id), a->id);
-        items[n].delay_ms = 0;
+        if (kernel) {
+            int at = 0;
+            pl_source ks;
+            while (at < n && get_source(items[at].id, &ks) == 0 && ks.kernel)
+                at++;
+            memmove(&items[at + 1], &items[at], (size_t)(n - at) * sizeof(items[0]));
+            str_copy(items[at].id, sizeof(items[at].id), a->id);
+            items[at].delay_ms = at < n ? KERNEL_WAIT_MS : 0;
+        } else {
+            if (n > 0 && items[n - 1].delay_ms < AUTOLOAD_WAIT_MS)
+                items[n - 1].delay_ms = AUTOLOAD_WAIT_MS;
+            str_copy(items[n].id, sizeof(items[n].id), a->id);
+            items[n].delay_ms = 0;
+        }
         n++;
     }
     char ids[MAX_SOURCES][32];
@@ -3929,7 +3952,7 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         for (int k = 0; !a->on && k < npeers; k++)
             if (autoload_remove_from(lists[i].dir, peers[k], err, cap) != 0)
                 return -1;
-        if (!one && (a->on ? autoload_add_to(lists[i].dir, src, fname, AUTOLOAD_WAIT_MS, &one, err, cap) != 0
+        if (!one && (a->on ? autoload_add_to(lists[i].dir, src, fname, kernel ? KERNEL_WAIT_MS : AUTOLOAD_WAIT_MS, kernel, &one, err, cap) != 0
                            : autoload_remove_from(lists[i].dir, fname, err, cap) != 0))
             return -1;
     }
