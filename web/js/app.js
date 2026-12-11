@@ -22,6 +22,7 @@ const App = (() => {
     "payloads.load": "jobtype.payloads_load",
     "autoload.setup": "jobtype.autoload_setup",
     "autoload.self": "jobtype.autoload_self",
+    "boot.autoload": "jobtype.autoload_setup",
     "tile.install": "jobtype.tile_install",
     "tile.remove": "jobtype.tile_remove",
     "payloads.versions": "jobtype.payloads_versions",

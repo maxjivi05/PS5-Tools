@@ -55,7 +55,10 @@
     busy(true);
     say("launcher.starting");
     Net.startApp(false).then(function (up) {
-      if (up) return;
+      if (up) {
+        Net.openApp(false);
+        return;
+      }
       say("launcher.start_failed");
       busy(false);
     });

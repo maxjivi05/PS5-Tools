@@ -27,4 +27,12 @@ return async function (api) {
     say("launcher.start_failed");
     throw new Error("PS5-Tools did not start");
   }
+  say("launcher.running");
+  const open = document.getElementById("open");
+  if (open) {
+    open.textContent = L.t("launcher.open");
+    open.addEventListener("click", () => Net.openApp(fresh));
+    open.hidden = false;
+    open.focus();
+  }
 };

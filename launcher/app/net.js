@@ -40,11 +40,12 @@ window.Net = (function () {
     var url = LOADER + L.self + "?pipe=0" + (autoload ? "&args=--autoload" : "");
     return reach(url, 5000).then(function () {
       return poll(appUp, 20000, 700);
-    }).then(function (up) {
-      if (up) location.replace(APP + (autoload ? "?jb=1" : ""));
-      return up;
     });
   }
 
-  return { APP: APP, wait: wait, appUp: appUp, loaderUp: loaderUp, poll: poll, startApp: startApp };
+  function openApp(fresh) {
+    location.replace(APP + (fresh ? "?jb=1" : ""));
+  }
+
+  return { APP: APP, wait: wait, appUp: appUp, loaderUp: loaderUp, poll: poll, startApp: startApp, openApp: openApp };
 })();

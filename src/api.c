@@ -723,6 +723,16 @@ static void h_autoload_setup(http_ctx *c)
     reply_job(c, autoload_setup_submit());
 }
 
+static void h_autoload_toggle(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = autoload_toggle_submit(json_str(o, "id", ""), json_bool(o, "on", 0));
+    json_free(o);
+    reply_job(c, id);
+}
+
 static void h_autoload_self(http_ctx *c)
 {
     reply_job(c, autoload_self_submit());
@@ -864,6 +874,7 @@ static const http_route g_routes[] = {
     {"GET", "/api/autoload/preview", h_autoload_preview},
     {"POST", "/api/autoload/setup", h_autoload_setup},
     {"POST", "/api/autoload/self", h_autoload_self},
+    {"POST", "/api/autoload/toggle", h_autoload_toggle},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
     {"GET", "/api/icon", h_icon},

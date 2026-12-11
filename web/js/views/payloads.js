@@ -288,6 +288,14 @@ function sourceCard(s, all, ctx, rerender) {
   auto.addEventListener("change", () => saveFlag("auto_update", auto));
   const exp = s.type === "github" ? UI.toggle(!!s.experimental, { "aria-label": t("payloads.experimental") }) : null;
   if (exp) exp.addEventListener("change", () => saveFlag("experimental", exp, () => API.runJob("/api/payloads/check").then(rerender)));
+  const onBoot = s.kind !== "files" ? UI.toggle((ctx.config.autoload || []).some(x => x.id === s.id), { "aria-label": t("payloads.autoload_this") }) : null;
+  if (onBoot) onBoot.addEventListener("change", () => API.runJob("/api/autoload/toggle", { id: s.id, on: onBoot.checked }).then(r => {
+    UI.toast(r && r.applied ? t("common.saved") : t("autoload.not_applied"), r && r.applied ? "ok" : "warn");
+    return App.reload({ keepFocus: true });
+  }).catch(e => {
+    onBoot.checked = !onBoot.checked;
+    UI.toast(UI.errorText(e), "error");
+  }));
   const ghOff = s.experimental && !((ctx.status && ctx.status.github) || {}).linked;
   const badge = needsGh || ghOff ? { text: t("github.required"), kind: "warn" }
     : upd ? { text: t("payloads.update_available"), kind: "warn" }
@@ -299,6 +307,7 @@ function sourceCard(s, all, ctx, rerender) {
     notes,
     s.config ? configBlock(s, ctx) : null,
     el("label", { class: "field field-inline", style: "margin:14px 0 0" }, [el("span", { text: t("payloads.auto_this") }), auto]),
+    onBoot ? el("label", { class: "field field-inline", style: "margin:10px 0 0" }, [el("span", { text: t("payloads.autoload_this") }), onBoot]) : null,
     exp ? el("label", { class: "field field-inline", style: "margin:10px 0 0" }, [el("span", { text: t("payloads.experimental") }), exp]) : null
   ], { icon: s.kind === "files" ? "archive" : "chip", badge, actions: UI.menu(items, ctx, { small: true }) });
   card.dataset.source = s.id;

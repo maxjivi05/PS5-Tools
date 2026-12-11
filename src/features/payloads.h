@@ -33,6 +33,7 @@ int payloads_file(const char *id, char *out, size_t cap);
 int payloads_restart_self(char *err, size_t cap);
 int autoload_preview(sbuf *out);
 int autoload_setup_submit(void);
+int autoload_toggle_submit(const char *id, int on);
 int autoload_self_submit(void);
 void autoload_status_json(sbuf *out);
 void payloads_processes_json(sbuf *out);
