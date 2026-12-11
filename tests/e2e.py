@@ -1249,6 +1249,19 @@ def main():
         with urllib.request.urlopen(c.base + "/i18n/ja.json", timeout=5) as r:
             check("nav.home" in json.loads(r.read()), "locale served")
         check(c.get("/api/payloads")["restart"] == {"console": True, "self": False}, "restart recommended after update")
+        self_new = elf_blob("ps5-tools-9.9.9")
+        GH.extra["ps5tools"] = ("v9.9.9", "ps5-tools.elf", self_new)
+        srcs = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
+        for s in srcs:
+            if s["id"] == "ps5-tools":
+                s["repo"] = "test/ps5tools"
+        check(c.post("/api/payloads/sources", srcs)[0] == 200, "self source pointed at a test release")
+        j = c.job("/api/payloads/update", {"id": "ps5-tools"})
+        check(j["state"] == "done" and j["result"]["restart"] == "self", "self update asks for a restart %s" % j)
+        app = os.path.join(root, "data", "homebrew", "PS5-Tools", "eboot.elf")
+        check(open(app, "rb").read() == self_new, "self update replaces the home screen app's eboot.elf")
+        check(open(os.path.join(root, "data", "ps5_autoloader", "ps5-tools.elf"), "rb").read() == self_new or
+              not os.path.exists(os.path.join(root, "data", "ps5_autoloader", "ps5-tools.elf")), "self update refreshes the autoload copy")
         check(c.post("/api/system/reboot")[0] == 200, "console reboot accepted")
         check(c.post("/api/system/reboot")[0] == 409, "second power request refused while one is pending")
         proc.wait(timeout=20)

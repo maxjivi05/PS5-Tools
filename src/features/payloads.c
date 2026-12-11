@@ -1362,6 +1362,9 @@ static void self_autoload_refresh(void)
         if (strcmp(src, dst) != 0 && fs_is_file(dst) && fs_copy(src, dst, 0644) != 0)
             log_msg("autoload: could not refresh %s", dst);
     }
+    const char *app = plat_self_elf();
+    if (strcmp(src, app) != 0 && fs_is_file(app) && fs_copy(src, app, 0644) != 0)
+        log_msg("self: could not refresh %s", app);
     pldmgr_refresh(src, fname);
 }
 
