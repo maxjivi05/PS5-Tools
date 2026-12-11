@@ -1,0 +1,28 @@
+#ifndef PS5T_JOBS_H
+#define PS5T_JOBS_H
+
+#include "util.h"
+
+#define JOB_LANES 3
+#define LANE_CLOUD 0
+#define LANE_LOCAL 1
+#define LANE_LINK 2
+
+typedef struct job job;
+
+typedef int (*job_fn)(job *j, void *arg, sbuf *result, char *err_key, size_t err_cap);
+
+int jobs_start(void);
+void jobs_stop(void);
+int jobs_submit(const char *type, int lane, job_fn fn, void *arg, void (*free_arg)(void *));
+int jobs_submit_key(const char *type, const char *key, int lane, job_fn fn, void *arg, void (*free_arg)(void *));
+int jobs_cancel(int id);
+int jobs_active(const char *type);
+void jobs_to_json(sbuf *out, int only_id);
+
+void job_progress(job *j, int pct, const char *msg_key, const char *detail);
+int job_cancelled(const job *j);
+volatile int *job_cancel_flag(job *j);
+int job_id(const job *j);
+
+#endif

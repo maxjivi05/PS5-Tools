@@ -1,0 +1,11 @@
+#ifndef PS5T_API_H
+#define PS5T_API_H
+
+#include "net/httpd.h"
+
+const http_route *api_routes(int *n);
+const http_route *api_streams(int *n);
+int api_guard(http_ctx *c);
+int api_power_action(void);
+
+#endif

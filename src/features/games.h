@@ -1,0 +1,10 @@
+#ifndef PS5T_GAMES_H
+#define PS5T_GAMES_H
+
+#include "../core/util.h"
+
+int games_scan_submit(void);
+int games_uninstall_submit(const char *title);
+int games_sfo_title(const char *sfo_path, char *out, size_t cap);
+
+#endif

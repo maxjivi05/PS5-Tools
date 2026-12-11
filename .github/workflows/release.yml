@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build dependencies
+        run: git submodule update --init --recursive third_party
+      - name: Tag matches VERSION
+        if: github.ref_type == 'tag'
+        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - name: Release tag
+        id: tag
+        run: echo "name=v$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install -y cmake openssh-client sshpass p7zip-full samba clang-18 lld-18 wget unzip zip
+      - name: Checks and tests
+        run: make check && python3 tools/gen_credits.py --check && make test
+      - name: Install ps5-payload-sdk
+        run: |
+          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q -d /opt ps5-payload-sdk.zip
+      - name: Build
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GITHUB_CLIENT_ID: ${{ secrets.PS5T_GITHUB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_ID: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_SECRET: ${{ secrets.GDRIVE_WEB_CLIENT_SECRET }}
+        run: make dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android components
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;27.3.13750724" > /dev/null
+      - name: Build Android app
+        working-directory: android
+        env:
+          GDRIVE_WEB_CLIENT_ID: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
+        run: ./gradlew --no-daemon testReleaseUnitTest :app:assembleRelease
+      - name: Sign Android app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
+          apk="PS5-Tools-Remote-$name.apk"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$tools/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "dist/$apk" "$RUNNER_TEMP/aligned.apk"
+          rm -f "$RUNNER_TEMP/release.jks" "dist/$apk.idsig"
+          "$tools/apksigner" verify "dist/$apk"
+          cd dist && sha256sum "$apk" >> SHA256SUMS
+      - name: Keep build output
+        if: github.ref_type != 'tag' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS5-Tools-${{ steps.tag.outputs.name }}
+          path: |
+            dist/ps5-tools.elf
+            dist/PS5-Tools-homebrew-*.zip
+            dist/PS5-Tools-Remote-*.apk
+            dist/SHA256SUMS
+          if-no-files-found: error
+      - name: Publish release
+        if: github.ref_type == 'tag' || inputs.publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/ps5-tools.elf
+            dist/PS5-Tools-homebrew-*.zip
+            dist/PS5-Tools-Remote-*.apk
+            dist/SHA256SUMS

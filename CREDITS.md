@@ -1,0 +1,55 @@
+# Credits
+
+PS5-Tools wouldn't exist without these projects and the people behind them. The same list is in the app under
+About.
+
+| Project | Author | Used for | License | Link |
+| --- | --- | --- | --- | --- |
+| BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
+| chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
+| curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
+| DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
+| etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
+| ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
+| Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
+| kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
+| kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
+| kstuff-lite (dr builds) | drakmor | Default download source | Not stated | <https://github.com/drakmor/kstuff-lite> |
+| libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
+| libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
+| lwIP | lwIP contributors | TCP for remote access | BSD-3-Clause | <https://savannah.nongnu.org/projects/lwip/> |
+| Mbed TLS | Mbed TLS contributors | TLS for HTTPS | Apache-2.0 | <https://github.com/Mbed-TLS/mbedtls> |
+| Monocypher | Loup Vaillant and contributors | Cryptography for remote access | CC0-1.0 / BSD-2-Clause | <https://monocypher.org> |
+| Mozilla CA certificate list | Mozilla, extracted by the curl project | Trusted certificate authorities | MPL-2.0 | <https://curl.se/docs/caextract.html> |
+| Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
+| playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
+| ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
+| PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
+| PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
+| PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
+| ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
+| ps5-unified-autoloader | itsPLK | autoload.txt format | GPL-3.0 | <https://github.com/itsPLK/ps5-unified-autoloader> |
+| PS5Upload | phantomptr | Save backup design and stability research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
+| PS5Upload issue #674 | wlczikadobaile-creator | Google Drive backup design idea | GPL-3.0 | <https://github.com/phantomptr/ps5upload/issues/674> |
+| PS5Upload Remote Play | phantomptr | Remote Play protocol research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
+| PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
+| QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
+| Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
+| Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
+| websrv | ps5-payload-dev | Homebrew launcher | GPL-3.0 | <https://github.com/ps5-payload-dev/websrv> |
+| WireGuard | WireGuard LLC | Remote access protocol | MIT | <https://git.zx2c4.com/wireguard-go> |
+| Wobkot | ufm42 | WebKit exploit and Relapse runtime (bundled) | MIT | <https://github.com/ufm42/wobkot> |
+| wolfSSH | wolfSSL Inc. | SSH and SFTP server, SFTP backups | GPL-3.0 | <https://github.com/wolfSSL/wolfssh> |
+| wolfSSL / wolfCrypt | wolfSSL Inc. | Cryptography for SSH | GPL-3.0 | <https://github.com/wolfSSL/wolfssl> |
+| XZ Utils (liblzma) | Lasse Collin and contributors | Archive support (zip, 7z, rar, tar, xz) | 0BSD | <https://github.com/tukaani-project/xz> |
+| Y2JB | Gezine | Jailbreak entry point | MIT | <https://github.com/Gezine/Y2JB> |
+| Y2JB Autoloader | itsPLK | autoload.txt format | GPL-3.0 / MIT | <https://github.com/itsPLK/ps5-y2jb-autoloader> |
+| zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
+
+The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
+without a network. Every other payload is downloaded on the console from the sources you choose. See
+[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
+
+Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)
+and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files.

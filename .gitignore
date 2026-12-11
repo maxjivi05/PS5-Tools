@@ -1,0 +1,6 @@
+/build/
+/dist/
+/oauth.mk
+/tests/test_core
+/tests/test_rp
+/tests/test_rp_av

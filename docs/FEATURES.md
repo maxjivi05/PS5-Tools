@@ -1,0 +1,71 @@
+# Features
+
+## Save backups
+
+- Sign in to Google Drive by scanning a QR code on the console. PS5-Tools only asks for access to the files it creates.
+- Backups run on the console on a schedule you pick (every 5 minutes up to once a day). No PC or phone needs to be on.
+  **Back up now** and **Restore** are one tap each.
+- It backs up PS5 saves and PS4 saves for every user on the console, and only uploads saves that changed.
+- A game that's running can still be backed up: once its save has sat untouched for 3 minutes, PS5-Tools copies it.
+  If the save changes while it's being read, that copy is thrown away and tried again later. Turn off
+  **Back up during play** if you'd rather wait until the game is closed.
+- Backups are tar files in `PS5 Saves/<user>/<title>/` on your Drive. You choose how many versions to keep.
+- Before a restore, PS5-Tools makes a local copy of the current save and puts it back if anything goes wrong.
+- **Recent backups** shows every upload, including the ones that failed and why.
+- You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
+
+## Payloads
+
+- Keeps kstuff, etaHEN and other payloads up to date. Each source follows its newest release, and you can pin or roll
+  back to any older version.
+- Sources can be GitHub releases, GitHub Actions test builds, or a plain download link. Test builds need a GitHub
+  sign-in (QR code or a personal access token).
+- Archives (zip, 7z, rar, tar and so on) are unpacked for you. A source can also drop files into a folder, for example
+  the Y2JB autoloader's `download0.dat`.
+- Every download shows its SHA-256, and it's checked against GitHub's digest when GitHub publishes one.
+- A built-in catalog has the common community payloads (elfldr, websrv, ftpsrv, Payload Manager, ShadowMountPlus and
+  more). Nothing is downloaded until you pick it.
+- Each card shows whether the payload is running, its release notes, and what an update brings. Background services can
+  be stopped from their card.
+- **Relapse setup** writes an `autoload.txt` so kstuff and PS5-Tools load by themselves after every jailbreak. An
+  existing file is backed up first.
+
+## Games
+
+- Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.
+- Uninstalls through the console's own installer. A running game can't be removed.
+
+## Toolbox
+
+- File manager: browse every drive, upload and download (resumable), copy, move, rename, delete, edit text files, unpack
+  and create archives, and send an ELF straight to the loader.
+- System folders such as `/system` and `/preinst` are read-only everywhere in PS5-Tools, and device files are never
+  opened. See [stability notes](RESEARCH.md#6-stability).
+- FTP server on port 2121 and SSH/SFTP with a shell on port 2222, both behind a username and password you set.
+- Optional password for the web interface itself.
+
+## Home screen app
+
+A PS5-Tools tile under Media that works after a restart, even before you've jailbroken. See
+[Home screen app](INSTALL.md#home-screen-app).
+
+## Remote access
+
+- Reach the console from anywhere over your own Tailscale network. There's no Tailscale app on the PS5: turn it on in
+  **Servers**, scan the code and sign in.
+- Only the web interface, SSH (if on), Remote Play, Orbit Store and the web pages of running payloads are reachable.
+
+## PS5-Tools Remote (Android)
+
+- Finds consoles on your Wi-Fi and installs PS5-Tools with one tap.
+- Opens PS5-Tools, Orbit Store and payload web pages as tabs, at home or away over Tailscale. If the console can't be
+  reached, the app says why and offers the fix.
+- Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
+- Orbit Store downloads show up as notifications with progress.
+
+## Everywhere
+
+- Works with the controller in the PS5 browser: D-pad or left stick to move, Cross to select, Circle to go back, L1 and
+  R1 to switch tabs.
+- Works on phones and tablets on the same network.
+- English, Deutsch, Español, Français and 日本語.

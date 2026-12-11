@@ -1,0 +1,289 @@
+[
+  {
+    "name": "BearSSL",
+    "author": "Thomas Pornin",
+    "url": "https://www.bearssl.org",
+    "license": "MIT",
+    "role": "credit.role.remote_tls"
+  },
+  {
+    "name": "chiaki-ng",
+    "author": "Street Pea and chiaki contributors",
+    "url": "https://github.com/streetpea/chiaki-ng",
+    "license": "AGPL-3.0",
+    "role": "credit.role.remoteplay"
+  },
+  {
+    "name": "curl / libcurl",
+    "author": "Daniel Stenberg and contributors",
+    "url": "https://github.com/curl/curl",
+    "license": "curl",
+    "role": "credit.role.https"
+  },
+  {
+    "name": "elfldr",
+    "author": "ps5-payload-dev",
+    "url": "https://github.com/ps5-payload-dev/elfldr",
+    "license": "GPL-3.0",
+    "role": "credit.role.elfldr"
+  },
+  {
+    "name": "etaHEN",
+    "author": "etaHEN team",
+    "url": "https://github.com/etaHEN/etaHEN",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "ftpsrv",
+    "author": "ps5-payload-dev",
+    "url": "https://github.com/ps5-payload-dev/ftpsrv",
+    "license": "GPL-3.0",
+    "role": "credit.role.reference"
+  },
+  {
+    "name": "Google Play services Auth",
+    "author": "Google",
+    "url": "https://developers.google.com/identity/authorization/android",
+    "license": "Android SDK License",
+    "role": "credit.role.phone_signin"
+  },
+  {
+    "name": "kstuff-lite",
+    "author": "EchoStretch",
+    "url": "https://github.com/EchoStretch/kstuff-lite",
+    "license": "credit.license_unstated",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "kstuff-lite (dr builds)",
+    "author": "drakmor",
+    "url": "https://github.com/drakmor/kstuff-lite",
+    "license": "credit.license_unstated",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "libarchive",
+    "author": "libarchive contributors",
+    "url": "https://github.com/libarchive/libarchive",
+    "license": "BSD-2-Clause",
+    "role": "credit.role.archives"
+  },
+  {
+    "name": "libsmb2",
+    "author": "Ronnie Sahlberg and contributors",
+    "url": "https://github.com/sahlberg/libsmb2",
+    "license": "LGPL-2.1",
+    "role": "credit.role.smb"
+  },
+  {
+    "name": "lwIP",
+    "author": "lwIP contributors",
+    "url": "https://savannah.nongnu.org/projects/lwip/",
+    "license": "BSD-3-Clause",
+    "role": "credit.role.remote_tcp"
+  },
+  {
+    "name": "Mbed TLS",
+    "author": "Mbed TLS contributors",
+    "url": "https://github.com/Mbed-TLS/mbedtls",
+    "license": "Apache-2.0",
+    "role": "credit.role.tls"
+  },
+  {
+    "name": "Monocypher",
+    "author": "Loup Vaillant and contributors",
+    "url": "https://monocypher.org",
+    "license": "CC0-1.0 / BSD-2-Clause",
+    "role": "credit.role.remote_crypto"
+  },
+  {
+    "name": "Mozilla CA certificate list",
+    "author": "Mozilla, extracted by the curl project",
+    "url": "https://curl.se/docs/caextract.html",
+    "license": "MPL-2.0",
+    "role": "credit.role.ca_bundle"
+  },
+  {
+    "name": "Orbit Store",
+    "author": "saawant12",
+    "url": "https://github.com/saawant12/orbit-store-ps5",
+    "license": "GPL-3.0",
+    "role": "credit.role.stability"
+  },
+  {
+    "name": "playactor",
+    "author": "Daniel Leong",
+    "url": "https://github.com/dhleong/playactor",
+    "license": "ISC",
+    "role": "credit.role.rp_keys"
+  },
+  {
+    "name": "ps4jb2 / kstuff",
+    "author": "sleirsgoevy",
+    "url": "https://github.com/sleirsgoevy/ps4jb2",
+    "license": "credit.license_unstated",
+    "role": "credit.role.kstuff_origin"
+  },
+  {
+    "name": "PS5 Payload Manager",
+    "author": "itsPLK",
+    "url": "https://github.com/itsPLK/ps5-payload-manager",
+    "license": "GPL-3.0",
+    "role": "credit.role.pldmgr"
+  },
+  {
+    "name": "PS5 WebKit Autoloader",
+    "author": "itsPLK",
+    "url": "https://github.com/itsPLK/ps5-webkit-autoloader",
+    "license": "GPL-3.0",
+    "role": "credit.role.webkit_autoloader"
+  },
+  {
+    "name": "ps5-payload-sdk",
+    "author": "ps5-payload-dev",
+    "url": "https://github.com/ps5-payload-dev/sdk",
+    "license": "GPL-3.0",
+    "role": "credit.role.sdk"
+  },
+  {
+    "name": "ps5-unified-autoloader",
+    "author": "itsPLK",
+    "url": "https://github.com/itsPLK/ps5-unified-autoloader",
+    "license": "GPL-3.0",
+    "role": "credit.role.autoload"
+  },
+  {
+    "name": "PS5Upload",
+    "author": "phantomptr",
+    "url": "https://github.com/phantomptr/ps5upload",
+    "license": "GPL-3.0",
+    "role": "credit.role.design_stability"
+  },
+  {
+    "name": "PS5Upload issue #674",
+    "author": "wlczikadobaile-creator",
+    "url": "https://github.com/phantomptr/ps5upload/issues/674",
+    "license": "GPL-3.0",
+    "role": "credit.role.drive_design"
+  },
+  {
+    "name": "PS5Upload Remote Play",
+    "author": "phantomptr",
+    "url": "https://github.com/phantomptr/ps5upload",
+    "license": "GPL-3.0",
+    "role": "credit.role.remoteplay"
+  },
+  {
+    "name": "PS5Upload tailnet",
+    "author": "phantomptr",
+    "url": "https://github.com/phantomptr/ps5upload/tree/main/tailnet",
+    "license": "GPL-3.0",
+    "role": "credit.role.remote"
+  },
+  {
+    "name": "QR Code generator library",
+    "author": "Project Nayuki",
+    "url": "https://github.com/nayuki/QR-Code-generator",
+    "license": "MIT",
+    "role": "credit.role.qr"
+  },
+  {
+    "name": "Relapse",
+    "author": "ntfargo, Sonic_Iso, ufm42",
+    "url": "https://github.com/ntfargo/Relapse-Exploit",
+    "license": "MIT",
+    "role": "credit.role.jailbreak"
+  },
+  {
+    "name": "Tailscale",
+    "author": "Tailscale Inc & contributors",
+    "url": "https://github.com/tailscale/tailscale",
+    "license": "BSD-3-Clause",
+    "role": "credit.role.remote_protocol"
+  },
+  {
+    "name": "websrv",
+    "author": "ps5-payload-dev",
+    "url": "https://github.com/ps5-payload-dev/websrv",
+    "license": "GPL-3.0",
+    "role": "credit.role.websrv"
+  },
+  {
+    "name": "WireGuard",
+    "author": "WireGuard LLC",
+    "url": "https://git.zx2c4.com/wireguard-go",
+    "license": "MIT",
+    "role": "credit.role.remote_protocol"
+  },
+  {
+    "name": "wolfSSH",
+    "author": "wolfSSL Inc.",
+    "url": "https://github.com/wolfSSL/wolfssh",
+    "license": "GPL-3.0",
+    "role": "credit.role.ssh"
+  },
+  {
+    "name": "wolfSSL / wolfCrypt",
+    "author": "wolfSSL Inc.",
+    "url": "https://github.com/wolfSSL/wolfssl",
+    "license": "GPL-3.0",
+    "role": "credit.role.crypto"
+  },
+  {
+    "name": "XZ Utils (liblzma)",
+    "author": "Lasse Collin and contributors",
+    "url": "https://github.com/tukaani-project/xz",
+    "license": "0BSD",
+    "role": "credit.role.archives"
+  },
+  {
+    "name": "Y2JB",
+    "author": "Gezine",
+    "url": "https://github.com/Gezine/Y2JB",
+    "license": "MIT",
+    "role": "credit.role.jailbreak"
+  },
+  {
+    "name": "Y2JB Autoloader",
+    "author": "itsPLK",
+    "url": "https://github.com/itsPLK/ps5-y2jb-autoloader",
+    "license": "GPL-3.0 / MIT",
+    "role": "credit.role.autoload"
+  },
+  {
+    "name": "zlib",
+    "author": "Jean-loup Gailly and Mark Adler",
+    "url": "https://github.com/madler/zlib",
+    "license": "Zlib",
+    "role": "credit.role.archives"
+  },
+  {
+    "name": "PS5 WebKit Remote Loader",
+    "author": "itsPLK",
+    "url": "https://github.com/itsPLK/ps5-webkit-remote-loader",
+    "license": "MIT",
+    "role": "credit.role.launcher"
+  },
+  {
+    "name": "Wobkot",
+    "author": "ufm42",
+    "url": "https://github.com/ufm42/wobkot",
+    "license": "MIT",
+    "role": "credit.role.webkit"
+  },
+  {
+    "name": "kexp",
+    "author": "ufm42, itsPLK",
+    "url": "https://github.com/itsPLK/ps5-kexp",
+    "license": "MIT",
+    "role": "credit.role.kexp"
+  },
+  {
+    "name": "DroidDeck",
+    "author": "Droid-Deck",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.pad_art"
+  }
+]

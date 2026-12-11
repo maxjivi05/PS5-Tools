@@ -1,0 +1,138 @@
+package dev.ps5tools.remote
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import dev.ps5tools.remote.data.Addresses
+import dev.ps5tools.remote.data.PeerScanner
+import dev.ps5tools.remote.data.SettingsStore
+import dev.ps5tools.remote.orbit.DownloadNotifier
+import dev.ps5tools.remote.orbit.OrbitWatcher
+import dev.ps5tools.remote.tailnet.NetworkWatch
+import dev.ps5tools.remote.tailnet.TailnetManager
+import dev.ps5tools.remote.tailnet.TailnetService
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+
+data class KeepAlive(val tunnel: Boolean, val downloads: Int, val downloadsConsole: String? = null) {
+    val service: Boolean get() = downloads > 0
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class App : Application() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    lateinit var store: SettingsStore
+        private set
+    lateinit var tailnet: TailnetManager
+        private set
+    lateinit var orbit: OrbitWatcher
+        private set
+    lateinit var keepAlive: StateFlow<KeepAlive>
+        private set
+
+    private val _remote = MutableStateFlow<Boolean?>(null)
+    val remote: StateFlow<Boolean?> = _remote.asStateFlow()
+    private val visible = MutableStateFlow(false)
+    private val _notificationAsks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val notificationAsks: SharedFlow<Unit> = _notificationAsks.asSharedFlow()
+    private var started = 0
+
+    override fun onCreate() {
+        super.onCreate()
+        store = SettingsStore(this)
+        val hostname = Addresses.hostname(Build.MODEL ?: "")
+        tailnet = TailnetManager(File(filesDir, "tailnet")) { hostname }
+        orbit = OrbitWatcher(scope, store, tailnet, DownloadNotifier(this), visible)
+        val present = visible.transformLatest { shown ->
+            if (!shown) delay(AWAY_GRACE_MS)
+            emit(shown)
+        }.distinctUntilChanged()
+        keepAlive = combine(_remote, present, orbit.active, orbit.activeConsole) { remote, here, downloads, console ->
+            KeepAlive(tunnel = remote == true && (here || downloads > 0), downloads = downloads, downloadsConsole = console)
+        }.stateIn(scope, SharingStarted.Eagerly, KeepAlive(tunnel = false, downloads = 0))
+        val network = NetworkWatch(this, tailnet)
+        scope.launch {
+            keepAlive.map { it.tunnel }.distinctUntilChanged().collect { on ->
+                if (on) {
+                    tailnet.startAsync()
+                    network.start()
+                } else {
+                    network.stop()
+                    tailnet.stopAsync()
+                }
+            }
+        }
+        PeerScanner(scope, tailnet, store).start()
+        orbit.start()
+        scope.launch {
+            val saved = store.remoteAccess.first()
+            _remote.compareAndSet(null, saved)
+        }
+        scope.launch {
+            combine(keepAlive, visible) { state, shown -> state.service && shown }.distinctUntilChanged().collect { need ->
+                if (need) TailnetService.start(this@App)
+            }
+        }
+        registerActivityLifecycleCallbacks(Visibility())
+    }
+
+    fun askForNotifications() {
+        _notificationAsks.tryEmit(Unit)
+    }
+
+    fun setRemoteAccess(on: Boolean) {
+        _remote.value = on
+        scope.launch { store.setRemoteAccess(on) }
+    }
+
+    fun signOut() {
+        _remote.value = false
+        tailnet.signOutAsync()
+        scope.launch {
+            store.setRemoteAccess(false)
+            store.clearProbes()
+        }
+    }
+
+    private inner class Visibility : ActivityLifecycleCallbacks {
+        override fun onActivityStarted(activity: Activity) {
+            started++
+            visible.value = true
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            started = (started - 1).coerceAtLeast(0)
+            visible.value = started > 0
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+}
+
+fun Context.app(): App = applicationContext as App
+
+private const val AWAY_GRACE_MS = 30_000L

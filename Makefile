@@ -1,0 +1,189 @@
+VERSION := $(shell cat VERSION)
+TARGET ?= ps5
+BUILD := build/$(TARGET)
+DEPS := $(BUILD)/deps
+PS5_HOST ?= ps5
+PS5_PORT ?= 9021
+PYTHON ?= python3
+
+SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) \
+              src/net/https_common.c src/net/https_curl.c src/net/dnsfb.c src/net/httpd.c src/net/oauth_device.c src/platform/platform_common.c
+WEB_FILES := $(shell find web -type f)
+LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-webkit-remote-loader/src third_party/ps5-webkit-remote-loader/offsets third_party/ps5-webkit-remote-loader/shared third_party/ps5-webkit-remote-loader/payloads third_party/ps5-webkit-remote-loader/vendor/wobkot/src -type f 2>/dev/null)
+GEN := $(BUILD)/gen/assets.c
+DEPS_STAMP := $(DEPS)/lib/libcurl.a
+
+-include oauth.mk
+
+DEFS := -DPS5T_VERSION=\"$(VERSION)\"
+ifneq ($(GDRIVE_CLIENT_ID),)
+DEFS += -DPS5T_GDRIVE_CLIENT_ID=\"$(GDRIVE_CLIENT_ID)\"
+endif
+ifneq ($(GDRIVE_CLIENT_SECRET),)
+DEFS += -DPS5T_GDRIVE_CLIENT_SECRET=\"$(GDRIVE_CLIENT_SECRET)\"
+endif
+ifneq ($(GDRIVE_WEB_CLIENT_ID),)
+DEFS += -DPS5T_GDRIVE_WEB_CLIENT_ID=\"$(GDRIVE_WEB_CLIENT_ID)\"
+endif
+ifneq ($(GDRIVE_WEB_CLIENT_SECRET),)
+DEFS += -DPS5T_GDRIVE_WEB_CLIENT_SECRET=\"$(GDRIVE_WEB_CLIENT_SECRET)\"
+endif
+ifneq ($(GITHUB_CLIENT_ID),)
+DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
+endif
+
+TP_SRC :=
+TP_CFLAGS :=
+-include toolbox.mk
+-include smb.mk
+
+ifeq ($(TARGET),host)
+CC := cc
+SRC := $(SRC_COMMON) src/platform/platform_host.c
+CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread
+LDLIBS := -pthread
+OUT := $(BUILD)/ps5-tools
+else
+ifdef PS5_PAYLOAD_SDK
+include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
+else
+CC = $(error PS5_PAYLOAD_SDK is undefined, install https://github.com/ps5-payload-dev/sdk or run make TARGET=host)
+endif
+SRC := $(SRC_COMMON) src/platform/platform_ps5.c
+CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
+LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
+OUT := $(BUILD)/ps5-tools.elf
+CRT_DIR := third_party/ps5upload/payload/third_party/sdk-crt
+CRT_NAMES := crt syscall klog nid kernel rtld rtld_so rtld_sprx rtld_payload rtld_dlfcn mdbg patch kernel_procio kernel_iommu _start
+CRT_OBJ := $(addprefix $(BUILD)/crt/,$(addsuffix .o,$(CRT_NAMES)))
+CRT1 := $(BUILD)/crt/crt1.o
+CRT_CC := $(PS5_PAYLOAD_SDK)/bin/clang
+CRT_LD := $(shell $(PS5_PAYLOAD_SDK)/bin/prospero-llvm-config --bindir 2>/dev/null)/ld.lld
+CRT_CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -target x86_64-sie-ps5 -fno-plt -fno-stack-protector \
+              -fvisibility-nodllstorageclass=default -Wall -fms-extensions -Wno-microsoft-anon-tag -O1
+CRT_LINK := -nostartfiles
+endif
+
+TAILNET := third_party/ps5upload/tailnet
+TN_BUILD := $(abspath $(BUILD)/tailnet)
+TN_TARGET := $(if $(filter host,$(TARGET)),host,ps5)
+TN_LIBS := $(TN_BUILD)/libtailnet.a $(TN_BUILD)/liblwip.a $(TN_BUILD)/libbearssl.a
+
+CFLAGS += -I$(DEPS)/include -I$(TAILNET)/include $(TP_CFLAGS)
+LDLIBS := $(DEPS)/lib/libarchive.a $(DEPS)/lib/liblzma.a $(DEPS)/lib/libz.a $(DEPS)/lib/libcurl.a \
+          $(DEPS)/lib/libmbedtls.a $(DEPS)/lib/libmbedx509.a $(DEPS)/lib/libmbedcrypto.a \
+          $(DEPS)/lib/libeverest.a $(DEPS)/lib/libp256m.a $(LDLIBS)
+
+OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(BUILD)/obj/gen/launcher.o $(BUILD)/obj/gen/cacert.o $(BUILD)/obj/gen/icon0.o \
+       $(patsubst third_party/%.c,$(BUILD)/obj/tp/%.o,$(TP_SRC))
+DIST := dist
+HB := $(DIST)/homebrew/PS5-Tools
+
+.PHONY: all host deps test check homebrew dist send clean upstream-status upstream-update
+
+all: $(OUT)
+
+deps: $(DEPS_STAMP)
+
+$(DEPS_STAMP):
+	tools/build_deps.sh $(TARGET) $(DEPS)
+
+$(GEN): $(WEB_FILES) tools/gen_assets.py
+	$(PYTHON) tools/gen_assets.py web $@
+
+$(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(wildcard oauth.mk)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(DEFS) -c -o $@ $<
+
+$(BUILD)/obj/tp/%.o: third_party/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -w -c -o $@ $<
+
+$(BUILD)/gen/launcher.c: $(LAUNCHER_FILES) $(wildcard web/i18n/*.json) art/icon0.png src/platform/platform_ps5.c VERSION tools/gen_launcher.py tools/gen_assets.py
+	$(PYTHON) tools/gen_launcher.py $(BUILD)/launcher
+	$(PYTHON) tools/gen_assets.py $(BUILD)/launcher $@ g_launcher
+
+$(BUILD)/gen/cacert.c: src/net/cacert.pem tools/gen_blob.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_blob.py $< ps5t_cacert $@
+
+$(BUILD)/gen/icon0.c: art/icon0.png tools/gen_blob.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_blob.py $< ps5t_icon0 $@
+
+$(BUILD)/obj/gen/%.o: $(BUILD)/gen/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(OUT): $(OBJ) $(TN_LIBS) $(CRT1) Makefile
+	$(CC) $(CFLAGS) $(CRT_LINK) -o $@ $(OBJ) $(CRT1) $(TN_LIBS) $(LDLIBS)
+
+ifdef CRT1
+$(CRT1): $(CRT_OBJ)
+	$(CRT_LD) -m elf_x86_64 -r -o $@ $^
+
+$(BUILD)/crt/%.o: $(CRT_DIR)/%.c $(wildcard $(CRT_DIR)/*.h)
+	@mkdir -p $(dir $@)
+	$(CRT_CC) -c $(CRT_CFLAGS) -o $@ $<
+
+$(BUILD)/crt/%.o: $(CRT_DIR)/%.S
+	@mkdir -p $(dir $@)
+	$(CRT_CC) -c $(CRT_CFLAGS) -masm=intel -o $@ $<
+endif
+
+$(TN_LIBS): tailnet-libs
+
+.PHONY: tailnet-libs rptool
+tailnet-libs:
+	$(MAKE) -C $(TAILNET) TARGET=$(TN_TARGET) BUILD=$(TN_BUILD) WITH_MONO=1 lib
+
+host:
+	$(MAKE) TARGET=host
+
+RP_SRC := $(wildcard src/rp/*.c)
+
+rptool: $(RP_SRC) $(wildcard src/rp/*.h)
+	$(MAKE) TARGET=host
+	$(CC) -O2 -std=gnu11 -Wall -Wextra -pthread -Ibuild/host/deps/include -o build/host/rptool $(filter-out src/rp/rptool.c,$(RP_SRC)) src/rp/rptool.c build/host/deps/lib/libmbedcrypto.a
+
+test:
+	$(MAKE) TARGET=host
+	$(MAKE) -C tests
+	$(MAKE) TARGET=host rptool
+	$(PYTHON) tests/e2e.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_toolbox.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_tools.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_games.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_net.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_safety.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_dests.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_launcher.py build/host/ps5-tools
+
+upstream-status:
+	python3 tools/upstream.py status
+
+upstream-update:
+	python3 tools/upstream.py update $(NAME)
+
+check:
+	$(PYTHON) tools/check_i18n.py
+	$(PYTHON) tools/check_no_comments.py
+	for f in web/js/*.js web/js/views/*.js homebrew/*.js; do node --check $$f || exit 1; done
+
+homebrew: $(OUT)
+	@mkdir -p $(HB)/sce_sys
+	cp $(OUT) $(HB)/eboot.elf
+	cp art/icon0.png $(HB)/sce_sys/icon0.png
+	cp homebrew/homebrew.js $(HB)/homebrew.js
+
+dist: homebrew
+	cp $(OUT) $(DIST)/ps5-tools.elf
+	cd $(DIST)/homebrew && zip -qr ../PS5-Tools-homebrew-$(VERSION).zip PS5-Tools
+	cd $(DIST) && sha256sum ps5-tools.elf PS5-Tools-homebrew-$(VERSION).zip > SHA256SUMS
+
+send: $(OUT)
+	$(PS5_DEPLOY) -h $(PS5_HOST) -p $(PS5_PORT) $(OUT)
+
+clean:
+	rm -rf build dist
+	$(MAKE) -C tests clean

@@ -1,0 +1,902 @@
+#include "api.h"
+#include "core/auth.h"
+#include "core/config.h"
+#include "core/jobs.h"
+#include "core/json.h"
+#include "core/log.h"
+#include "cloud/dests.h"
+#include "features/backup.h"
+#include "features/files.h"
+#include "features/games.h"
+#include "features/github.h"
+#include "features/payloads.h"
+#include "features/savedata.h"
+#include "features/tile.h"
+#include "core/fspolicy.h"
+#include "features/remote.h"
+#include "platform/platform.h"
+#include "toolbox/toolbox.h"
+
+#include <limits.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#ifndef PS5T_VERSION
+#define PS5T_VERSION "0.0.0-dev"
+#endif
+
+static jval *body_json(http_ctx *c)
+{
+    jval *o = json_parse(c->body ? c->body : "", c->body_len);
+    if (!o)
+        http_error(c, 400, "error.bad_request");
+    return o;
+}
+
+static void reply_job(http_ctx *c, int id)
+{
+    if (id == -2) {
+        http_error(c, 400, "error.bad_request");
+        return;
+    }
+    if (id < 0) {
+        http_error(c, 503, "error.busy");
+        return;
+    }
+    sbuf b;
+    sb_init(&b);
+    sb_printf(&b, "{\"ok\":true,\"job\":%d}", id);
+    http_json(c, 202, &b);
+    sb_free(&b);
+}
+
+static void reply_ok(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    sb_puts(&b, "{\"ok\":true}");
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void send_sbuf(http_ctx *c, sbuf *b)
+{
+    if (b->oom)
+        http_error(c, 500, "error.out_of_memory");
+    else
+        http_json(c, 200, b);
+    sb_free(b);
+}
+
+static void h_discover(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    remote_discover_json(&b, PS5T_VERSION);
+    send_sbuf(c, &b);
+}
+
+static void h_remote_status(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    remote_status_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_remote_logout(http_ctx *c)
+{
+    if (remote_logout() != 0) {
+        http_error(c, 500, "error.io");
+        return;
+    }
+    h_remote_status(c);
+}
+
+static void h_remote_reauth(http_ctx *c)
+{
+    if (remote_reauth() != 0) {
+        http_error(c, 409, "error.remote_off");
+        return;
+    }
+    h_remote_status(c);
+}
+
+static void h_status(http_ctx *c)
+{
+    char running[PLAT_MAX_TITLES][16];
+    int nr = plat_running_titles(running, PLAT_MAX_TITLES);
+    ps5t_config cfg;
+    config_get(&cfg);
+    sbuf b;
+    sb_init(&b);
+    sb_puts(&b, "{\"ok\":true,\"version\":");
+    sb_json_str(&b, PS5T_VERSION);
+    sb_puts(&b, ",\"platform\":");
+    sb_json_str(&b, plat_name());
+    sb_printf(&b, ",\"console\":%s,\"elfldr\":%s,\"self_elf\":%s,\"language\":", plat_is_console() ? "true" : "false",
+              payloads_elfldr_up() ? "true" : "false", fs_is_file(plat_self_elf()) ? "true" : "false");
+    sb_json_str(&b, cfg.language);
+    sb_printf(&b, ",\"busy\":%d,\"running\":[", jobs_active(NULL));
+    for (int i = 0; i < nr; i++) {
+        if (i)
+            sb_putc(&b, ',');
+        sb_json_str(&b, running[i]);
+    }
+    sb_puts(&b, "],\"cloud\":");
+    cloud_status_json(&b);
+    sb_puts(&b, ",\"github\":");
+    github_status_json(&b);
+    sb_puts(&b, ",\"toolbox\":");
+    toolbox_status_json(&b);
+    char user[64];
+    auth_username(user, sizeof(user));
+    sb_printf(&b, ",\"account\":{\"set\":%s,\"user\":", user[0] ? "true" : "false");
+    sb_json_str(&b, user);
+    sb_putc(&b, '}');
+    sb_putc(&b, '}');
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_config_get(http_ctx *c)
+{
+    ps5t_config cfg;
+    config_get(&cfg);
+    sbuf b;
+    sb_init(&b);
+    config_to_json(&cfg, &b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_config_set(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    if (!auth_configured() &&
+        (json_bool(o, "ftp_enabled", 0) || json_bool(o, "ssh_enabled", 0) || json_bool(o, "web_auth", 0))) {
+        json_free(o);
+        http_error(c, 400, "error.account_required");
+        return;
+    }
+    char err[64] = "";
+    int rc = config_apply_json(o, err, sizeof(err));
+    json_free(o);
+    if (rc != 0) {
+        http_error(c, 400, err[0] ? err : "error.bad_request");
+        return;
+    }
+    toolbox_reload();
+    remote_reload();
+    ps5t_config cfg;
+    config_get(&cfg);
+    if (cfg.web_auth && auth_configured() && !auth_session_valid(c->session)) {
+        char tok[AUTH_TOKEN_LEN + 1], extra[256];
+        auth_session_create(tok);
+        snprintf(extra, sizeof(extra), "Set-Cookie: ps5t_session=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d\r\n"
+                 "Cache-Control: no-store\r\n", tok, 7 * 24 * 3600);
+        sbuf b;
+        sb_init(&b);
+        config_to_json(&cfg, &b);
+        http_send(c, 200, "application/json; charset=utf-8", b.p, b.len, extra);
+        sb_free(&b);
+        return;
+    }
+    h_config_get(c);
+}
+
+static void h_jobs(http_ctx *c)
+{
+    char id[16] = "";
+    http_query(c, "id", id, sizeof(id));
+    sbuf b;
+    sb_init(&b);
+    long v = strtol(id, NULL, 10);
+    jobs_to_json(&b, v > 0 && v <= INT_MAX ? (int)v : 0);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_job_cancel(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = (int)json_int(o, "id", 0, 0, INT_MAX);
+    json_free(o);
+    if (jobs_cancel(id) != 0)
+        http_error(c, 404, "error.not_found");
+    else
+        reply_ok(c);
+}
+
+static void h_saves_scan(http_ctx *c)
+{
+    reply_job(c, saves_scan_submit());
+}
+
+static void h_cloud_status(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    cloud_status_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_cloud_recent(http_ctx *c)
+{
+    char n[8] = "";
+    http_query(c, "limit", n, sizeof(n));
+    long limit = strtol(n, NULL, 10);
+    sbuf b;
+    sb_init(&b);
+    backup_recent_json(&b, limit > 0 && limit <= 40 ? (int)limit : 40);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_cloud_link(http_ctx *c)
+{
+    reply_job(c, link_submit());
+}
+
+static void h_cloud_link_code(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = link_code_submit(json_str(o, "code", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_cloud_unlink(http_ctx *c)
+{
+    reply_job(c, unlink_submit());
+}
+
+static void h_cloud_backup(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = backup_submit(json_str(o, "user", ""), json_str(o, "title", ""), json_bool(o, "force", 0));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_cloud_restore(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = restore_submit_ex(json_str(o, "user", ""), json_str(o, "title", ""), json_str(o, "file_id", ""),
+                               json_bool(o, "other_user", 0), json_str(o, "dest", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_cloud_list(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = cloud_list_submit(json_str(o, "user", ""), json_str(o, "title", ""), json_str(o, "dest", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_cloud_delete(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = cloud_delete_submit(json_str(o, "file_id", ""), json_str(o, "dest", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void dests_reply(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    sb_puts(&b, "{\"destinations\":");
+    dests_json(&b);
+    sb_putc(&b, '}');
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_dests_get(http_ctx *c)
+{
+    dests_reply(c);
+}
+
+static void h_dests_put(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int rc = dests_replace(json_get(o, "destinations"), err, sizeof(err));
+    json_free(o);
+    if (rc != 0) {
+        http_error(c, strcmp(err, "error.io") == 0 ? 500 : 400, err);
+        return;
+    }
+    dests_reply(c);
+}
+
+static void h_dests_test(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int id = dest_test_submit(o, err, sizeof(err));
+    json_free(o);
+    if (id == -2 && err[0]) {
+        http_error(c, 400, err);
+        return;
+    }
+    reply_job(c, id);
+}
+
+static void h_payloads(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    payloads_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_payloads_sources(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int rc = payloads_set_sources(o, err, sizeof(err));
+    json_free(o);
+    if (rc != 0)
+        http_error(c, 400, err);
+    else
+        h_payloads(c);
+}
+
+static int g_power;
+
+int api_power_action(void)
+{
+    return __atomic_load_n(&g_power, __ATOMIC_SEQ_CST);
+}
+
+static void *power_thread(void *arg)
+{
+    sleep_ms(1200);
+    if (arg)
+        for (int i = 0; i < 1800 && jobs_active(NULL); i++)
+            sleep_ms(500);
+    kill(getpid(), SIGTERM);
+    return NULL;
+}
+
+static void power_later(http_ctx *c, int reboot)
+{
+    static int marker;
+    int none = 0;
+    if (!__atomic_compare_exchange_n(&g_power, &none, reboot ? 2 : 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+        http_error(c, 409, "error.tasks_running");
+        return;
+    }
+    if (thread_spawn(NULL, PS5T_STACK_SMALL, power_thread, reboot ? &marker : NULL) != 0) {
+        __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+        http_error(c, 500, "error.out_of_memory");
+        return;
+    }
+    reply_ok(c);
+}
+
+static void h_system_reboot(http_ctx *c)
+{
+    if (jobs_active(NULL))
+        http_error(c, 409, "error.tasks_running");
+    else
+        power_later(c, 1);
+}
+
+static void h_system_restart(http_ctx *c)
+{
+    char err[64] = "";
+    if (jobs_active(NULL) || api_power_action())
+        http_error(c, 409, "error.tasks_running");
+    else if (payloads_restart_self(err, sizeof(err)) != 0)
+        http_error(c, 502, err);
+    else
+        power_later(c, 0);
+}
+
+static void h_rp_pin(http_ctx *c)
+{
+    uint32_t pin = 0;
+    uint8_t account[8];
+    const char *err = "error.rp_unavailable";
+    if (plat_rp_pin(&pin, account, &err) != 0) {
+        http_error(c, 503, err);
+        return;
+    }
+    char acc[16];
+    b64_encode(acc, account, sizeof(account));
+    sbuf b;
+    sb_init(&b);
+    sb_printf(&b, "{\"ok\":true,\"pin\":\"%08u\",\"account\":", (unsigned)pin);
+    sb_json_str(&b, acc);
+    sb_puts(&b, ",\"expires_in\":300}");
+    send_sbuf(c, &b);
+}
+
+static void h_rp_confirm(http_ctx *c)
+{
+    uint32_t status = 0, code = 0;
+    int rc = plat_rp_confirm(&status, &code);
+    const char *state = rc != 0 ? "unknown"
+                        : status == PLAT_RP_PAIRED ? "paired"
+                        : status == PLAT_RP_FAILED || status == PLAT_RP_ABORTED ? "failed"
+                                                                                 : "waiting";
+    sbuf b;
+    sb_init(&b);
+    sb_printf(&b, "{\"ok\":true,\"state\":\"%s\",\"code\":%u}", state, (unsigned)code);
+    send_sbuf(c, &b);
+}
+
+static void h_payloads_check(http_ctx *c)
+{
+    reply_job(c, payloads_check_submit());
+}
+
+typedef int (*id_submit)(const char *);
+
+static void with_id(http_ctx *c, id_submit fn)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = fn(json_str(o, "id", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_payloads_update(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = payloads_update_submit(json_str(o, "id", ""), json_str(o, "version", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_payloads_versions(http_ctx *c)
+{
+    with_id(c, payloads_versions_submit);
+}
+
+static void h_payloads_auto(http_ctx *c)
+{
+    reply_job(c, payloads_auto_submit());
+}
+
+static void h_payloads_reset(http_ctx *c)
+{
+    if (payloads_reset_sources() != 0)
+        http_error(c, 500, "error.save_failed");
+    else
+        h_payloads(c);
+}
+
+static void h_github_link(http_ctx *c)
+{
+    reply_job(c, github_link_submit());
+}
+
+static void h_github_token(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = github_token_submit(json_str(o, "token", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_github_unlink(http_ctx *c)
+{
+    github_unlink();
+    reply_ok(c);
+}
+
+static void h_github_status(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    github_status_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void session_cookie(http_ctx *c, const char *token, int max_age)
+{
+    char extra[256];
+    snprintf(extra, sizeof(extra), "Set-Cookie: ps5t_session=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d\r\n"
+             "Cache-Control: no-store\r\n", token, max_age);
+    http_send(c, 200, "application/json; charset=utf-8", "{\"ok\":true}", 11, extra);
+}
+
+static void h_auth_status(http_ctx *c)
+{
+    ps5t_config cfg;
+    config_get(&cfg);
+    char user[64];
+    auth_username(user, sizeof(user));
+    sbuf b;
+    sb_init(&b);
+    int required = cfg.web_auth && user[0];
+    sb_printf(&b, "{\"set\":%s,\"required\":%s,\"session\":%s,\"user\":", user[0] ? "true" : "false",
+              required ? "true" : "false", auth_session_valid(c->session) ? "true" : "false");
+    sb_json_str(&b, required && !auth_session_valid(c->session) ? "" : user);
+    sb_putc(&b, '}');
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_auth_login(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int ok = auth_check_peer(json_str(o, "user", ""), json_str(o, "password", ""), c->peer);
+    json_free(o);
+    if (!ok) {
+        sleep_ms(400);
+        http_error(c, 401, "error.login_failed");
+        return;
+    }
+    char tok[AUTH_TOKEN_LEN + 1];
+    auth_session_create(tok);
+    session_cookie(c, tok, 7 * 24 * 3600);
+}
+
+static void h_auth_logout(http_ctx *c)
+{
+    if (c->session[0])
+        auth_session_revoke(c->session);
+    session_cookie(c, "", 0);
+}
+
+static void h_auth_account(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char user[64];
+    auth_username(user, sizeof(user));
+    if (user[0] && !auth_check_peer(user, json_str(o, "current", ""), c->peer)) {
+        json_free(o);
+        sleep_ms(400);
+        http_error(c, 403, "error.wrong_password");
+        return;
+    }
+    char err[64] = "";
+    int rc = auth_set(json_str(o, "user", ""), json_str(o, "password", ""), err, sizeof(err));
+    json_free(o);
+    if (rc != 0) {
+        http_error(c, 400, err);
+        return;
+    }
+    toolbox_reload();
+    char tok[AUTH_TOKEN_LEN + 1];
+    auth_session_create(tok);
+    session_cookie(c, tok, 7 * 24 * 3600);
+}
+
+static void h_auth_clear(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char user[64];
+    auth_username(user, sizeof(user));
+    int ok = !user[0] || auth_check_peer(user, json_str(o, "current", ""), c->peer);
+    json_free(o);
+    if (!ok) {
+        sleep_ms(400);
+        http_error(c, 403, "error.wrong_password");
+        return;
+    }
+    static const char off_json[] = "{\"ftp_enabled\":false,\"ssh_enabled\":false,\"web_auth\":false}";
+    jval *off = json_parse(off_json, sizeof(off_json) - 1);
+    char err[64];
+    config_apply_json(off, err, sizeof(err));
+    json_free(off);
+    auth_clear();
+    toolbox_reload();
+    reply_ok(c);
+}
+
+static void h_toolbox(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    toolbox_status_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_payloads_apply(http_ctx *c)
+{
+    with_id(c, payloads_apply_submit);
+}
+
+static void h_payloads_rollback(http_ctx *c)
+{
+    with_id(c, payloads_rollback_submit);
+}
+
+static void h_payloads_load(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = payloads_load_submit_ex(json_str(o, "id", ""), json_bool(o, "force", 0));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_payloads_processes(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    payloads_processes_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_payloads_stop(http_ctx *c)
+{
+    with_id(c, payloads_stop_submit);
+}
+
+static void h_payloads_config_get(http_ctx *c)
+{
+    char id[64] = "", err[64] = "";
+    http_query(c, "id", id, sizeof(id));
+    sbuf b;
+    sb_init(&b);
+    if (payloads_config_json(id, &b, err, sizeof(err)) != 0)
+        http_error(c, strcmp(err, "error.not_found") == 0 ? 404 : 400, err);
+    else
+        http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_payloads_config_set(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int id = payloads_config_submit(json_str(o, "id", ""), json_get(o, "values"), err, sizeof(err));
+    json_free(o);
+    if (id == -2)
+        http_error(c, 400, err);
+    else
+        reply_job(c, id);
+}
+
+static void h_autoload(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    autoload_status_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_autoload_preview(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    autoload_preview(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_autoload_setup(http_ctx *c)
+{
+    reply_job(c, autoload_setup_submit());
+}
+
+static void h_autoload_self(http_ctx *c)
+{
+    reply_job(c, autoload_self_submit());
+}
+
+static void h_icon(http_ctx *c)
+{
+    char title[16] = "", path[PS5T_PATH_MAX];
+    http_query(c, "title", title, sizeof(title));
+    char *data = NULL;
+    size_t len = 0;
+    if (titles_icon_path(title, path, sizeof(path)) != 0 || fs_read_all(path, &data, &len, 4 << 20) != 0) {
+        http_error(c, 404, "error.not_found");
+        return;
+    }
+    http_send(c, 200, "image/png", data, len, "Cache-Control: max-age=86400\r\n");
+    free(data);
+}
+
+static void h_games_scan(http_ctx *c)
+{
+    reply_job(c, games_scan_submit());
+}
+
+static void h_games_uninstall(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = games_uninstall_submit(json_str(o, "title", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_log(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    log_dump_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_tile(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    tile_status_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void reply_tile(http_ctx *c, int id)
+{
+    if (id == TILE_BUSY)
+        http_error(c, 409, "error.tile_busy");
+    else
+        reply_job(c, id);
+}
+
+static void h_tile_install(http_ctx *c)
+{
+    reply_tile(c, tile_install_submit());
+}
+
+static void h_tile_remove(http_ctx *c)
+{
+    reply_tile(c, tile_remove_submit());
+}
+
+static const http_route g_routes[] = {
+    {"GET", "/api/status", h_status},
+    {"GET", "/api/config", h_config_get},
+    {"POST", "/api/config", h_config_set},
+    {"GET", "/api/jobs", h_jobs},
+    {"POST", "/api/jobs/cancel", h_job_cancel},
+    {"POST", "/api/saves/scan", h_saves_scan},
+    {"GET", "/api/cloud/status", h_cloud_status},
+    {"GET", "/api/cloud/recent", h_cloud_recent},
+    {"POST", "/api/cloud/link", h_cloud_link},
+    {"POST", "/api/cloud/link-code", h_cloud_link_code},
+    {"POST", "/api/cloud/unlink", h_cloud_unlink},
+    {"POST", "/api/cloud/backup", h_cloud_backup},
+    {"POST", "/api/cloud/restore", h_cloud_restore},
+    {"POST", "/api/cloud/list", h_cloud_list},
+    {"POST", "/api/cloud/delete", h_cloud_delete},
+    {"GET", "/api/backup/destinations", h_dests_get},
+    {"POST", "/api/backup/destinations", h_dests_put},
+    {"POST", "/api/backup/destinations/test", h_dests_test},
+    {"GET", "/api/payloads", h_payloads},
+    {"POST", "/api/payloads/sources", h_payloads_sources},
+    {"POST", "/api/payloads/check", h_payloads_check},
+    {"POST", "/api/payloads/update", h_payloads_update},
+    {"POST", "/api/payloads/versions", h_payloads_versions},
+    {"POST", "/api/payloads/auto", h_payloads_auto},
+    {"POST", "/api/payloads/reset", h_payloads_reset},
+    {"GET", "/api/github", h_github_status},
+    {"POST", "/api/github/link", h_github_link},
+    {"POST", "/api/github/token", h_github_token},
+    {"POST", "/api/github/unlink", h_github_unlink},
+    {"GET", "/api/discover", h_discover},
+    {"GET", "/api/remote", h_remote_status},
+    {"POST", "/api/remote/logout", h_remote_logout},
+    {"POST", "/api/remote/reauth", h_remote_reauth},
+    {"GET", "/api/auth", h_auth_status},
+    {"POST", "/api/auth/login", h_auth_login},
+    {"POST", "/api/auth/logout", h_auth_logout},
+    {"POST", "/api/auth/account", h_auth_account},
+    {"POST", "/api/auth/clear", h_auth_clear},
+    {"GET", "/api/toolbox", h_toolbox},
+    {"POST", "/api/system/reboot", h_system_reboot},
+    {"POST", "/api/system/restart", h_system_restart},
+    {"POST", "/api/remoteplay/pin", h_rp_pin},
+    {"GET", "/api/remoteplay/confirm", h_rp_confirm},
+    {"GET", "/api/system/tile", h_tile},
+    {"POST", "/api/system/tile", h_tile_install},
+    {"DELETE", "/api/system/tile", h_tile_remove},
+    {"GET", "/api/fs/places", h_fs_places},
+    {"GET", "/api/fs/list", h_fs_list},
+    {"GET", "/api/fs/stat", h_fs_stat},
+    {"GET", "/api/fs/read", h_fs_read},
+    {"GET", "/api/fs/archive", h_fs_archive},
+    {"POST", "/api/fs/write", h_fs_write},
+    {"POST", "/api/fs/mkdir", h_fs_mkdir},
+    {"POST", "/api/fs/rename", h_fs_rename},
+    {"POST", "/api/fs/delete", h_fs_delete},
+    {"POST", "/api/fs/copy", h_fs_copy},
+    {"POST", "/api/fs/move", h_fs_move},
+    {"POST", "/api/fs/extract", h_fs_extract},
+    {"POST", "/api/fs/compress", h_fs_compress},
+    {"POST", "/api/fs/sendelf", h_fs_sendelf},
+    {"POST", "/api/payloads/rollback", h_payloads_rollback},
+    {"POST", "/api/payloads/apply", h_payloads_apply},
+    {"POST", "/api/payloads/load", h_payloads_load},
+    {"GET", "/api/payloads/processes", h_payloads_processes},
+    {"POST", "/api/payloads/stop", h_payloads_stop},
+    {"GET", "/api/payloads/config", h_payloads_config_get},
+    {"POST", "/api/payloads/config", h_payloads_config_set},
+    {"GET", "/api/autoload", h_autoload},
+    {"GET", "/api/autoload/preview", h_autoload_preview},
+    {"POST", "/api/autoload/setup", h_autoload_setup},
+    {"POST", "/api/autoload/self", h_autoload_self},
+    {"POST", "/api/games/scan", h_games_scan},
+    {"POST", "/api/games/uninstall", h_games_uninstall},
+    {"GET", "/api/icon", h_icon},
+    {"GET", "/api/log", h_log},
+};
+
+const http_route *api_routes(int *n)
+{
+    fsp_set_busy_hook(plat_title_running);
+    *n = (int)(sizeof(g_routes) / sizeof(g_routes[0]));
+    return g_routes;
+}
+
+static const http_route g_streams[] = {
+    {"GET", "/api/fs/download", h_fs_download},
+    {"PUT", "/api/fs/upload", h_fs_upload},
+    {"POST", "/api/fs/upload", h_fs_upload},
+};
+
+const http_route *api_streams(int *n)
+{
+    *n = (int)(sizeof(g_streams) / sizeof(g_streams[0]));
+    return g_streams;
+}
+
+int api_guard(http_ctx *c)
+{
+    if (strcmp(c->path, "/api/auth") == 0 || strcmp(c->path, "/api/auth/login") == 0 || strcmp(c->path, "/api/discover") == 0)
+        return 0;
+    ps5t_config cfg;
+    config_get(&cfg);
+    if (!cfg.web_auth || !auth_configured() || auth_session_valid(c->session))
+        return 0;
+    http_error(c, 401, "error.login_required");
+    return 1;
+}

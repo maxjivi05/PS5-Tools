@@ -1,0 +1,61 @@
+# Installing PS5-Tools
+
+You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB or similar), or
+[PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) running on port 8084.
+
+## With the Android app
+
+Install the PS5-Tools Remote APK from the [releases page](https://github.com/maxjivi05/PS5-Tools/releases), connect
+your phone to the same Wi-Fi as the console and open the app. The first launch walks you through it: the app scans the
+network, lists your console, and **Install** does the rest. You can run the scan again later from **On this network**.
+
+What **Install** does:
+
+1. Sends PS5-Tools to the ELF loader, or uploads and starts it through Payload Manager.
+2. Copies it to `/data/homebrew/PS5-Tools/` so it also shows up in websrv.
+3. Adds it to your autoload list so every jailbreak starts it. If your autoloader starts Payload Manager, it goes into
+   Payload Manager's own list. Otherwise it goes into `ps5_autoloader/autoload.txt` on a USB drive if there is one, or
+   `/data/ps5_autoloader/autoload.txt`. Lists kept for a single launcher (for example `ps5_autoloader_webkit`) get it
+   too. Any list it changes is backed up first.
+
+When the console runs an older version, the button says **Update** instead.
+
+## As a websrv app
+
+Copy the `PS5-Tools/` folder from `PS5-Tools-homebrew-<version>.zip` to `/data/homebrew/` over FTP or USB. It then
+appears in websrv, and opening it starts PS5-Tools.
+
+## As a plain payload
+
+Send `ps5-tools.elf` to the ELF loader:
+
+```bash
+nc -q0 <ps5-ip> 9021 < ps5-tools.elf
+```
+
+Then open `http://<ps5-ip>:8090` on your phone, or `http://127.0.0.1:8090` in the PS5 browser.
+
+## Home screen app
+
+**Payloads → Home screen app → Add** puts a PS5-Tools tile on the home screen under Media, the same way Payload
+Manager adds its own. Adding it opens the console browser once so it can save a small launcher page for offline use.
+The card says **Needs refresh** until that's done, and again after each PS5-Tools update.
+
+After a restart, tapping the tile:
+
+- opens PS5-Tools if it's already running;
+- offers **Open** if the console is jailbroken but PS5-Tools isn't running;
+- offers **Jailbreak** if the console isn't jailbroken yet. It runs a bundled Relapse jailbreak (firmware 3.00 to
+  13.60) without any network, then starts PS5-Tools, which loads your `autoload.txt` the way the unified autoloader
+  does. It skips anything already running and kernel payloads that were already sent this boot.
+
+The launcher page is only served to the console itself, on `127.0.0.1:18190`. **Remove** takes the tile away.
+
+## First steps
+
+1. **Settings**: paste your Google client ID and secret. [How to get them](GOOGLE_DRIVE.md).
+2. **Saves → Sign in with Google**: scan the QR code, enter the code and approve.
+3. Turn on **Automatic backup** and pick how often and how many versions to keep.
+4. **Payloads → Check for updates**, then download kstuff. **Add source** adds anything else.
+5. **Payloads → Relapse setup** makes kstuff and PS5-Tools load after every jailbreak. If you already have an
+   autoload list, **Add PS5-Tools** only adds PS5-Tools to it.

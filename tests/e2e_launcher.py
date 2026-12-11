@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+import json
+import os
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from e2e import Client, free_port
+
+PASS = 0
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION = open(os.path.join(ROOT, "VERSION")).read().strip()
+
+
+def check(cond, msg):
+    global PASS
+    if not cond:
+        print("FAIL: " + msg)
+        sys.exit(1)
+    PASS += 1
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+class Loader(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, http):
+        self.http = http
+        self.gets = []
+        self.raw = []
+        super().__init__(("127.0.0.1", 0), LoaderHandler)
+
+
+class LoaderHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        first = self.request.recv(65536)
+        if first.startswith(b"GET "):
+            path = first.split(b" ", 2)[1].decode()
+            if self.server.http:
+                self.server.gets.append(path)
+                self.request.sendall(b"HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n")
+                return
+        chunks = [first]
+        while True:
+            b = self.request.recv(65536)
+            if not b:
+                break
+            chunks.append(b)
+        data = b"".join(chunks)
+        if data and not data.startswith(b"GET "):
+            self.server.raw.append(data)
+
+
+def run(binary, root, loader, args):
+    port, lport = free_port(), free_port()
+    cfgdir = os.path.join(root, "data", "ps5-tools")
+    os.makedirs(cfgdir, exist_ok=True)
+    with open(os.path.join(cfgdir, "config.json"), "w") as f:
+        json.dump({"http_port": port, "language": "en", "elfldr_port": loader.server_address[1]}, f)
+    env = dict(os.environ, PS5T_ROOT=root, PS5T_LAUNCHER_PORT=str(lport))
+    log = open(os.path.join(root, "server.log"), "w")
+    proc = subprocess.Popen([binary] + args, env=env, stdout=log, stderr=subprocess.STDOUT)
+    c = Client(port)
+    for _ in range(100):
+        try:
+            c.get("/api/status")
+            break
+        except Exception:
+            time.sleep(0.1)
+    return proc, c, lport
+
+
+def finished(c, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        jobs = [j for j in c.get("/api/jobs") if j["type"] == "payloads.boot_autoload"]
+        if jobs and jobs[0]["state"] in ("done", "failed"):
+            return c.get("/api/jobs?id=%d" % jobs[0]["id"])
+        time.sleep(0.2)
+    return None
+
+
+def make_root(base):
+    root = os.path.join(base, "root")
+    self_elf = b"\x7fELF ps5-tools self"
+    write(os.path.join(root, "data", "homebrew", "PS5-Tools", "eboot.elf"), self_elf)
+    al = os.path.join(root, "data", "ps5_autoloader")
+    write(os.path.join(al, "onionhen.elf"), b"\x7fELF onion")
+    write(os.path.join(al, "ps5-tools.elf"), b"\x7fELF named self")
+    write(os.path.join(al, "copy of self.elf"), self_elf)
+    write(os.path.join(al, "kstuff.elf"), b"\x7fELF kstuff")
+    write(os.path.join(root, "data", "extra", "abs.elf"), b"\x7fELF abs")
+    write(os.path.join(al, "autoload.txt"), (
+        "# my list\n"
+        "\n"
+        "onionhen.elf   # HEN first\r\n"
+        "!50\n"
+        "missing.elf\n"
+        "ps5-tools.elf\n"
+        "copy of self.elf\n"
+        "@sync\n"
+        "kstuff.elf\n"
+        "/data/extra/abs.elf\n").encode())
+    return root, al
+
+
+def main():
+    binary = os.path.abspath(sys.argv[1])
+    work = tempfile.mkdtemp(prefix="ps5t-launcher-", dir=os.path.abspath("build"))
+
+    root, al = make_root(os.path.join(work, "a"))
+    loader = Loader(True)
+    threading.Thread(target=loader.serve_forever, daemon=True).start()
+    proc, c, lport = run(binary, root, loader, ["--autoload"])
+    try:
+        j = finished(c)
+        check(j and j["state"] == "done", "boot autoload job finished %s" % j)
+        r = j["result"]
+        check(r["launched"] == 3 and r["skipped"] == 2 and r["missing"] == 1, "boot autoload counts %s" % r)
+        check(r["list"] == "/data/ps5_autoloader/autoload.txt", "boot autoload list path %s" % r)
+        want = [os.path.join(al, "onionhen.elf"), os.path.join(al, "kstuff.elf"), os.path.join(root, "data", "extra", "abs.elf")]
+        got = [urllib.request.unquote(g.split("?", 1)[0]) for g in loader.gets]
+        check(got == want, "loader started files by path in list order %s" % got)
+        check(all(g.endswith("?pipe=0") for g in loader.gets), "loader output not piped %s" % loader.gets)
+        check(loader.raw == [], "no raw sends when the loader speaks HTTP")
+        rec = json.load(open(os.path.join(root, "data", "ps5-tools", "kernel-loads.json")))
+        check(rec["sent"] == ["kstuff"], "kernel load recorded %s" % rec)
+
+        lurl = "http://127.0.0.1:%d" % lport
+        index = urllib.request.urlopen(lurl + "/").read().decode()
+        check('manifest="/cache.appcache"' in index, "launcher page carries the manifest")
+        man = urllib.request.urlopen(lurl + "/cache.appcache")
+        check(man.headers["Content-Type"].startswith("text/cache-manifest"), "manifest mime %s" % man.headers["Content-Type"])
+        lines = man.read().decode().splitlines()
+        cache = lines[lines.index("CACHE:") + 1:lines.index("NETWORK:")]
+        check(lines[0] == "CACHE MANIFEST" and lines[-1] == "*", "manifest header and open network %s" % lines[:2])
+        check(cache[-1] == "/app/%s/__complete__" % VERSION, "completion marker cached last")
+        for need in ("/app/index.html", "/app/menu.js", "/app/net.js", "/app/i18n.js", "/app/icon.svg",
+                     "/app/%s/jailbreak.html" % VERSION, "/app/%s/payloads/launch.js" % VERSION,
+                     "/app/%s/payloads/relapse.js" % VERSION, "/app/%s/vendor/wobkot/src/userland.js" % VERSION):
+            check(need in cache, "manifest lists %s" % need)
+        for path in cache:
+            check(urllib.request.urlopen(lurl + urllib.request.quote(path)).status == 200, "cached file served %s" % path)
+        def manifest_for(ua):
+            req = urllib.request.Request(lurl + "/cache.appcache", headers={"User-Agent": ua})
+            got = urllib.request.urlopen(req).read().decode().splitlines()
+            return got, [x for x in got if "/offsets/" in x]
+        offs = [x for x in cache if "/offsets/" in x]
+        check(len(offs) > 10, "plain manifest keeps every firmware %d" % len(offs))
+        for ua, fw in (("Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", "13.00"),
+                       ("Mozilla/5.0 (PlayStation; PlayStation 5/9.05) AppleWebKit/605.1.15", "9.05")):
+            got, o = manifest_for(ua)
+            check(o == ["/app/%s/offsets/%s.js" % (VERSION, fw)], "firmware %s caches only its offsets %s" % (fw, o))
+            check(got[1].endswith(" fw " + fw) and got[1].startswith(lines[1]), "firmware %s gets its own manifest version" % fw)
+            check([x for x in got if "/offsets/" not in x and not x.startswith("#")] == [x for x in lines if "/offsets/" not in x and not x.startswith("#")],
+                  "firmware %s keeps every other entry" % fw)
+        got, o = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/5.50)")
+        check(got == lines, "firmware without offsets gets the full manifest")
+        page = urllib.request.urlopen(lurl + "/probe/page?s=8").read().decode()
+        check('manifest="/probe/manifest?s=8"' in page, "probe page carries its manifest")
+        pm = urllib.request.urlopen(lurl + "/probe/manifest?s=8").read().decode().splitlines()
+        check(pm[0] == "CACHE MANIFEST" and "/probe/blob?s=8" in pm and pm[-1] == "*", "probe manifest %s" % pm)
+        check(len(urllib.request.urlopen(lurl + "/probe/blob?s=8").read()) == 8192, "probe blob has the asked size")
+        urllib.request.urlopen(lurl + "/probe/drop?s=8")
+        try:
+            urllib.request.urlopen(lurl + "/probe/manifest?s=8")
+            check(False, "dropped probe manifest is gone")
+        except urllib.error.HTTPError as e:
+            check(e.code == 404, "dropped probe manifest is gone")
+        urllib.request.urlopen(lurl + "/probe/page?s=8")
+        check(urllib.request.urlopen(lurl + "/probe/manifest?s=8").status == 200, "new probe run restores the manifest")
+        for bad in ("0", "99999", "x"):
+            try:
+                urllib.request.urlopen(lurl + "/probe/blob?s=" + bad)
+                check(False, "probe size %s refused" % bad)
+            except urllib.error.HTTPError as e:
+                check(e.code == 400, "probe size %s refused" % bad)
+        marker = urllib.request.urlopen(lurl + "/app/%s/__complete__" % VERSION).read().decode()
+        check(marker == VERSION, "marker holds the version")
+        i18n = urllib.request.urlopen(lurl + "/app/i18n.js").read().decode()
+        check('"/data/homebrew/PS5-Tools/eboot.elf"' in i18n and '"launcher.jailbreak"' in i18n and '"ja"' in i18n,
+              "launcher strings and self path baked in")
+        try:
+            urllib.request.urlopen(lurl + "/api/status")
+            check(False, "app API not on the launcher port")
+        except urllib.error.HTTPError as e:
+            check(e.code == 404, "app API not on the launcher port %s" % e.code)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        loader.shutdown()
+
+    root, al = make_root(os.path.join(work, "b"))
+    loader = Loader(False)
+    threading.Thread(target=loader.serve_forever, daemon=True).start()
+    proc, c, _ = run(binary, root, loader, ["--autoload"])
+    try:
+        j = finished(c, 40)
+        check(j and j["state"] == "done" and j["result"]["launched"] == 3, "raw-only loader still autoloads %s" % j)
+        check(sorted(loader.raw) == sorted([b"\x7fELF onion", b"\x7fELF kstuff", b"\x7fELF abs"]), "fell back to raw sends %s" % loader.raw)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        loader.shutdown()
+
+    root, _ = make_root(os.path.join(work, "c"))
+    loader = Loader(True)
+    threading.Thread(target=loader.serve_forever, daemon=True).start()
+    proc, c, _ = run(binary, root, loader, [])
+    try:
+        time.sleep(1.5)
+        check(not [j for j in c.get("/api/jobs") if j["type"] == "payloads.boot_autoload"] and loader.gets == [],
+              "no autoload without the flag")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        loader.shutdown()
+    print("e2e launcher: %d checks passed" % PASS)
+
+
+if __name__ == "__main__":
+    main()

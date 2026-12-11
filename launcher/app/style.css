@@ -1,0 +1,122 @@
+:root {
+  --bg: #0a0b0d;
+  --surface: #121417;
+  --surface-2: #1a1d22;
+  --line: #262a31;
+  --text: #f2f4f7;
+  --muted: #9aa3af;
+  --signal: #1a9fff;
+  --on-signal: #03111f;
+  --err: #ff8a80;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  font: 24px/1.4 system-ui, sans-serif;
+}
+
+.box {
+  width: min(720px, 90vw);
+  padding: 48px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.logo {
+  width: 128px;
+  height: 128px;
+  border-radius: 28px;
+}
+
+h1 {
+  margin: 20px 0 8px;
+  font-size: 40px;
+}
+
+.muted { color: var(--muted); margin: 0; }
+
+.status { min-height: 1.4em; margin: 20px 0; }
+
+.actions {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+}
+
+button, select {
+  min-width: 220px;
+  padding: 18px 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+}
+
+button.primary {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+button:focus, select:focus {
+  outline: 4px solid var(--signal);
+  outline-offset: 4px;
+}
+
+button:disabled { opacity: .45; }
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 24px;
+  color: var(--muted);
+}
+
+.bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.bar div {
+  width: 0;
+  height: 100%;
+  background: var(--signal);
+  transition: width .3s;
+}
+
+body.jb { justify-content: flex-start; padding-top: 6vh; }
+
+#console {
+  width: min(1100px, 94vw);
+  height: 46vh;
+  margin-top: 24px;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #000;
+  color: var(--muted);
+  font: 16px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+
+#hud { color: var(--muted); font-size: 16px; margin-top: 8px; }

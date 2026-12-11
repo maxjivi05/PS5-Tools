@@ -1,0 +1,50 @@
+#ifndef PS5T_WOLF_USER_SETTINGS_H
+#define PS5T_WOLF_USER_SETTINGS_H
+
+#define WOLFSSL_WOLFSSH
+#define WOLFCRYPT_ONLY
+#define WOLFSSL_KEY_GEN
+#define NO_RSA
+#define NO_DH
+#define NO_DSA
+#define NO_MD4
+#define NO_MD5
+#define NO_SHA
+#define NO_RC4
+#define NO_DES3
+#define NO_PSK
+#define NO_PWDBASED
+#define NO_OLD_TLS
+#define NO_SIG_WRAPPER
+#define NO_ERROR_STRINGS
+#define NO_WOLFSSL_MEMORY
+#define WOLFSSL_NO_SHAKE128
+#define WOLFSSL_NO_SHAKE256
+#define WOLFSSL_SHA512
+#define WOLFSSL_NOSHA3_224
+#define HAVE_AESGCM
+#define WOLFSSL_AES_COUNTER
+#define WOLFSSL_AES_DIRECT
+#define GCM_TABLE_4BIT
+#define HAVE_CURVE25519
+#define HAVE_ED25519
+#define HAVE_ED25519_SIGN
+#define HAVE_ED25519_VERIFY
+#define HAVE_ED25519_MAKE_KEY
+#define HAVE_ED25519_KEY_IMPORT
+#define HAVE_ED25519_KEY_EXPORT
+#define WOLFSSL_ED25519_STREAMING_VERIFY
+#define WC_NO_HARDEN
+#define WOLFSSL_SP_MATH_ALL
+#define SP_INT_BITS 256
+#define WOLFSSH_TERM
+#define WOLFSSH_KEYGEN
+#define WOLFSSH_NO_AGENT
+#define WOLFSSH_SMALL_STACK
+#define WOLFSSH_NO_HMAC_SHA1
+#define WOLFSSH_NO_HMAC_SHA1_96
+
+int ps5t_wolf_rand_block(unsigned char *out, unsigned int sz);
+#define CUSTOM_RAND_GENERATE_BLOCK ps5t_wolf_rand_block
+
+#endif

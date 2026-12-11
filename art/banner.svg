@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14286a"/><stop offset="1" stop-color="#070c20"/></linearGradient>
+<radialGradient id="glow" cx="0.18" cy="0.3" r="0.7"><stop offset="0" stop-color="#3d7cff" stop-opacity="0.5"/><stop offset="1" stop-color="#3d7cff" stop-opacity="0"/></radialGradient>
+<pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffffff" fill-opacity="0.06"/></pattern>
+</defs>
+<rect width="1280" height="400" fill="url(#bg)"/>
+<rect width="1280" height="400" fill="url(#dots)"/>
+<rect width="1280" height="400" fill="url(#glow)"/>
+<image href="icon.svg" x="96" y="72" width="256" height="256"/>
+<text x="404" y="190" font-family="DejaVu Sans, Verdana, sans-serif" font-size="96" font-weight="700" fill="#ffffff">PS5-Tools</text>
+<text x="408" y="252" font-family="DejaVu Sans, Verdana, sans-serif" font-size="29" fill="#a9c4ff">Cloud save backup · Payload manager · Relapse setup</text>
+<g font-family="DejaVu Sans Mono, monospace" font-size="22" fill="#ffd166">
+<text x="408" y="316">Google Drive · kstuff · etaHEN · autoload.txt · port 9021</text>
+</g>
+</svg>

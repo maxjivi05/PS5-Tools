@@ -1,0 +1,61 @@
+[submodule "third_party/wolfssl"]
+	path = third_party/wolfssl
+	url = https://github.com/wolfSSL/wolfssl.git
+[submodule "third_party/wolfssh"]
+	path = third_party/wolfssh
+	url = https://github.com/wolfSSL/wolfssh.git
+[submodule "third_party/libarchive"]
+	path = third_party/libarchive
+	url = https://github.com/libarchive/libarchive.git
+[submodule "third_party/zlib"]
+	path = third_party/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "third_party/xz"]
+	path = third_party/xz
+	url = https://github.com/tukaani-project/xz.git
+[submodule "third_party/curl"]
+	path = third_party/curl
+	url = https://github.com/curl/curl
+[submodule "third_party/mbedtls"]
+	path = third_party/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls
+[submodule "third_party/ps5upload"]
+	path = third_party/ps5upload
+	url = https://github.com/phantomptr/ps5upload.git
+[submodule "upstream/elfldr"]
+	path = upstream/elfldr
+	url = https://github.com/ps5-payload-dev/elfldr.git
+[submodule "upstream/ftpsrv"]
+	path = upstream/ftpsrv
+	url = https://github.com/ps5-payload-dev/ftpsrv.git
+[submodule "upstream/ps5-payload-sdk"]
+	path = upstream/ps5-payload-sdk
+	url = https://github.com/ps5-payload-dev/sdk.git
+[submodule "upstream/kstuff-lite"]
+	path = upstream/kstuff-lite
+	url = https://github.com/EchoStretch/kstuff-lite.git
+[submodule "upstream/etaHEN"]
+	path = upstream/etaHEN
+	url = https://github.com/etaHEN/etaHEN.git
+[submodule "upstream/ps5-y2jb-autoloader"]
+	path = upstream/ps5-y2jb-autoloader
+	url = https://github.com/itsPLK/ps5-y2jb-autoloader.git
+[submodule "upstream/ps5-unified-autoloader"]
+	path = upstream/ps5-unified-autoloader
+	url = https://github.com/itsPLK/ps5-unified-autoloader.git
+[submodule "upstream/Y2JB"]
+	path = upstream/Y2JB
+	url = https://github.com/Gezine/Y2JB.git
+[submodule "upstream/Relapse-Exploit"]
+	path = upstream/Relapse-Exploit
+	url = https://github.com/ntfargo/Relapse-Exploit.git
+[submodule "upstream/websrv"]
+	path = upstream/websrv
+	url = https://github.com/ps5-payload-dev/websrv.git
+	shallow = true
+[submodule "upstream/ps5-payload-manager"]
+	path = upstream/ps5-payload-manager
+	url = https://github.com/itsPLK/ps5-payload-manager
+[submodule "third_party/ps5-webkit-remote-loader"]
+	path = third_party/ps5-webkit-remote-loader
+	url = https://github.com/itsPLK/ps5-webkit-remote-loader.git

@@ -1,0 +1,280 @@
+"use strict";
+
+const Flows = (() => {
+  const el = UI.el;
+
+  function appBridge() {
+    const app = window.PS5ToolsApp;
+    return app && typeof app.openDeviceLogin === "function" ? app : null;
+  }
+
+  function openPage(url, code) {
+    if (document.documentElement.classList.contains("console")) return null;
+    const app = appBridge();
+    if (app) return el("button", { class: "btn btn-primary", type: "button", "data-nav": "", onclick: () => app.openDeviceLogin(url, code) }, [UI.icon("link"), el("span", { text: t("signin.open_page") })]);
+    return el("a", { class: "btn btn-primary", href: url, target: "_blank", rel: "noopener", "data-nav": "" }, [UI.icon("link"), el("span", { text: t("signin.open_page") })]);
+  }
+
+  async function signIn(opts) {
+    const o = Object.assign({ link: "/api/cloud/link", status: "/api/cloud/status", title: "signin.title", done: "signin.done" }, opts || {});
+    const r = await API.post(o.link);
+    const jobId = r.job;
+    let finished = false;
+    let timer = null;
+    const box = el("div", { class: "signin" }, el("p", { class: "muted", text: t("signin.waiting_code") }));
+    const result = API.watch(jobId).then(j => {
+      finished = true;
+      return j;
+    });
+    const update = async () => {
+      timer = null;
+      if (finished) return;
+      let st = null;
+      try {
+        st = await API.get(o.status);
+      } catch (e) {
+        st = null;
+      }
+      if (st && st.link && !box.dataset.code) {
+        box.dataset.code = st.link.user_code;
+        UI.clear(box);
+        const url = st.link.verification_url;
+        box.appendChild(QR.svg(url, t("signin.qr_label")));
+        const remaining = el("p", { class: "muted" });
+        const tick = () => {
+          const left = Math.max(0, st.link.expires - Math.floor(Date.now() / 1000));
+          remaining.textContent = t("signin.expires_in", { min: Math.ceil(left / 60) });
+        };
+        tick();
+        box.appendChild(el("div", { class: "signin-steps" }, [
+          el("p", { text: t("signin.step_scan") }),
+          el("p", { class: "mono", text: url }),
+          openPage(url, st.link.user_code),
+          el("p", { text: t("signin.step_code") }),
+          el("div", { class: "code-big", text: st.link.user_code, "data-nav": "", tabindex: "0" }),
+          remaining
+        ]));
+        box._tick = setInterval(tick, 15000);
+        if (appBridge()) appBridge().openDeviceLogin(url, st.link.user_code);
+      }
+      if (!finished) timer = setTimeout(update, 1500);
+    };
+    update();
+    const dialogDone = UI.dialog({
+      title: t(o.title),
+      body: box,
+      wide: true,
+      actions: [{ key: "common.cancel", value: "cancel", icon: "x" }],
+      onClose: () => {
+        if (timer) clearTimeout(timer);
+        if (box._tick) clearInterval(box._tick);
+      }
+    });
+    const winner = await Promise.race([result.then(j => ({ job: j })), dialogDone.then(v => ({ closed: v }))]);
+    if (winner.closed !== undefined) {
+      if (!finished) await API.post("/api/jobs/cancel", { id: jobId }).catch(() => null);
+      return false;
+    }
+    UI.closeTopDialog();
+    if (winner.job.state === "done") {
+      UI.toast(t(o.done), "ok");
+      await App.reload();
+      return true;
+    }
+    UI.toast(UI.errorText({ key: winner.job.error }), "error");
+    return false;
+  }
+
+  function phoneCode() {
+    return new Promise(resolve => {
+      window.__ps5tGoogle = (code, error) => {
+        window.__ps5tGoogle = null;
+        resolve({ code, error });
+      };
+      window.PS5ToolsApp.googleSignIn();
+    });
+  }
+
+  async function googleSignIn() {
+    const st = await API.get("/api/cloud/status");
+    const cfg = await API.get("/api/config");
+    const device = !!(cfg.gdrive_client_id && cfg.gdrive_client_secret_set);
+    const app = window.PS5ToolsApp;
+    if (st.phone_signin && app && (typeof app.googleReady !== "function" || app.googleReady())) {
+      const r = await phoneCode();
+      if (!r.code) {
+        if (r.error !== "cancelled") UI.toast(t("error.phone_signin"), "error");
+        return false;
+      }
+      await API.runJob("/api/cloud/link-code", { code: r.code });
+      UI.toast(t("signin.done"), "ok");
+      await App.reload();
+      return true;
+    }
+    if (st.phone_signin && !device) {
+      await UI.dialog({ title: t("signin.title"), body: el("p", { text: t("signin.use_phone_app") }), actions: [{ key: "common.ok", value: true, variant: "primary" }] });
+      return false;
+    }
+    return signIn();
+  }
+
+  async function signOut() {
+    if (!(await UI.confirm(t("signout.title"), t("signout.message"), "signout.confirm", "danger"))) return;
+    await API.runJob("/api/cloud/unlink");
+    UI.toast(t("signout.done"), "ok");
+    await App.reload();
+  }
+
+  async function backup(user, title, force) {
+    const res = await API.runJob("/api/cloud/backup", { user: user || "", title: title || "", force: !!force });
+    const up = (res && res.uploaded) ? res.uploaded.length : 0;
+    const skipped = (res && res.skipped_running) ? res.skipped_running.length : 0;
+    UI.toast(skipped ? t("backup.done_skipped", { n: up, s: skipped }) : t("backup.done", { n: up }), "ok");
+    return res;
+  }
+
+  async function restore(user, title, fileId, label, dest) {
+    const ok = await UI.confirm(t("restore.title"), t("restore.message", { title: label || title }), "restore.confirm", "danger");
+    if (!ok) return false;
+    await API.runJob("/api/cloud/restore", { user, title, file_id: fileId || "", dest: dest || "" });
+    UI.toast(t("restore.done", { title: label || title }), "ok");
+    return true;
+  }
+
+  async function sendGuarded(path, body, name, done) {
+    try {
+      await API.runJob(path, body);
+    } catch (e) {
+      if (!e || e.key !== "error.already_loaded_this_boot") throw e;
+      if (!(await UI.confirm(t("payloads.reload_title"), t("payloads.reload_message", { name }), "payloads.load", "danger"))) return false;
+      await API.runJob(path, Object.assign({}, body, { force: true }));
+    }
+    UI.toast(t(done || "payloads.sent", { name }), "ok");
+    return true;
+  }
+
+  function loadPayload(id, name) {
+    return sendGuarded("/api/payloads/load", { id }, name || id);
+  }
+
+  async function relapseSetup() {
+    const preview = await API.get("/api/autoload/preview");
+    if (!preview.ok) {
+      const msg = preview.missing ? t("autoload.missing", { id: preview.missing }) : UI.errorText({ key: preview.error });
+      UI.toast(msg, "error");
+      return false;
+    }
+    const ok = await UI.dialog({
+      title: t("autoload.confirm_title"),
+      body: [el("p", { text: t("autoload.confirm_message") }), el("pre", { class: "code", text: preview.text })],
+      actions: [{ key: "common.cancel", value: false }, { key: "autoload.write", value: true, variant: "primary", icon: "rocket" }]
+    });
+    if (!ok) return false;
+    await API.runJob("/api/autoload/setup");
+    UI.toast(t("autoload.done"), "ok");
+    return true;
+  }
+
+  function githubSignIn() {
+    return signIn({ link: "/api/github/link", status: "/api/github", title: "github.signin_title", done: "github.signed_in" });
+  }
+
+  async function githubToken() {
+    const tok = UI.input("", { type: "password", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "ghp_…" });
+    const ok = await UI.dialog({
+      title: t("github.token_title"),
+      body: [UI.el("p", { class: "muted", text: t("github.token_hint") }), UI.field(t("github.token_label"), tok)],
+      actions: [
+        { key: "common.cancel", value: false },
+        { key: "common.save", variant: "primary", run: async () => {
+          await API.runJob("/api/github/token", { token: tok.value.trim() });
+          return true;
+        } }
+      ]
+    });
+    if (ok) {
+      UI.toast(t("github.signed_in"), "ok");
+      await App.reload();
+    }
+  }
+
+  async function githubSignOut() {
+    if (!(await UI.confirm(t("github.signout_title"), t("github.signout_message"), "signout.confirm", "danger"))) return;
+    await API.post("/api/github/unlink");
+    UI.toast(t("signout.done"), "ok");
+    await App.reload();
+  }
+
+  async function restart(kind) {
+    const self = kind === "self";
+    const ok = await UI.confirm(t(self ? "restart.self_title" : "restart.console_title"), t(self ? "restart.self_message" : "restart.console_message"),
+      self ? "restart.self" : "restart.console", self ? "primary" : "danger");
+    if (!ok) return false;
+    await API.post(self ? "/api/system/restart" : "/api/system/reboot");
+    if (!self) {
+      UI.toast(t("restart.console_done"), "ok");
+      return true;
+    }
+    UI.toast(t("restart.self_wait"), "info");
+    await new Promise(r => setTimeout(r, 2500));
+    for (let i = 0; i < 60; i++) {
+      const up = await fetch("/api/auth", { cache: "no-store" }).then(r => r.ok, () => false);
+      if (up) break;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    location.reload();
+    return true;
+  }
+
+  async function remoteSignIn() {
+    const box = el("div", { class: "signin" }, el("p", { class: "muted", text: t("remote.waiting_link") }));
+    let timer = null;
+    let shown = "";
+    let resolveDone;
+    const done = new Promise(r => { resolveDone = r; });
+    const poll = async () => {
+      timer = null;
+      let st = null;
+      try {
+        st = await API.get("/api/remote");
+      } catch (e) {
+        st = null;
+      }
+      if (st && st.state === "running") {
+        resolveDone(true);
+        return;
+      }
+      if (st && st.login_url && st.login_url !== shown) {
+        shown = st.login_url;
+        UI.clear(box);
+        box.appendChild(QR.svg(shown, t("signin.qr_label")));
+        box.appendChild(el("div", { class: "signin-steps" }, [
+          el("p", { text: t("remote.step_open") }),
+          el("p", { class: "mono", text: shown }),
+          openPage(shown)
+        ]));
+      }
+      timer = setTimeout(poll, 1500);
+    };
+    poll();
+    const dialogDone = UI.dialog({
+      title: t("remote.sign_in"),
+      body: box,
+      wide: true,
+      actions: [{ key: "common.cancel", value: false, icon: "x" }],
+      onClose: () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+      }
+    });
+    const ok = await Promise.race([done, dialogDone.then(() => false)]);
+    if (timer) clearTimeout(timer);
+    if (ok) {
+      UI.closeTopDialog();
+      UI.toast(t("remote.connected"), "ok");
+    }
+    return ok;
+  }
+
+  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, restart, remoteSignIn, sendGuarded };
+})();

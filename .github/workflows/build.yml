@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build dependencies
+        run: git submodule update --init --recursive third_party
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install -y cmake openssh-client sshpass p7zip-full samba
+      - name: Translations and code rules
+        run: make check
+      - name: Credits are current
+        run: python3 tools/gen_credits.py --check
+      - name: Unit and end-to-end tests
+        run: make test
+
+  ps5:
+    runs-on: ubuntu-24.04
+    needs: checks
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build dependencies
+        run: git submodule update --init --recursive third_party
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 cmake wget unzip zip
+      - name: Install ps5-payload-sdk
+        run: |
+          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q -d /opt ps5-payload-sdk.zip
+      - name: Build payload and homebrew package
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GITHUB_CLIENT_ID: ${{ secrets.PS5T_GITHUB_CLIENT_ID }}
+        run: make dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PS5-Tools-${{ github.sha }}
+          path: |
+            dist/ps5-tools.elf
+            dist/PS5-Tools-homebrew-*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error

@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+import glob
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
+WOBKOT_FILES = ("LICENSE.txt", "src/misc.js", "src/userland.js", "src/kernel.js", "src/ps5/impl.js", "src/ps5/relapse.js")
+RETIRED = ("firmware.js", "rop.js", "webkit.js", "socket_test.js", "lua-vm.js", "utils/mem.js", "utils/syscalls.js")
+METHODS = [
+    {"id": "relapse", "name": "Relapse", "min": 3.00, "max": 13.60, "payload": "payloads/relapse.js"},
+]
+
+
+def copy_tree(src, dst):
+    for base, dirs, names in os.walk(src):
+        dirs.sort()
+        for name in sorted(names):
+            if name.startswith("."):
+                continue
+            full = os.path.join(base, name)
+            out = os.path.join(dst, os.path.relpath(full, src))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            shutil.copyfile(full, out)
+
+
+def copy(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(src, dst)
+
+
+def self_path():
+    with open(os.path.join(ROOT, "src", "platform", "platform_ps5.c"), encoding="utf-8") as fh:
+        m = re.search(r'plat_self_elf\(void\)\s*\{\s*return\s*"([^"]+)"', fh.read())
+    if not m:
+        raise SystemExit("gen_launcher: plat_self_elf path not found")
+    return m.group(1)
+
+
+def strings():
+    out = {}
+    for path in sorted(glob.glob(os.path.join(ROOT, "web", "i18n", "*.json"))):
+        lang = os.path.splitext(os.path.basename(path))[0]
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        out[lang] = {k: v for k, v in data.items() if k.startswith("launcher.")}
+    return out
+
+
+def i18n_js(version, base, elfldr):
+    conf = {"version": version, "base": base, "self": self_path(), "elfldr": elfldr, "methods": METHODS}
+    return (
+        '"use strict";\n'
+        "window.L = (function () {\n"
+        "  var S = " + json.dumps(strings(), ensure_ascii=False, sort_keys=True) + ";\n"
+        "  var C = " + json.dumps(conf, sort_keys=True) + ";\n"
+        "  var lang = (navigator.language || \"en\").slice(0, 2).toLowerCase();\n"
+        "  var d = S[lang] || S.en;\n"
+        "  C.t = function (key, vars) {\n"
+        "    var s = d[key] || S.en[key] || key;\n"
+        "    return s.replace(/\\{(\\w+)\\}/g, function (m, n) { return vars && vars[n] != null ? String(vars[n]) : m; });\n"
+        "  };\n"
+        "  return C;\n"
+        "})();\n"
+    )
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.stderr.write("usage: gen_launcher.py <out-dir>\n")
+        return 2
+    out = os.path.abspath(sys.argv[1])
+    if not os.path.isfile(os.path.join(LOADER, "vendor", "wobkot", "src", "userland.js")):
+        raise SystemExit("gen_launcher: run git submodule update --init --recursive third_party/ps5-webkit-remote-loader")
+    with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as fh:
+        version = fh.read().strip()
+    base = "/app/%s/" % version
+    ver_dir = os.path.join(out, "app", version)
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    src = os.path.join(ROOT, "launcher")
+    copy(os.path.join(src, "index.html"), os.path.join(out, "index.html"))
+    copy_tree(os.path.join(src, "app"), os.path.join(out, "app"))
+    copy(os.path.join(ROOT, "web", "img", "icon.svg"), os.path.join(out, "app", "icon.svg"))
+    copy_tree(os.path.join(LOADER, "src"), os.path.join(ver_dir, "src"))
+    for rel in RETIRED:
+        p = os.path.join(ver_dir, "src", rel)
+        if os.path.isfile(p):
+            os.unlink(p)
+    copy_tree(os.path.join(LOADER, "offsets"), os.path.join(ver_dir, "offsets"))
+    shared = os.path.join(ver_dir, "shared")
+    elfldr = None
+    for name in sorted(os.listdir(os.path.join(LOADER, "shared"))):
+        if name.endswith((".elf", ".bin")):
+            copy(os.path.join(LOADER, "shared", name), os.path.join(shared, name))
+            if name.startswith("elfldr"):
+                elfldr = name
+    if not elfldr:
+        raise SystemExit("gen_launcher: no elfldr in remote-loader shared/")
+    for rel in WOBKOT_FILES:
+        copy(os.path.join(LOADER, "vendor", "wobkot", rel), os.path.join(ver_dir, "vendor", "wobkot", rel))
+    for m in METHODS:
+        copy(os.path.join(LOADER, m["payload"]), os.path.join(ver_dir, m["payload"]))
+    copy(os.path.join(src, "launch.js"), os.path.join(ver_dir, "payloads", "launch.js"))
+    copy(os.path.join(src, "jailbreak.html"), os.path.join(ver_dir, "jailbreak.html"))
+    copy(os.path.join(src, "jailbreak.js"), os.path.join(ver_dir, "jailbreak.js"))
+    with open(os.path.join(out, "app", "i18n.js"), "w", encoding="utf-8") as fh:
+        fh.write(i18n_js(version, base, elfldr))
+    files = []
+    digest = hashlib.sha256()
+    for b, dirs, names in os.walk(out):
+        dirs.sort()
+        for name in sorted(names):
+            full = os.path.join(b, name)
+            rel = "/" + os.path.relpath(full, out).replace(os.sep, "/")
+            if rel in ("/index.html", "/cache.appcache"):
+                continue
+            files.append(rel)
+            with open(full, "rb") as fh:
+                digest.update(rel.encode() + b"\0" + fh.read())
+    with open(os.path.join(ver_dir, "__complete__"), "w", encoding="utf-8") as fh:
+        fh.write(version)
+    lines = ["CACHE MANIFEST", "# " + version + " " + digest.hexdigest()[:16], "CACHE:"]
+    lines += sorted(files)
+    lines += [base + "__complete__", "NETWORK:", "*", ""]
+    with open(os.path.join(out, "cache.appcache"), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
