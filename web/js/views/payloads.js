@@ -2,6 +2,7 @@
 
 App.register({
   id: "payloads",
+  liveMs: 15000,
   key: "nav.payloads",
   icon: "chip",
   async render(root, ctx, life) {

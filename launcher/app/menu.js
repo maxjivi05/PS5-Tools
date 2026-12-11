@@ -48,7 +48,7 @@
 
   jb.addEventListener("click", function () {
     busy(true);
-    location.href = L.base + "jailbreak.html?m=" + encodeURIComponent(pick.value || methods[0].id);
+    location.href = L.base + "jailbreak.html#" + encodeURIComponent(pick.value || methods[0].id);
   });
 
   open.addEventListener("click", function () {

@@ -2,6 +2,7 @@
 
 App.register({
   id: "home",
+  liveMs: 15000,
   key: "nav.home",
   icon: "home",
   async render(root, ctx, life) {

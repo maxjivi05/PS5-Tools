@@ -2,6 +2,7 @@
 
 App.register({
   id: "about",
+  liveMs: 10000,
   more: true,
   key: "nav.about",
   icon: "info",

@@ -385,6 +385,7 @@ const Files = (() => {
 
 App.register({
   id: "files",
+  liveMs: 15000,
   more: true,
   key: "nav.files",
   icon: "folder",

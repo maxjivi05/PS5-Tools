@@ -41,7 +41,7 @@ window.Net = (function () {
     return reach(url, 5000).then(function () {
       return poll(appUp, 20000, 700);
     }).then(function (up) {
-      if (up) location.replace(APP);
+      if (up) location.replace(APP + (autoload ? "?jb=1" : ""));
       return up;
     });
   }

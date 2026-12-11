@@ -2,6 +2,7 @@
 
 App.register({
   id: "servers",
+  liveMs: 10000,
   more: true,
   key: "nav.servers",
   icon: "server",

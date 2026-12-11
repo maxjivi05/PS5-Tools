@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import socketserver
 import subprocess
 import sys
@@ -153,6 +154,11 @@ def main():
             check(need in cache, "manifest lists %s" % need)
         for path in cache:
             check(urllib.request.urlopen(lurl + urllib.request.quote(path)).status == 200, "cached file served %s" % path)
+        for page in ("/app/menu.js", "/app/save.js"):
+            src = urllib.request.urlopen(lurl + page).read().decode()
+            for target in re.findall(r'L\.base \+ "([^"]*)"', src):
+                check("?" not in target, "%s navigates offline without a query string %s" % (page, target))
+                check("/app/%s/%s" % (VERSION, target.split("#")[0]) in cache, "%s target is cached %s" % (page, target))
         def manifest_for(ua):
             req = urllib.request.Request(lurl + "/cache.appcache", headers={"User-Agent": ua})
             got = urllib.request.urlopen(req).read().decode().splitlines()

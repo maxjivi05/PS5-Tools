@@ -120,7 +120,19 @@ const App = (() => {
     return wait > 0 && !Motion.reduced() ? new Promise(r => setTimeout(r, wait)) : Promise.resolve();
   }
 
+  let opening = 0;
+
   async function show(id, opts) {
+    if (opts && opts.live) return draw(id, opts);
+    opening++;
+    try {
+      return await draw(id, opts);
+    } finally {
+      opening--;
+    }
+  }
+
+  async function draw(id, opts) {
     const list = visibleViews();
     const view = list.find(v => v.id === id) || list[0];
     const switching = currentId !== view.id;
@@ -172,6 +184,11 @@ const App = (() => {
     }
     retitle();
     const fresh = Array.from(actions.childNodes);
+    if (opts && opts.live) {
+      swapLive(host, page, pa, fresh);
+      kept.set(view.id, { page: host.firstElementChild, actions: Array.from(pa.childNodes) });
+      return;
+    }
     kept.set(view.id, { page, actions: fresh });
     const focusWasInside = host.contains(document.activeElement);
     pa.replaceChildren(...fresh);
@@ -191,6 +208,121 @@ const App = (() => {
     if (skeletonShown) page.classList.add("page-fade");
     if (switching) Motion.countUp(page);
     if (!(opts && opts.keepFocus)) Nav.focusFirst(page);
+  }
+
+  const FOCUSABLE = "button, input, select, textarea, a[href], [data-nav]";
+
+  function swapLive(host, page, pa, fresh) {
+    const old = host.firstElementChild;
+    const sameActions = pa.childNodes.length === fresh.length && fresh.every((n, i) => n.outerHTML === pa.childNodes[i].outerHTML);
+    if (old && old.innerHTML === page.innerHTML && sameActions) return;
+    const active = document.activeElement;
+    const inPage = old && old.contains(active);
+    const index = inPage ? Array.from(old.querySelectorAll(FOCUSABLE)).indexOf(active) : -1;
+    const y = window.scrollY;
+    page.className = old ? old.className.replace(/\bpage-fade\b/, "").trim() : page.className;
+    host.replaceChildren(page);
+    if (!sameActions) pa.replaceChildren(...fresh);
+    window.scrollTo(0, y);
+    if (index >= 0) {
+      const target = page.querySelectorAll(FOCUSABLE)[index];
+      if (target) target.focus({ preventScroll: true });
+    }
+  }
+
+  const PASSIVE_JOBS = new Set(["games.scan", "saves.scan", "cloud.list", "payloads.versions", "payloads.check"]);
+  const LIVE_MS = 5000;
+  let liveSig = "";
+  let liveRunning = false;
+  let liveForce = false;
+  let liveAt = 0;
+  let offline = false;
+  let activeJobs = new Map();
+  let shownLang = null;
+
+  function signature() {
+    return JSON.stringify([Object.assign({}, ctx.status, { busy: 0 }), ctx.config]);
+  }
+
+  function interacting() {
+    if (UI.topDialog()) return true;
+    const host = document.getElementById("view");
+    const a = document.activeElement;
+    if (a && host.contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]")) return true;
+    return !!document.querySelector('[aria-expanded="true"]');
+  }
+
+  async function live(force) {
+    if (force) liveForce = true;
+    if (liveRunning || opening || document.hidden || !currentId) return;
+    liveRunning = true;
+    try {
+      try {
+        await refresh();
+      } catch (e) {
+        offline = true;
+        return;
+      }
+      const sig = signature();
+      const view = visibleViews().find(v => v.id === currentId);
+      const due = !!(view && view.liveMs && performance.now() - liveAt >= view.liveMs);
+      if (!(liveForce || offline || due || sig !== liveSig)) return;
+      if (interacting() || opening) return;
+      liveForce = false;
+      offline = false;
+      liveSig = sig;
+      liveAt = performance.now();
+      const lang = ctx.config && ctx.config.language;
+      if (lang && lang !== shownLang) {
+        await loadText(lang).catch(() => null);
+        shownLang = lang;
+        document.getElementById("brand-name").textContent = t("app.name");
+        renderHints();
+      }
+      await show(currentId, { keepFocus: true, live: true });
+    } finally {
+      liveRunning = false;
+    }
+  }
+
+  function watchJobs(jobs) {
+    const now = new Map(jobs.filter(j => j.state === "running" || j.state === "queued").map(j => [j.id, j.type]));
+    let finished = false;
+    activeJobs.forEach((type, id) => {
+      if (!now.has(id) && !PASSIVE_JOBS.has(type)) finished = true;
+    });
+    activeJobs = now;
+    if (finished) live(true);
+  }
+
+  function startLive() {
+    shownLang = ctx.config && ctx.config.language;
+    liveSig = signature();
+    liveAt = performance.now();
+    API.onJobs(watchJobs);
+    setInterval(() => live(false), LIVE_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) live(true);
+    });
+  }
+
+  function repaintAfterJailbreak() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("jb")) return;
+    q.delete("jb");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    setTimeout(() => location.reload(), 1200);
+  }
+
+  async function loadText(pref) {
+    for (let i = 0; ; i++) {
+      try {
+        return await I18N.load(pref);
+      } catch (e) {
+        if (i >= 20) throw e;
+        await new Promise(r => setTimeout(r, 500));
+      }
+    }
   }
 
   async function reload(opts) {
@@ -278,7 +410,7 @@ const App = (() => {
     } catch (e) {
       auth = null;
     }
-    await I18N.load(pref);
+    await loadText(pref);
     Motion.init();
     if (auth && auth.required && !auth.session) {
       Nav.init({ back: () => null, prevTab: () => null, nextTab: () => null });
@@ -290,7 +422,7 @@ const App = (() => {
     } catch (e) {
       pref = "auto";
     }
-    if (pref !== "auto") await I18N.load(pref);
+    if (pref !== "auto") await loadText(pref);
     document.getElementById("brand-name").textContent = t("app.name");
     renderHints();
     Nav.init({ back: () => {
@@ -301,6 +433,8 @@ const App = (() => {
     API.poll();
     const hash = location.hash.replace("#", "");
     await show(hash || "home");
+    repaintAfterJailbreak();
+    startLive();
     window.addEventListener("hashchange", () => show(location.hash.replace("#", "")));
     window.__ps5tBack = () => {
       if (UI.closeTopDialog()) return true;
