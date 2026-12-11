@@ -1071,14 +1071,28 @@ def main():
         check(c.post("/api/payloads/sources", [{"id": "x", "type": "url", "url": "http://insecure"}])[0] == 400, "https enforced")
 
         al = os.path.join(root, "data", "ps5_autoloader")
+        cfg_list = lambda: [(x["id"], x["delay_ms"]) for x in c.get("/api/config")["autoload"]]
+        c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
-        check(j["state"] == "done" and j["result"]["applied"] is False, "autoload switch leaves a list it did not write %s" % j)
-        check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\n", "foreign autoload.txt untouched by the switch")
-        check([(x["id"], x["delay_ms"]) for x in c.get("/api/config")["autoload"]] == [("kstuff", 3000), ("ps5-tools", 30000), ("kstuff-dr-ci", 0)],
-              "switch appends after a 30 second wait")
+        check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch applies to a list it did not write %s" % j)
+        check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\n!30000\nkstuff-dr-ci.elf\n",
+              "switch appends the payload after a 30 second wait without touching other lines")
+        check(os.path.isfile(os.path.join(al, "kstuff-dr-ci.elf")), "switched-on payload copied next to the list")
+        check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switch takes the place of the other kstuff in the list %s" % cfg_list())
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\n!30000\nkstuff-dr-ci.elf\n", "switching on twice adds nothing")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
-        check([(x["id"], x["delay_ms"]) for x in c.get("/api/config")["autoload"]] == [("kstuff", 3000), ("ps5-tools", 0)],
-              "switching off restores the list")
+        check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "old.elf\n", "switching off removes only its lines")
+        check(cfg_list() == [("ps5-tools", 0)], "switching off removes the whole kstuff group %s" % cfg_list())
+        open(os.path.join(al, "autoload.txt"), "w").write("old.elf\nkstuff-ng.elf\n!3000\n")
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\nkstuff-dr-ci.elf\n!3000\n",
+              "switching kstuff source swaps its line in someone else's list instead of adding a second kstuff")
+        open(os.path.join(al, "autoload.txt"), "w").write("old.elf\n")
+        c.post("/api/config", {"autoload": [{"id": "kstuff", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
+        for n in os.listdir(al):
+            if n.startswith("autoload.txt.bak-") or n == "kstuff-dr-ci.elf":
+                os.remove(os.path.join(al, n))
         check(c.post("/api/autoload/toggle", {"id": "BAD ID", "on": True})[0] == 400, "autoload switch validates the id")
         check(c.post("/api/autoload/toggle", {"id": "nope", "on": True})[0] == 400, "autoload switch needs a known payload")
         prev = c.get("/api/autoload/preview")
@@ -1092,11 +1106,16 @@ def main():
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
         check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch updates the list it wrote %s" % j)
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n!30000\nkstuff-dr-ci.elf\n",
-              "switched-on payload loads 30 seconds after the rest")
-        check(os.path.isfile(os.path.join(al, "kstuff-dr-ci.elf")), "switched-on payload copied for the autoloader")
+              "switched-on payload loads 30 seconds after the rest in PS5-Tools' own list")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
-        check(j["state"] == "done" and j["result"]["applied"] is True, "switching off updates the list %s" % j)
-        check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n", "switching off restores autoload.txt")
+        check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n",
+              "switching off restores PS5-Tools' own list")
+        c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switching kstuff source keeps its place and wait %s" % cfg_list())
+        c.post("/api/config", {"autoload": [{"id": "kstuff", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
+        for name in ("autoload.txt", os.path.join("..", "ps5-tools", "autoload-managed.txt")):
+            open(os.path.join(al, name), "w").write("kstuff.elf\n!3000\nps5-tools.elf\n")
         check(len([n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]) == 1, "switch keeps the single backup")
         GH.version = "v3.00"
         new = elf_blob("v3.00")

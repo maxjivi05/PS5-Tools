@@ -3527,99 +3527,6 @@ int autoload_setup_submit(void)
     return jobs_submit("autoload.setup", LANE_LOCAL, autoload_job, NULL, NULL);
 }
 
-#define AUTOLOAD_WAIT_MS 30000
-
-typedef struct {
-    char id[32];
-    int on;
-} toggle_arg;
-
-static int autoload_save_list(const autoload_item *items, int n, char *err, size_t cap)
-{
-    sbuf js;
-    sb_init(&js);
-    sb_puts(&js, "{\"autoload\":[");
-    for (int i = 0; i < n; i++) {
-        if (i)
-            sb_putc(&js, ',');
-        sb_puts(&js, "{\"id\":");
-        sb_json_str(&js, items[i].id);
-        sb_printf(&js, ",\"delay_ms\":%d}", items[i].delay_ms);
-    }
-    sb_puts(&js, "]}");
-    jval *v = js.p ? json_parse(js.p, js.len) : NULL;
-    sb_free(&js);
-    if (!v) {
-        str_copy(err, cap, "error.io");
-        return -1;
-    }
-    int rc = config_apply_json(v, err, cap);
-    json_free(v);
-    return rc;
-}
-
-static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
-{
-    toggle_arg *a = arg;
-    job_progress(j, 20, "job.writing_autoload", NULL);
-    ps5t_config c;
-    config_get(&c);
-    autoload_item items[AUTOLOAD_MAX];
-    int n = 0, found = 0;
-    for (int i = 0; i < c.autoload_count; i++) {
-        if (strcmp(c.autoload[i].id, a->id) == 0) {
-            found = 1;
-            if (!a->on)
-                continue;
-        }
-        items[n++] = c.autoload[i];
-    }
-    if (a->on && !found) {
-        if (n >= AUTOLOAD_MAX) {
-            str_copy(err, cap, "error.bad_request");
-            return -1;
-        }
-        if (n > 0 && items[n - 1].delay_ms < AUTOLOAD_WAIT_MS)
-            items[n - 1].delay_ms = AUTOLOAD_WAIT_MS;
-        str_copy(items[n].id, sizeof(items[n].id), a->id);
-        items[n].delay_ms = 0;
-        n++;
-    }
-    if (!a->on && found && n > 0 && items[n - 1].delay_ms == AUTOLOAD_WAIT_MS)
-        items[n - 1].delay_ms = 0;
-    if (autoload_save_list(items, n, err, cap) != 0)
-        return -1;
-    char path[PS5T_PATH_MAX];
-    ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
-    int applied = 0;
-    if (n > 0 && (!fs_is_file(path) || autoload_is_ours(path))) {
-        char berr[64];
-        sbuf text;
-        sb_init(&text);
-        if (build_autoload(&text, 2, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0) {
-            char managed[PS5T_PATH_MAX];
-            config_path(managed, sizeof(managed), "autoload-managed.txt");
-            applied = fs_write_atomic(managed, text.p, text.len, 0644) == 0;
-        }
-        sb_free(&text);
-    }
-    sb_printf(res, "{\"applied\":%s}", applied || (!a->on && n == 0) ? "true" : "false");
-    return 0;
-}
-
-int autoload_toggle_submit(const char *id, int on)
-{
-    pl_source s;
-    if (!valid_id(id) || (on && (get_source(id, &s) != 0 || strcmp(s.kind, "files") == 0)))
-        return -2;
-    toggle_arg *a = calloc(1, sizeof(*a));
-    if (!a)
-        return -1;
-    str_copy(a->id, sizeof(a->id), id);
-    a->on = on != 0;
-    return jobs_submit("boot.autoload", LANE_LOCAL, autoload_toggle_job, a, free);
-}
-
 static int autoload_has_line(const char *text, const char *name)
 {
     size_t n = strlen(name);
@@ -3684,7 +3591,7 @@ static int autoload_lists(al_list *out, int max)
     return n;
 }
 
-static int autoload_add_to(const char *virt_dir, const char *src, const char *fname, int *added, char *err, size_t cap)
+static int autoload_add_to(const char *virt_dir, const char *src, const char *fname, int wait_ms, int *added, char *err, size_t cap)
 {
     char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX], dst[PS5T_PATH_MAX];
     ps5t_path(dir, sizeof(dir), "%s", virt_dir);
@@ -3714,6 +3621,8 @@ static int autoload_add_to(const char *virt_dir, const char *src, const char *fn
             backup_name(dir, bak, sizeof(bak));
             if (fs_copy(path, bak, 0644) != 0)
                 rc = -1;
+            if (wait_ms > 0)
+                sb_printf(&out, "!%d\n", wait_ms);
         }
         sb_printf(&out, "%s\n", fname);
         if (rc == 0)
@@ -3767,7 +3676,7 @@ static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap
     int added = 0, entries = 0;
     for (int i = 0; i < nl; i++) {
         int one = 0;
-        if (autoload_add_to(lists[i].dir, src, fname, &one, err, cap) != 0)
+        if (autoload_add_to(lists[i].dir, src, fname, 0, &one, err, cap) != 0)
             return -1;
         if (i == 0)
             added = one;
@@ -3782,6 +3691,270 @@ static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap
     sb_json_str(res, list_path);
     sb_putc(res, '}');
     return 0;
+}
+
+#define AUTOLOAD_WAIT_MS 30000
+
+static int line_is(const char *p, size_t len, const char *want)
+{
+    while (len && (*p == ' ' || *p == '\t')) {
+        p++;
+        len--;
+    }
+    while (len && (p[len - 1] == '\r' || p[len - 1] == ' ' || p[len - 1] == '\t'))
+        len--;
+    return len == strlen(want) && strncmp(p, want, len) == 0;
+}
+
+static int autoload_remove_from(const char *virt_dir, const char *fname, char *err, size_t cap)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    ps5t_path(dir, sizeof(dir), "%s", virt_dir);
+    snprintf(path, sizeof(path), "%s/autoload.txt", dir);
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 65536) != 0)
+        return 0;
+    if (!autoload_has_line(text, fname)) {
+        free(text);
+        return 0;
+    }
+    char wait[16];
+    snprintf(wait, sizeof(wait), "!%d", AUTOLOAD_WAIT_MS);
+    sbuf out;
+    sb_init(&out);
+    const char *held = NULL;
+    size_t held_len = 0;
+    for (const char *p = text; p && *p;) {
+        const char *end = strchr(p, '\n');
+        size_t n = end ? (size_t)(end - p) + 1 : strlen(p);
+        size_t body = end ? (size_t)(end - p) : n;
+        if (line_is(p, body, fname)) {
+            held = NULL;
+        } else {
+            if (held)
+                sb_putn(&out, held, held_len);
+            held = NULL;
+            if (line_is(p, body, wait)) {
+                held = p;
+                held_len = n;
+            } else {
+                sb_putn(&out, p, n);
+            }
+        }
+        p = end ? end + 1 : NULL;
+    }
+    if (held)
+        sb_putn(&out, held, held_len);
+    char bak[PS5T_PATH_MAX];
+    backup_name(dir, bak, sizeof(bak));
+    int rc = fs_copy(path, bak, 0644) == 0 && fs_write_atomic(path, out.p ? out.p : "", out.len, 0644) == 0 ? 0 : -1;
+    sb_free(&out);
+    free(text);
+    if (rc != 0)
+        str_copy(err, cap, "error.io");
+    return rc;
+}
+
+static int autoload_swap_in(const char *virt_dir, const char *src, const char *from, const char *to, int *swapped, char *err, size_t cap)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX], dst[PS5T_PATH_MAX];
+    ps5t_path(dir, sizeof(dir), "%s", virt_dir);
+    snprintf(path, sizeof(path), "%s/autoload.txt", dir);
+    *swapped = 0;
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 65536) != 0)
+        return 0;
+    if (!autoload_has_line(text, from) || autoload_has_line(text, to)) {
+        free(text);
+        return 0;
+    }
+    snprintf(dst, sizeof(dst), "%s/%s", dir, to);
+    sbuf out;
+    sb_init(&out);
+    for (const char *p = text; p && *p;) {
+        const char *end = strchr(p, '\n');
+        size_t n = end ? (size_t)(end - p) + 1 : strlen(p);
+        if (line_is(p, end ? (size_t)(end - p) : n, from))
+            sb_printf(&out, "%s\n", to);
+        else
+            sb_putn(&out, p, n);
+        p = end ? end + 1 : NULL;
+    }
+    char bak[PS5T_PATH_MAX];
+    backup_name(dir, bak, sizeof(bak));
+    int rc = (strcmp(src, dst) == 0 || fs_copy(src, dst, 0644) == 0) && fs_copy(path, bak, 0644) == 0 &&
+                     fs_write_atomic(path, out.p, out.len, 0644) == 0
+                 ? 0
+                 : -1;
+    sb_free(&out);
+    free(text);
+    if (rc != 0)
+        str_copy(err, cap, "error.io");
+    else
+        *swapped = 1;
+    return rc;
+}
+
+static int same_group(const char *a, const char *b)
+{
+    pl_source x, y;
+    return strcmp(a, b) != 0 && get_source(a, &x) == 0 && get_source(b, &y) == 0 && x.group[0] && strcmp(x.group, y.group) == 0;
+}
+
+static void autoload_fname(const char *id, char *out, size_t cap)
+{
+    char src[PS5T_PATH_MAX];
+    snprintf(out, cap, "%s%s", id, payloads_file(id, src, sizeof(src)) == 0 ? ext_of(src) : ".elf");
+}
+
+typedef struct {
+    char id[32];
+    int on;
+} toggle_arg;
+
+static int autoload_save_list(const autoload_item *items, int n, char *err, size_t cap)
+{
+    sbuf js;
+    sb_init(&js);
+    sb_puts(&js, "{\"autoload\":[");
+    for (int i = 0; i < n; i++) {
+        if (i)
+            sb_putc(&js, ',');
+        sb_puts(&js, "{\"id\":");
+        sb_json_str(&js, items[i].id);
+        sb_printf(&js, ",\"delay_ms\":%d}", items[i].delay_ms);
+    }
+    sb_puts(&js, "]}");
+    jval *v = js.p ? json_parse(js.p, js.len) : NULL;
+    sb_free(&js);
+    if (!v) {
+        str_copy(err, cap, "error.io");
+        return -1;
+    }
+    int rc = config_apply_json(v, err, cap);
+    json_free(v);
+    return rc;
+}
+
+static int autoload_rebuild(void)
+{
+    char path[PS5T_PATH_MAX], berr[64];
+    ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
+    sbuf text;
+    sb_init(&text);
+    int ok = build_autoload(&text, 2, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0;
+    if (ok) {
+        char managed[PS5T_PATH_MAX];
+        config_path(managed, sizeof(managed), "autoload-managed.txt");
+        ok = fs_write_atomic(managed, text.p, text.len, 0644) == 0;
+    }
+    sb_free(&text);
+    return ok;
+}
+
+static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
+{
+    toggle_arg *a = arg;
+    job_progress(j, 20, "job.writing_autoload", NULL);
+    char src[PS5T_PATH_MAX], fname[64];
+    int have = payloads_file(a->id, src, sizeof(src)) == 0;
+    if (a->on && !have) {
+        str_copy(err, cap, "error.not_installed");
+        return -1;
+    }
+    snprintf(fname, sizeof(fname), "%s%s", a->id, have ? ext_of(src) : ".elf");
+    ps5t_config c;
+    config_get(&c);
+    autoload_item items[AUTOLOAD_MAX];
+    char peers[MAX_SOURCES][64];
+    int n = 0, found = 0, npeers = 0, removed = 0;
+    for (int i = 0; i < c.autoload_count; i++) {
+        int mine = strcmp(c.autoload[i].id, a->id) == 0;
+        int peer = !mine && same_group(c.autoload[i].id, a->id);
+        if (mine || peer) {
+            removed |= !a->on;
+            if (!a->on || found)
+                continue;
+            found = 1;
+            items[n] = c.autoload[i];
+            str_copy(items[n].id, sizeof(items[n].id), a->id);
+            n++;
+            continue;
+        }
+        items[n++] = c.autoload[i];
+    }
+    if (a->on && !found) {
+        if (n >= AUTOLOAD_MAX) {
+            str_copy(err, cap, "error.bad_request");
+            return -1;
+        }
+        if (n > 0 && items[n - 1].delay_ms < AUTOLOAD_WAIT_MS)
+            items[n - 1].delay_ms = AUTOLOAD_WAIT_MS;
+        str_copy(items[n].id, sizeof(items[n].id), a->id);
+        items[n].delay_ms = 0;
+        n++;
+    }
+    char ids[MAX_SOURCES][32];
+    int nids = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_nsrc && nids < MAX_SOURCES; i++)
+        str_copy(ids[nids++], sizeof(ids[0]), g_src[i].id);
+    pthread_mutex_unlock(&g_lock);
+    for (int i = 0; i < nids; i++)
+        if (same_group(ids[i], a->id))
+            autoload_fname(ids[i], peers[npeers++], sizeof(peers[0]));
+    if (removed && n > 0 && items[n - 1].delay_ms == AUTOLOAD_WAIT_MS)
+        items[n - 1].delay_ms = 0;
+    if (autoload_save_list(items, n, err, cap) != 0)
+        return -1;
+    al_list lists[AUTOLOAD_LISTS];
+    int nl = autoload_lists(lists, AUTOLOAD_LISTS);
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
+    int ours = n > 0 && strcmp(lists[0].dir, AUTOLOAD_DIR) == 0 && (!fs_is_file(path) || autoload_is_ours(path));
+    for (int i = 0; i < nl; i++) {
+        if (i == 0 && ours) {
+            if (!autoload_rebuild()) {
+                str_copy(err, cap, "error.io");
+                return -1;
+            }
+            continue;
+        }
+        int one = 0;
+        for (int k = 0; a->on && !one && k < npeers; k++)
+            if (autoload_swap_in(lists[i].dir, src, peers[k], fname, &one, err, cap) != 0)
+                return -1;
+        for (int k = 0; !a->on && k < npeers; k++)
+            if (autoload_remove_from(lists[i].dir, peers[k], err, cap) != 0)
+                return -1;
+        if (!one && (a->on ? autoload_add_to(lists[i].dir, src, fname, AUTOLOAD_WAIT_MS, &one, err, cap) != 0
+                           : autoload_remove_from(lists[i].dir, fname, err, cap) != 0))
+            return -1;
+    }
+    pthread_mutex_lock(&g_lock);
+    g_autoload_written = now_unix();
+    pthread_mutex_unlock(&g_lock);
+    char shown[PS5T_PATH_MAX];
+    snprintf(shown, sizeof(shown), "%s/autoload.txt", lists[0].dir);
+    sb_puts(res, "{\"applied\":true,\"path\":");
+    sb_json_str(res, shown);
+    sb_putc(res, '}');
+    return 0;
+}
+
+int autoload_toggle_submit(const char *id, int on)
+{
+    pl_source s;
+    if (!valid_id(id) || (on && (get_source(id, &s) != 0 || strcmp(s.kind, "files") == 0)))
+        return -2;
+    toggle_arg *a = calloc(1, sizeof(*a));
+    if (!a)
+        return -1;
+    str_copy(a->id, sizeof(a->id), id);
+    a->on = on != 0;
+    return jobs_submit("boot.autoload", LANE_LOCAL, autoload_toggle_job, a, free);
 }
 
 static int boot_running(const plat_proc *procs, int n, const char *base)

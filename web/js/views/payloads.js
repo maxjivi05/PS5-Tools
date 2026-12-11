@@ -288,9 +288,9 @@ function sourceCard(s, all, ctx, rerender) {
   auto.addEventListener("change", () => saveFlag("auto_update", auto));
   const exp = s.type === "github" ? UI.toggle(!!s.experimental, { "aria-label": t("payloads.experimental") }) : null;
   if (exp) exp.addEventListener("change", () => saveFlag("experimental", exp, () => API.runJob("/api/payloads/check").then(rerender)));
-  const onBoot = s.kind !== "files" ? UI.toggle((ctx.config.autoload || []).some(x => x.id === s.id), { "aria-label": t("payloads.autoload_this") }) : null;
-  if (onBoot) onBoot.addEventListener("change", () => API.runJob("/api/autoload/toggle", { id: s.id, on: onBoot.checked }).then(r => {
-    UI.toast(r && r.applied ? t("common.saved") : t("autoload.not_applied"), r && r.applied ? "ok" : "warn");
+  const onBoot = s.kind !== "files" ? UI.toggle((ctx.config.autoload || []).some(x => x.id === s.id || (s.group && all.some(y => y.id === x.id && y.group === s.group))), { "aria-label": t("payloads.autoload_this") }) : null;
+  if (onBoot) onBoot.addEventListener("change", () => API.runJob("/api/autoload/toggle", { id: s.id, on: onBoot.checked }).then(() => {
+    UI.toast(t("common.saved"), "ok");
     return App.reload({ keepFocus: true });
   }).catch(e => {
     onBoot.checked = !onBoot.checked;

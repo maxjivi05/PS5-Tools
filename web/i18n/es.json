@@ -36,7 +36,6 @@
   "autoload.entries": "Al iniciar desde {entries} se usa otra lista. Añadir PS5-Tools también la actualiza.",
   "autoload.missing": "{id} aún no se ha descargado.",
   "autoload.none": "Esta consola aún no tiene autoload.txt.",
-  "autoload.not_applied": "Añadido a la lista de autoload. Usa Configurar Relapse para escribir autoload.txt.",
   "autoload.override": "Se usa {path} en lugar de esta lista: el autoloader lee primero ese archivo.",
   "autoload.self": "Añadir PS5-Tools",
   "autoload.setup": "Configurar Relapse",
