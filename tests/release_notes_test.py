@@ -38,12 +38,17 @@ def notes(repo):
 def main():
     repo = tempfile.mkdtemp(prefix="ps5t-notes-", dir=os.path.join(ROOT, "build"))
     git(repo, "init", "-q", "-b", "main")
-    commit(repo, "docs/FEATURES.md", "Initial", "# Features\n\n## Save backups\n\n- Backs up saves.\n\n## Games\n\n- Lists games.")
+    commit(repo, "docs/FEATURES.md", "Initial", "# Features\n\n## Save backups\n\n- Backs up saves.\n\n## Games\n\n- Lists games. See\n"
+           "[Home screen app](INSTALL.md#home-screen-app), [notes](#games) and [site](https://example.com/a).")
     commit(repo, "VERSION", "PS5-Tools 1.0.0", "1.0.0")
     out = notes(repo)
     check(out.startswith("First release of PS5-Tools"), "first release intro %r" % out[:60])
-    check("## Features\n\n### Save backups\n\n- Backs up saves.\n\n### Games\n\n- Lists games." in out, "feature list from FEATURES.md")
+    check("## Features\n\n### Save backups\n\n- Backs up saves.\n\n### Games\n\n- Lists games. See" in out, "feature list from FEATURES.md")
     check("# Features\n" not in out.replace("## Features\n", ""), "top heading of FEATURES.md dropped")
+    check("[Home screen app](https://github.com/maxjivi05/PS5-Tools/blob/v1.0.0/docs/INSTALL.md#home-screen-app)" in out,
+          "relative doc links point at the release's docs")
+    check("[notes](https://github.com/maxjivi05/PS5-Tools/blob/v1.0.0/docs/FEATURES.md#games)" in out, "in-page anchors point at FEATURES.md")
+    check("[site](https://example.com/a)" in out, "absolute links unchanged")
     check("`PS5-Tools-Remote-1.0.0.apk`" in out and "`PS5-Tools-homebrew-1.0.0.zip`" in out, "downloads name the version")
     check("compare" not in out, "first release has no compare link")
     git(repo, "tag", "v1.0.0")

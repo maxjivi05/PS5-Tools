@@ -72,8 +72,22 @@ def downloads(version):
     ])
 
 
+def absolute_links(text, version):
+    base = "%s/blob/v%s/docs/" % (REPO_URL, version)
+
+    def fix(m):
+        target = m.group(2)
+        if re.match(r"[a-z]+:", target):
+            return m.group(0)
+        if target.startswith("#"):
+            target = "FEATURES.md" + target
+        return "%s%s%s)" % (m.group(1), base, target)
+
+    return re.sub(r"(\]\()([^)\s]+)\)", fix, text)
+
+
 def first_release(root, version):
-    features = open(os.path.join(root, "docs", "FEATURES.md")).read()
+    features = absolute_links(open(os.path.join(root, "docs", "FEATURES.md")).read(), version)
     features = re.sub(r"\A# Features\s*\n", "", features).strip()
     features = re.sub(r"^## ", "### ", features, flags=re.M)
     return "\n".join([
