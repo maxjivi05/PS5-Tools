@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Build dependencies
         run: git submodule update --init --recursive third_party
       - name: Tag matches VERSION
@@ -81,13 +83,15 @@ jobs:
             dist/PS5-Tools-Remote-*.apk
             dist/SHA256SUMS
           if-no-files-found: error
+      - name: Release notes
+        run: python3 tools/release_notes.py > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
       - name: Publish release
         if: github.ref_type == 'tag' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md
           fail_on_unmatched_files: true
           files: |
             dist/ps5-tools.elf

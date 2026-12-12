@@ -18,6 +18,7 @@
 
 - Keeps kstuff, etaHEN and other payloads up to date. Each source follows its newest release, and you can pin or roll
   back to any older version.
+- PS5-Tools updates itself the same way, including its home screen app and the copy in your autoload list.
 - Sources can be GitHub releases, GitHub Actions test builds, or a plain download link. Test builds need a GitHub
   sign-in (QR code or a personal access token).
 - Archives (zip, 7z, rar, tar and so on) are unpacked for you. A source can also drop files into a folder, for example
@@ -29,6 +30,8 @@
   be stopped from their card.
 - **Relapse setup** writes an `autoload.txt` so kstuff and PS5-Tools load by themselves after every jailbreak. An
   existing file is backed up first.
+- Each payload card has an **Autoload** switch that adds it to, or removes it from, the autoload list your console uses.
+  Kernel payloads such as kstuff go first, and switching to another kstuff build swaps it in place.
 
 ## Games
 
