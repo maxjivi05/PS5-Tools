@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.data
 
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -56,6 +57,71 @@ object Http {
         } finally {
             conn.disconnect()
         }
+    }
+
+    suspend fun fetch(
+        url: String,
+        timeoutMs: Int,
+        maxBody: Int,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpReply? = withContext(Dispatchers.IO) {
+        val conn = openHttps(url, timeoutMs, headers) ?: return@withContext null
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else null
+            HttpReply(code, stream?.use { readCapped(it, maxBody) ?: return@withContext null } ?: "")
+        } catch (_: IOException) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun download(
+        url: String,
+        target: File,
+        timeoutMs: Int,
+        maxBytes: Long,
+        headers: Map<String, String> = emptyMap(),
+    ): Boolean = withContext(Dispatchers.IO) {
+        val conn = openHttps(url, timeoutMs, headers) ?: return@withContext false
+        try {
+            if (conn.responseCode !in 200..299) return@withContext false
+            var total = 0L
+            conn.inputStream.use { input ->
+                target.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val r = input.read(buf)
+                        if (r < 0) break
+                        total += r
+                        if (total > maxBytes) return@withContext false
+                        out.write(buf, 0, r)
+                    }
+                }
+            }
+            true
+        } catch (_: IOException) {
+            false
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun openHttps(url: String, timeoutMs: Int, headers: Map<String, String>): HttpURLConnection? {
+        val conn = try {
+            val parsed = URL(url)
+            if (parsed.protocol != "https") return null
+            parsed.openConnection() as HttpURLConnection
+        } catch (_: IOException) {
+            return null
+        }
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.instanceFollowRedirects = true
+        conn.useCaches = false
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        return conn
     }
 
     private fun readCapped(input: InputStream, max: Int): String? {

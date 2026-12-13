@@ -164,4 +164,9 @@
     <string name="pad_air_led_pulse">パルス</string>
     <string name="pad_reset">リセット</string>
     <string name="pad_done">完了</string>
+    <string name="app_update_title">アップデートがあります</string>
+    <string name="app_update_ready">PS5-Tools Remote %1$s をインストールできます。</string>
+    <string name="app_update_install">インストール</string>
+    <string name="app_update_later">後で</string>
+    <string name="app_update_check">アプリのアップデートを確認</string>
 </resources>
