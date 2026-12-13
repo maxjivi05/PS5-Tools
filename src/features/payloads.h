@@ -31,6 +31,7 @@ int payloads_load_submit_ex(const char *id, int force);
 int payloads_elfldr_up(void);
 int payloads_file(const char *id, char *out, size_t cap);
 int payloads_restart_self(char *err, size_t cap);
+void payloads_set_restart_hook(int (*fn)(void));
 int autoload_preview(sbuf *out);
 int autoload_setup_submit(void);
 int autoload_toggle_submit(const char *id, int on);

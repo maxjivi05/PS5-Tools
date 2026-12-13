@@ -112,6 +112,8 @@ static int64_t g_autoload_written;
 static int g_restart_console;
 static int g_restart_self;
 static int64_t g_next_auto;
+static int g_self_auto_updated;
+static int (*g_restart_hook)(void);
 static pthread_mutex_t g_kload_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_kload[KLOAD_MAX][32];
 static int g_nkload;
@@ -331,6 +333,8 @@ static int build_defaults(pl_source *list)
         settle_role(s);
     }
     s = add_default(list, &n, SELF_ID, "PS5-Tools", "github", "maxjivi05/PS5-Tools", "ps5-tools.elf", 0);
+    if (s)
+        s->auto_update = 1;
     set_runtime(s, "daemon", "ps5-tools.elf", 0);
     s = add_default(list, &n, "elfldr", "ELF loader (ps5-payload-dev)", "github", "ps5-payload-dev/elfldr", "elfldr-ps5.elf", 0);
     set_runtime(s, "daemon", "elfldr.elf", 9021);
@@ -1451,11 +1455,46 @@ static void *monitor(void *arg)
             payloads_auto_submit();
             pthread_mutex_lock(&g_lock);
         }
+        if (g_self_auto_updated && g_restart_hook) {
+            int (*hook)(void) = g_restart_hook;
+            pthread_mutex_unlock(&g_lock);
+            int busy = jobs_active(NULL);
+            int rc = busy ? 1 : hook();
+            pthread_mutex_lock(&g_lock);
+            if (rc <= 0)
+                g_self_auto_updated = 0;
+            if (rc < 0)
+                log_msg("payloads: restart after self update failed");
+        }
         if (g_mon_running)
             cond_wait_ms(&g_cond, &g_lock, 10000);
     }
     pthread_mutex_unlock(&g_lock);
     return NULL;
+}
+
+void payloads_set_restart_hook(int (*fn)(void))
+{
+    pthread_mutex_lock(&g_lock);
+    g_restart_hook = fn;
+    pthread_mutex_unlock(&g_lock);
+}
+
+static int self_auto_once_locked(void)
+{
+    char marker[PS5T_PATH_MAX];
+    config_path(marker, sizeof(marker), "auto-update-default");
+    if (fs_is_file(marker))
+        return 0;
+    int changed = 0;
+    for (int i = 0; i < g_nsrc; i++)
+        if (strcmp(g_src[i].id, SELF_ID) == 0 && !g_src[i].auto_update) {
+            g_src[i].auto_update = 1;
+            changed = 1;
+        }
+    if (fs_write_atomic(marker, "1\n", 2, 0644) != 0)
+        log_msg("payloads: auto-update default marker not saved");
+    return changed | 2;
 }
 
 int payloads_init(void)
@@ -1483,7 +1522,9 @@ int payloads_init(void)
     }
     for (int i = 0; i < g_nsrc; i++)
         load_meta_locked(&g_src[i]);
-    if (merge_defaults_locked(n > 0) && save_sources_locked() != 0)
+    int merged = merge_defaults_locked(n > 0);
+    int first = self_auto_once_locked();
+    if ((merged || (first & 1)) && save_sources_locked() != 0)
         log_msg("payloads: merged sources not saved");
     for (int i = 0; i < g_nsrc; i++) {
         load_meta_locked(&g_src[i]);
@@ -1496,6 +1537,13 @@ int payloads_init(void)
         g_mon_running = 0;
     pthread_mutex_unlock(&g_lock);
     free(tmp);
+    if (first & 2) {
+        jval *on = json_parse("{\"auto_update\":true}", 20);
+        char err[64];
+        if (!on || config_apply_json(on, err, sizeof(err)) != 0)
+            log_msg("payloads: automatic updates not switched on");
+        json_free(on);
+    }
     return rc;
 }
 
@@ -2693,10 +2741,17 @@ static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
             continue;
         sbuf r;
         sb_init(&r);
-        if (do_update(j, s.id, NULL, 1, &r, e, sizeof(e)) == 0)
+        if (do_update(j, s.id, NULL, 1, &r, e, sizeof(e)) == 0) {
             updated++;
-        else
+            if (strcmp(s.id, SELF_ID) == 0 && r.p && strstr(r.p, "\"changed\":true")) {
+                pthread_mutex_lock(&g_lock);
+                g_self_auto_updated = 1;
+                pthread_cond_signal(&g_cond);
+                pthread_mutex_unlock(&g_lock);
+            }
+        } else {
             failed++;
+        }
         sb_free(&r);
     }
     if (job_cancelled(j)) {

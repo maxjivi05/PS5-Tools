@@ -21,7 +21,8 @@
 
 - Keeps kstuff, etaHEN and other payloads up to date. Each source follows its newest release, and you can pin or roll
   back to any older version.
-- PS5-Tools updates itself the same way, including its home screen app and the copy in your autoload list.
+- PS5-Tools updates itself automatically by default, including its home screen app and the copy in your autoload list,
+  and restarts into the new version when nothing else is running.
 - Sources can be GitHub releases, GitHub Actions test builds, or a plain download link. Test builds need a GitHub
   sign-in (QR code or a personal access token).
 - Archives (zip, 7z, rar, tar and so on) are unpacked for you. A source can also drop files into a folder, for example

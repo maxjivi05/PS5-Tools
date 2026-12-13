@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
   workflow_dispatch:
     inputs:
       publish:
@@ -14,7 +16,26 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      fresh: ${{ steps.fresh.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: New version
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat VERSION)"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          fi
   release:
+    needs: check
+    if: needs.check.outputs.fresh == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -73,7 +94,7 @@ jobs:
           "$tools/apksigner" verify "dist/$apk"
           cd dist && sha256sum "$apk" >> SHA256SUMS
       - name: Keep build output
-        if: github.ref_type != 'tag' && !inputs.publish
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@v4
         with:
           name: PS5-Tools-${{ steps.tag.outputs.name }}
@@ -86,7 +107,7 @@ jobs:
       - name: Release notes
         run: python3 tools/release_notes.py > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
       - name: Publish release
-        if: github.ref_type == 'tag' || inputs.publish
+        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
