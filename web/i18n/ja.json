@@ -633,7 +633,7 @@
   "signin.step_code": "このコードを入力してください：",
   "signin.step_scan": "スマートフォンでスキャンするか、次を開いてください：",
   "signin.title": "Googleでサインイン",
-  "signin.use_phone_app": "スマートフォンでPS5-Tools Remoteを開き、そこでサインインをタップしてください。",
+  "signin.need_client_or_app": "設定で Google のクライアント ID とシークレットを追加するか、Android の PS5-Tools Remote アプリからサインインしてください。",
   "signin.waiting_code": "コードを取得中…",
   "signout.confirm": "サインアウト",
   "signout.done": "サインアウトしました。",

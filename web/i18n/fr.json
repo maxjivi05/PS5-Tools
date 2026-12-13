@@ -633,7 +633,7 @@
   "signin.step_code": "Saisissez ce code :",
   "signin.step_scan": "Scannez avec votre téléphone ou ouvrez :",
   "signin.title": "Se connecter avec Google",
-  "signin.use_phone_app": "Ouvre PS5-Tools Remote sur ton téléphone et touche Se connecter.",
+  "signin.need_client_or_app": "Ajoutez un ID client et un secret Google dans les Réglages, ou connectez-vous depuis l'app PS5-Tools Remote sur Android.",
   "signin.waiting_code": "Obtention d’un code…",
   "signout.confirm": "Se déconnecter",
   "signout.done": "Déconnecté.",

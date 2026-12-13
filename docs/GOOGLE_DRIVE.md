@@ -1,6 +1,14 @@
 # Google Drive setup
 
-PS5-Tools signs in with Google's device flow for TVs and limited input devices. You need your own OAuth client once.
+There are two ways to sign in:
+
+- **Any browser** (the PS5 itself, an iPhone, a PC or an Android phone): **Saves → Sign in with Google** shows a QR code
+  and a short code. Scan it or open google.com/device on any phone or computer, enter the code and approve. This uses
+  Google's device flow for TVs and limited input devices, so it needs a "TVs and Limited Input devices" OAuth client.
+  Release builds include one when it is configured for the build; otherwise add your own once, as described below.
+- **PS5-Tools Remote on Android**: one tap with the Google account already on the phone.
+
+## Your own Google client
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Drive
    API** for it.
@@ -18,6 +26,7 @@ The `drive.file` scope only lets PS5-Tools see files and folders it created itse
 
 For self-built releases you can bake a client into the binary with
 `make GDRIVE_CLIENT_ID=... GDRIVE_CLIENT_SECRET=...` or the repository secrets of the same names in GitHub Actions.
+Baking in a "TVs and Limited Input devices" client is what lets every user sign in from a browser without a phone app.
 Google treats the secret of an installed-app client as non-confidential; it still should not be posted publicly.
 
 Restoring works on the console and user account a save came from. PS5 save files are encrypted for that console and

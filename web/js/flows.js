@@ -111,11 +111,14 @@ const Flows = (() => {
       await App.reload();
       return true;
     }
-    if (st.phone_signin && !device) {
-      await UI.dialog({ title: t("signin.title"), body: el("p", { text: t("signin.use_phone_app") }), actions: [{ key: "common.ok", value: true, variant: "primary" }] });
-      return false;
-    }
-    return signIn();
+    if (device) return signIn();
+    const go = await UI.dialog({
+      title: t("signin.title"),
+      body: el("p", { text: t(st.phone_signin ? "signin.need_client_or_app" : "error.no_client_id") }),
+      actions: [{ key: "common.cancel", value: false }, { key: "home.configure_cloud", value: true, variant: "primary", icon: "settings" }]
+    });
+    if (go) App.show("settings");
+    return false;
   }
 
   async function signOut() {
