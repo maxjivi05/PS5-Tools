@@ -155,6 +155,23 @@ static void user_home(const plat_user *u, char *out, size_t cap)
         ps5t_path(out, cap, "/user/home/%s", u->hex);
 }
 
+static int retail_dump(const char *dir)
+{
+    char path[PS5T_PATH_MAX];
+    if (snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path))
+        return 0;
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 4 << 20) != 0)
+        return 0;
+    jval *o = json_parse(text, len);
+    free(text);
+    const char *drm = json_str(o, "applicationDrmType", "");
+    int retail = drm[0] && strcmp(drm, "free") != 0;
+    json_free(o);
+    return retail;
+}
+
 static int scan_homebrew(const char *root, save_title *out, int max)
 {
     int n = 0;
@@ -169,7 +186,7 @@ static int scan_homebrew(const char *root, save_title *out, int max)
         if (snprintf(full, sizeof(full), "%s/%s", root, e->d_name) >= (int)sizeof(full))
             continue;
         struct stat st;
-        if (lstat(full, &st) != 0 || !S_ISDIR(st.st_mode))
+        if (lstat(full, &st) != 0 || !S_ISDIR(st.st_mode) || retail_dump(full))
             continue;
         save_title *t = &out[n++];
         memset(t, 0, sizeof(*t));
