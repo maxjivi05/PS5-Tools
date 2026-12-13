@@ -1474,6 +1474,10 @@ def main():
         json.dump(srcs, open(srcp, "w"))
         os.remove(marker)
         proc = relaunch()
+        for _ in range(40):
+            if c.get("/api/config")["auto_update"] is True:
+                break
+            time.sleep(0.25)
         check(c.get("/api/config")["auto_update"] is True and c.source("ps5-tools")["auto_update"] and os.path.isfile(marker),
               "existing install gets automatic updates switched on once")
         check(not c.source("elfldr")["auto_update"], "other sources keep their own auto-update choice")
@@ -1482,11 +1486,17 @@ def main():
         sent = len(elf.received)
         check(c.post("/api/system/restart")[0] == 200, "restart after switching off")
         proc.wait(timeout=10)
+        os.remove(os.path.join(root, "data", "ps5-tools", "payloads", "ps5-tools", "meta.json"))
         proc = relaunch()
+        check(not c.source("ps5-tools")["current"], "PS5-Tools installed without a recorded version")
         check(c.get("/api/config")["auto_update"] is False and not c.source("ps5-tools")["auto_update"],
               "switching automatic updates off is kept after a restart")
         c.post("/api/config", {"auto_update": True})
         self_auto(True)
+        GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
+        j = c.job("/api/payloads/auto")
+        check(j["state"] == "done" and j["result"]["updated"] == 0 and not c.source("ps5-tools")["current"],
+              "a release older than the running PS5-Tools is never installed %s" % j)
         newer = elf_blob("ps5-tools-9.9.10")
         GH.extra["ps5tools"] = ("v9.9.10", "ps5-tools.elf", newer)
         sent = len(elf.received)
