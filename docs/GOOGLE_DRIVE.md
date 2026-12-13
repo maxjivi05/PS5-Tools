@@ -4,11 +4,11 @@ There are two ways to sign in:
 
 - **Any browser** (the PS5 itself, an iPhone, a PC or an Android phone): **Saves → Sign in with Google** shows a QR code
   and a short code. Scan it or open google.com/device on any phone or computer, enter the code and approve. This uses
-  Google's device flow for TVs and limited input devices, so it needs a "TVs and Limited Input devices" OAuth client.
-  Release builds include one when it is configured for the build; otherwise add your own once, as described below.
+  Google's device flow for TVs and limited input devices. Release builds include the client it needs, so there is
+  nothing to set up. Self-built copies without one need your own client, as described below.
 - **PS5-Tools Remote on Android**: one tap with the Google account already on the phone.
 
-## Your own Google client
+## Your own Google client (optional)
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Drive
    API** for it.
