@@ -137,7 +137,8 @@ const Flows = (() => {
   }
 
   async function restore(user, title, fileId, label, dest) {
-    const ok = await UI.confirm(t("restore.title"), t("restore.message", { title: label || title }), "restore.confirm", "danger");
+    const app = user === "homebrew";
+    const ok = await UI.confirm(t(app ? "restore.homebrew_title" : "restore.title"), t(app ? "restore.homebrew_message" : "restore.message", { title: label || title }), "restore.confirm", "danger");
     if (!ok) return false;
     await API.runJob("/api/cloud/restore", { user, title, file_id: fileId || "", dest: dest || "" });
     UI.toast(t("restore.done", { title: label || title }), "ok");

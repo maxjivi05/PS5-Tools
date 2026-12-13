@@ -81,6 +81,8 @@ static int apply(ps5t_config *c, const jval *o, char *err, size_t cap)
         c->keep_versions = (int)json_clamp(v->n, 1, 50);
     if ((v = json_get(o, "include_ps4")) && v->t == J_BOOL)
         c->include_ps4 = v->b;
+    if ((v = json_get(o, "backup_homebrew")) && v->t == J_BOOL)
+        c->backup_homebrew = v->b;
     if ((v = json_get(o, "ftp_enabled")) && v->t == J_BOOL)
         c->ftp_enabled = v->b;
     if ((v = json_get(o, "ftp_port")) && v->t == J_NUM)
@@ -153,7 +155,8 @@ void config_to_json(const ps5t_config *c, sbuf *b)
     sb_printf(b, ",\"http_port\":%d,\"backup_enabled\":%s,\"backup_interval_min\":%d,\"keep_versions\":%d,\"include_ps4\":%s",
               c->http_port, c->backup_enabled ? "true" : "false", c->backup_interval_min, c->keep_versions,
               c->include_ps4 ? "true" : "false");
-    sb_printf(b, ",\"backup_while_playing\":%s", c->backup_while_playing ? "true" : "false");
+    sb_printf(b, ",\"backup_while_playing\":%s,\"backup_homebrew\":%s", c->backup_while_playing ? "true" : "false",
+              c->backup_homebrew ? "true" : "false");
     sb_puts(b, ",\"provider\":");
     sb_json_str(b, c->provider);
     sb_puts(b, ",\"github_client_id\":");

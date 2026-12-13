@@ -19,6 +19,7 @@ typedef struct {
     int backup_while_playing;
     int keep_versions;
     int include_ps4;
+    int backup_homebrew;
     char provider[16];
     char gdrive_client_id[160];
     char gdrive_client_secret[80];

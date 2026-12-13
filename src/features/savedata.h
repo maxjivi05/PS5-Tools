@@ -8,9 +8,12 @@
 #define SAVE_MAX_TITLES 256
 #define SAVE_MAX_RELS 6
 #define SAVE_ERR_SPACE (-2)
+#define SAVE_TITLE_MAX 64
+#define SAVE_HOMEBREW_USER "homebrew"
+#define SAVE_HOMEBREW_NAME "Homebrew apps"
 
 typedef struct {
-    char title[16];
+    char title[SAVE_TITLE_MAX];
     char name[128];
     char rels[SAVE_MAX_RELS][192];
     int nrels;
@@ -21,6 +24,11 @@ typedef struct {
     char fingerprint[65];
 } save_title;
 
+int saves_is_homebrew(const plat_user *u);
+int saves_is_homebrew_hex(const char *hex);
+void saves_homebrew_user(plat_user *u);
+int saves_homebrew_name_ok(const char *name);
+int saves_restore_homebrew(const char *folder, const char *archive, char *safety, size_t scap, char *err, size_t cap);
 int saves_scan_user(const plat_user *u, int include_ps4, save_title *out, int max);
 void saves_measure(const plat_user *u, save_title *t);
 int saves_archive(const plat_user *u, const save_title *t, const char *out_path);
