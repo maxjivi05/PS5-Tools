@@ -777,6 +777,7 @@ def main():
             except Exception:
                 time.sleep(0.1)
         check(st["platform"] == "host" and st["cloud"]["configured"] and not st["cloud"]["linked"], "initial status")
+        check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv", "gdbsrv",
                       "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
@@ -1441,6 +1442,60 @@ def main():
                 f.write(b"x")
         check(proc.returncode == 0 and len(elf.received) == sent + 1 and elf.received[-1].startswith(b"\x7fELF"),
               "self restart handed the ELF to the loader and exited")
+
+        def relaunch():
+            pr = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+            for _ in range(40):
+                try:
+                    c.get("/api/auth")
+                    break
+                except Exception:
+                    time.sleep(0.25)
+            return pr
+
+        def self_auto(on):
+            srcs = c.get("/api/payloads")["sources"]
+            for x in srcs:
+                if x["id"] == "ps5-tools":
+                    x["auto_update"] = on
+            check(c.post("/api/payloads/sources", srcs)[0] == 200, "self auto-update set to %s" % on)
+
+        marker = os.path.join(root, "data", "ps5-tools", "auto-update-default")
+        cfgp = os.path.join(root, "data", "ps5-tools", "config.json")
+        srcp = os.path.join(root, "data", "ps5-tools", "payloads.json")
+        check(os.path.isfile(marker), "automatic-update default recorded once")
+        cfg = json.load(open(cfgp))
+        cfg["auto_update"] = False
+        json.dump(cfg, open(cfgp, "w"))
+        srcs = json.load(open(srcp))
+        for x in srcs:
+            if x["id"] == "ps5-tools":
+                x["auto_update"] = False
+        json.dump(srcs, open(srcp, "w"))
+        os.remove(marker)
+        proc = relaunch()
+        check(c.get("/api/config")["auto_update"] is True and c.source("ps5-tools")["auto_update"] and os.path.isfile(marker),
+              "existing install gets automatic updates switched on once")
+        check(not c.source("elfldr")["auto_update"], "other sources keep their own auto-update choice")
+        check(c.post("/api/config", {"auto_update": False})[0] == 200, "automatic updates switched off")
+        self_auto(False)
+        sent = len(elf.received)
+        check(c.post("/api/system/restart")[0] == 200, "restart after switching off")
+        proc.wait(timeout=10)
+        proc = relaunch()
+        check(c.get("/api/config")["auto_update"] is False and not c.source("ps5-tools")["auto_update"],
+              "switching automatic updates off is kept after a restart")
+        c.post("/api/config", {"auto_update": True})
+        self_auto(True)
+        newer = elf_blob("ps5-tools-9.9.10")
+        GH.extra["ps5tools"] = ("v9.9.10", "ps5-tools.elf", newer)
+        sent = len(elf.received)
+        j = c.job("/api/payloads/auto")
+        check(j["state"] == "done" and j["result"]["updated"] >= 1 and c.source("ps5-tools")["current"]["version"] == "v9.9.10",
+              "automatic update installs the new PS5-Tools %s" % j)
+        proc.wait(timeout=40)
+        check(proc.returncode == 0 and len(elf.received) > sent and elf.received[-1] == newer,
+              "PS5-Tools restarts itself into the automatic update")
         first = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
         for _ in range(40):
             try:

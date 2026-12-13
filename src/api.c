@@ -412,6 +412,24 @@ static void h_system_reboot(http_ctx *c)
         power_later(c, 1);
 }
 
+int api_restart_self(void)
+{
+    char err[64] = "";
+    int none = 0;
+    if (jobs_active(NULL) || api_power_action())
+        return 1;
+    if (payloads_restart_self(err, sizeof(err)) != 0)
+        return -1;
+    if (!__atomic_compare_exchange_n(&g_power, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+        return 1;
+    if (thread_spawn(NULL, PS5T_STACK_SMALL, power_thread, NULL) != 0) {
+        __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+        return -1;
+    }
+    log_msg("payloads: restarting into the updated PS5-Tools");
+    return 0;
+}
+
 static void h_system_restart(http_ctx *c)
 {
     char err[64] = "";

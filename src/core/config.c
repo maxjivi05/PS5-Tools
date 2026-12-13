@@ -43,6 +43,7 @@ void config_defaults(ps5t_config *c)
     c->ftp_port = 2121;
     c->ssh_port = 2222;
     c->update_interval_h = 12;
+    c->auto_update = 1;
     str_copy(c->remote_hostname, sizeof(c->remote_hostname), "ps5-tools");
     str_copy(c->remote_control_url, sizeof(c->remote_control_url), "https://controlplane.tailscale.com");
     c->autoload_sync = 1;

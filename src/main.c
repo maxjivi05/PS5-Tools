@@ -88,6 +88,7 @@ int main(int argc, char **argv)
     jobs_start();
     plat_boot_mark("jobs");
     payloads_init();
+    payloads_set_restart_hook(api_restart_self);
     plat_boot_mark("payloads");
     backup_start_scheduler();
     plat_boot_mark("backup");
