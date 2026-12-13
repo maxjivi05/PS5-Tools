@@ -2706,6 +2706,26 @@ static int update_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return do_update(j, a->id, a->version, 0, res, err, cap);
 }
 
+static int version_newer(const char *a, const char *b)
+{
+    while (*a == 'v' || *a == 'V')
+        a++;
+    while (*b == 'v' || *b == 'V')
+        b++;
+    while (*a || *b) {
+        char *ea, *eb;
+        long x = strtol(a, &ea, 10);
+        long y = strtol(b, &eb, 10);
+        if ((*a && ea == a) || (*b && eb == b) || (*ea && *ea != '.') || (*eb && *eb != '.'))
+            return 0;
+        if (x != y)
+            return x > y;
+        a = *ea ? ea + 1 : ea;
+        b = *eb ? eb + 1 : eb;
+    }
+    return 0;
+}
+
 static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)arg;
@@ -2714,7 +2734,7 @@ static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     char ids[MAX_SOURCES][32];
     shown_mask_locked(mask);
     for (int i = 0; i < g_nsrc; i++)
-        if (mask[i] && g_src[i].auto_update && g_src[i].current.file[0] && !g_src[i].pinned)
+        if (mask[i] && g_src[i].auto_update && (g_src[i].current.file[0] || strcmp(g_src[i].id, SELF_ID) == 0) && !g_src[i].pinned)
             str_copy(ids[n++], sizeof(ids[0]), g_src[i].id);
     pthread_mutex_unlock(&g_lock);
     int updated = 0, failed = 0, pinned = 0;
@@ -2737,7 +2757,7 @@ static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
             failed++;
             continue;
         }
-        if (strcmp(s.latest, s.current.version) == 0)
+        if (strcmp(s.id, SELF_ID) == 0 ? !version_newer(s.latest, PS5T_VERSION) : strcmp(s.latest, s.current.version) == 0)
             continue;
         sbuf r;
         sb_init(&r);
