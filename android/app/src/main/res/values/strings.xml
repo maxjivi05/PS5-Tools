@@ -227,4 +227,9 @@
     <string name="pad_air_led_pulse">Pulse</string>
     <string name="pad_reset">Reset</string>
     <string name="pad_done">Done</string>
+    <string name="app_update_title">Update available</string>
+    <string name="app_update_ready">PS5-Tools Remote %1$s is ready to install.</string>
+    <string name="app_update_install">Install</string>
+    <string name="app_update_later">Later</string>
+    <string name="app_update_check">Check for app updates</string>
 </resources>

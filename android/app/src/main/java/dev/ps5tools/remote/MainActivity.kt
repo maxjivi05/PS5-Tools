@@ -1,6 +1,17 @@
 package dev.ps5tools.remote
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.FileProvider
+import androidx.navigation.compose.currentBackStackEntryAsState
+import dev.ps5tools.remote.data.ReadyUpdate
+import java.io.File
 import android.graphics.Color
 import android.content.pm.PackageManager
 import android.os.Build
@@ -64,6 +75,12 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var pendingInstall: File? = null
+    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val file = pendingInstall
+        pendingInstall = null
+        if (file != null && canInstall()) launchInstaller(file)
+    }
     private val openRequests = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +94,12 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             RemoteTheme {
-                AppNavigation(onRemoteAccess = ::onRemoteAccess, openRequests = openRequests, onOpened = { openRequests.value = null })
+                AppNavigation(
+                    onRemoteAccess = ::onRemoteAccess,
+                    openRequests = openRequests,
+                    onOpened = { openRequests.value = null },
+                    onInstallUpdate = ::installUpdate,
+                )
             }
         }
         takeOpenRequest(intent)
@@ -115,6 +137,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun installUpdate(update: ReadyUpdate) {
+        app().updater.later(update.version)
+        if (canInstall()) {
+            launchInstaller(update.file)
+            return
+        }
+        pendingInstall = update.file
+        val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+        try {
+            installPermission.launch(settings)
+        } catch (_: ActivityNotFoundException) {
+            pendingInstall = null
+        }
+    }
+
+    private fun canInstall(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun launchInstaller(file: File) {
+        if (!file.isFile) return
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+            val view = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(view)
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
     private fun onRemoteAccess(on: Boolean) {
         if (on) askForNotifications()
         app().setRemoteAccess(on)
@@ -128,8 +180,14 @@ private inline fun <reified VM : ViewModel> appViewModel(key: String? = null, cr
 }
 
 @Composable
-private fun AppNavigation(onRemoteAccess: (Boolean) -> Unit, openRequests: StateFlow<String?>, onOpened: () -> Unit) {
+private fun AppNavigation(
+    onRemoteAccess: (Boolean) -> Unit,
+    openRequests: StateFlow<String?>,
+    onOpened: () -> Unit,
+    onInstallUpdate: (ReadyUpdate) -> Unit,
+) {
     val nav = rememberNavController()
+    val updater = LocalContext.current.app().updater
     val consolesVm = appViewModel { ConsolesViewModel(it) }
     val onboarded by consolesVm.onboarded.collectAsStateWithLifecycle()
     var start by rememberSaveable { mutableStateOf<String?>(null) }
@@ -199,8 +257,21 @@ private fun AppNavigation(onRemoteAccess: (Boolean) -> Unit, openRequests: State
             PlayScreen(vm = vm, onBack = { nav.popFrom(entry) })
         }
         composable("about") { entry ->
-            AboutScreen(onBack = { nav.popFrom(entry) })
+            val checkUpdates by updater.enabled.collectAsStateWithLifecycle(true)
+            AboutScreen(onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled)
         }
+    }
+    val current by nav.currentBackStackEntryAsState()
+    val update by updater.prompt.collectAsStateWithLifecycle()
+    val playing = current?.destination?.route?.startsWith("play/") == true
+    update?.takeIf { !playing }?.let { ready ->
+        AlertDialog(
+            onDismissRequest = { updater.later(ready.version) },
+            title = { Text(stringResource(R.string.app_update_title)) },
+            text = { Text(stringResource(R.string.app_update_ready, ready.version)) },
+            confirmButton = { TextButton(onClick = { onInstallUpdate(ready) }) { Text(stringResource(R.string.app_update_install)) } },
+            dismissButton = { TextButton(onClick = { updater.later(ready.version) }) { Text(stringResource(R.string.app_update_later)) } },
+        )
     }
 }
 

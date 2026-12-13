@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import dev.ps5tools.remote.data.Addresses
+import dev.ps5tools.remote.data.AppUpdater
 import dev.ps5tools.remote.data.PeerScanner
 import dev.ps5tools.remote.data.SettingsStore
 import dev.ps5tools.remote.orbit.DownloadNotifier
@@ -49,6 +50,8 @@ class App : Application() {
         private set
     lateinit var keepAlive: StateFlow<KeepAlive>
         private set
+    lateinit var updater: AppUpdater
+        private set
 
     private val _remote = MutableStateFlow<Boolean?>(null)
     val remote: StateFlow<Boolean?> = _remote.asStateFlow()
@@ -84,6 +87,7 @@ class App : Application() {
         }
         PeerScanner(scope, tailnet, store).start()
         orbit.start()
+        updater = AppUpdater(File(cacheDir, UPDATES_DIR), BuildConfig.VERSION_NAME, store, scope).also { it.start() }
         scope.launch {
             val saved = store.remoteAccess.first()
             _remote.compareAndSet(null, saved)
@@ -136,3 +140,4 @@ class App : Application() {
 fun Context.app(): App = applicationContext as App
 
 private const val AWAY_GRACE_MS = 30_000L
+private const val UPDATES_DIR = "updates"

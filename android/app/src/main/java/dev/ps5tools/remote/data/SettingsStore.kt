@@ -33,6 +33,8 @@ class SettingsStore(context: Context) {
     val peerProbes: Flow<List<PeerProbe>> = data.map { decodeProbes(it[PROBES]) }.distinctUntilChanged()
     val onboarded: Flow<Boolean> = data.map { it[ONBOARDED] == true || decodeConsoles(it[CONSOLES]).isNotEmpty() }.distinctUntilChanged()
 
+    val appUpdates: Flow<Boolean> = data.map { it[APP_UPDATES] ?: true }.distinctUntilChanged()
+
     val pad: Flow<PadConfig> = data.map { decodePad(it[PAD]) }.distinctUntilChanged()
 
     suspend fun savePad(config: PadConfig) {
@@ -49,6 +51,10 @@ class SettingsStore(context: Context) {
 
     suspend fun setRemoteAccess(on: Boolean) {
         write { it[REMOTE] = on }
+    }
+
+    suspend fun setAppUpdates(on: Boolean) {
+        write { it[APP_UPDATES] = on }
     }
 
     suspend fun updateConsoles(change: (List<SavedConsole>) -> List<SavedConsole>) {
@@ -130,6 +136,7 @@ class SettingsStore(context: Context) {
         val PROBES = stringPreferencesKey("peer_probes")
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val PAD = stringPreferencesKey("pad_layout")
+        val APP_UPDATES = booleanPreferencesKey("app_updates")
         const val MAX_PROBES = 128
     }
 }

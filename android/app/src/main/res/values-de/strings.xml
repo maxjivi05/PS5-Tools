@@ -165,4 +165,9 @@
     <string name="pad_air_led_pulse">Pulsieren</string>
     <string name="pad_reset">Zurücksetzen</string>
     <string name="pad_done">Fertig</string>
+    <string name="app_update_title">Update verfügbar</string>
+    <string name="app_update_ready">PS5-Tools Remote %1$s ist bereit zur Installation.</string>
+    <string name="app_update_install">Installieren</string>
+    <string name="app_update_later">Später</string>
+    <string name="app_update_check">Nach App-Updates suchen</string>
 </resources>
