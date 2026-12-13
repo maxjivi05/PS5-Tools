@@ -14,8 +14,7 @@ App.register({
     const ps4 = UI.toggle(c.include_ps4, { "aria-label": t("settings.include_ps4") });
     const host = UI.input(c.elfldr_host, { autocapitalize: "off", spellcheck: "false" });
     const port = UI.input(String(c.elfldr_port), { type: "number", min: "1", max: "65535", inputmode: "numeric" });
-    const ownGoogle = !!(c.gdrive_client_id || c.gdrive_client_secret_set);
-    const googleFields = ownGoogle || !(c.gdrive_builtin || (ctx.status.cloud || {}).phone_signin);
+    const googleFields = !c.gdrive_builtin;
     const ghClient = UI.input(c.github_client_id || "", { autocapitalize: "off", spellcheck: "false" });
     const httpPort = UI.input(String(c.http_port), { type: "number", min: "1024", max: "65535", inputmode: "numeric" });
 
@@ -27,7 +26,7 @@ App.register({
         elfldr_port: Number(port.value) || 9021,
         http_port: Number(httpPort.value) || 8090
       };
-      if (googleFields && !c.gdrive_builtin) body.gdrive_client_id = clientId.value.trim();
+      if (googleFields) body.gdrive_client_id = clientId.value.trim();
       if (!c.github_builtin) body.github_client_id = ghClient.value.trim();
       if (googleFields && clientSecret.value.trim()) body.gdrive_client_secret = clientSecret.value.trim();
       const langChanged = lang.value !== c.language;
@@ -42,8 +41,8 @@ App.register({
       UI.card(t("settings.general"), [UI.field(t("settings.language"), lang), UI.field(t("settings.http_port"), httpPort)], { icon: "settings" }),
       Dests.card(ctx),
       UI.card(t("settings.cloud"), [
-        googleFields && !c.gdrive_builtin ? UI.field(t("settings.client_id"), clientId) : null,
-        googleFields && !c.gdrive_builtin ? UI.field(t("settings.client_secret"), clientSecret) : null,
+        googleFields ? UI.field(t("settings.client_id"), clientId) : null,
+        googleFields ? UI.field(t("settings.client_secret"), clientSecret) : null,
         el("label", { class: "field field-inline" }, [el("span", { text: t("settings.include_ps4") }), ps4])
       ], { icon: "cloud" }),
       UI.card(t("settings.elfldr"), [UI.field(t("settings.elfldr_host"), host), UI.field(t("settings.elfldr_port"), port)], { icon: "chip" }),
