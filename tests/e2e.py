@@ -971,6 +971,99 @@ def main():
         fails = [x for x in c.get("/api/cloud/recent?limit=40")["recent"] if x["error"] and x["title"] == "PPSA01234"]
         check(len(fails) == 1, "repeated failures of one save keep a single history entry (%d)" % len(fails))
 
+        hb = os.path.join(root, "data", "homebrew")
+        app = os.path.join(hb, "My App")
+        os.makedirs(os.path.join(app, "sce_sys"))
+        os.makedirs(os.path.join(app, "data"))
+        json.dump({"localizedParameters": {"defaultLanguage": "en-US", "en-US": {"titleName": "Cool App"}}},
+                  open(os.path.join(app, "sce_sys", "param.json"), "w"))
+        write(os.path.join(app, "sce_sys", "icon0.png"), b"\x89PNG app icon", "wb")
+        write(os.path.join(app, "eboot.bin"), b"v1", "wb")
+        write(os.path.join(app, "data", "settings.ini"), "a=1")
+        os.makedirs(os.path.join(hb, ".hidden"))
+        write(os.path.join(hb, "loose.txt"), "x")
+        check(c.get("/api/config")["backup_homebrew"] is False, "homebrew backup is off by default")
+        scan = c.job("/api/saves/scan")["result"]
+        check(not any(u["homebrew"] for u in scan["users"]), "no homebrew card while off")
+        j = c.job("/api/cloud/backup", timeout=60)
+        check(j["state"] == "done" and not [x for x in j["result"]["uploaded"] if x["user"] == "homebrew"], "homebrew skipped while off %s" % j)
+        check(not [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps"], "no homebrew folder while off")
+        check(c.post("/api/config", {"backup_homebrew": True})[0] == 200 and c.get("/api/config")["backup_homebrew"] is True, "homebrew toggle saved")
+        scan = c.job("/api/saves/scan")["result"]
+        hbu = [u for u in scan["users"] if u["homebrew"]]
+        check(len(hbu) == 1 and hbu[0]["id"] == "homebrew" and len(scan["users"]) == 3, "homebrew card next to the users %s" % [u["id"] for u in scan["users"]])
+        apps = {x["title"]: x for x in hbu[0]["titles"]}
+        check(set(apps) == {"My App", "PS5-Tools"}, "only app folders listed %s" % sorted(apps))
+        check(apps["My App"]["name"] == "Cool App" and apps["PS5-Tools"]["name"] == "PS5-Tools" and apps["My App"]["changed"] and not apps["My App"]["running"],
+              "app names and state %s" % apps)
+        with urllib.request.urlopen(c.base + "/api/icon?title=My%20App", timeout=10) as resp:
+            check(resp.read() == b"\x89PNG app icon", "app icon served")
+        j = c.job("/api/cloud/backup", timeout=60)
+        hbup = sorted(x["title"] for x in j["result"]["uploaded"] if x["user"] == "homebrew")
+        check(j["state"] == "done" and hbup == ["My App", "PS5-Tools"], "homebrew apps backed up %s" % j)
+        hbf = [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps" and f["mimeType"] == FOLDER]
+        appf = [f for f in DRIVE.files.values() if f["name"] == "My App" and f["mimeType"] == FOLDER]
+        check(len(hbf) == 1 and len(appf) == 1 and hbf[0]["id"] in appf[0]["parents"], "PS5 Saves/Homebrew apps/My App layout")
+        tars = [f for f in DRIVE.files.values() if f["name"].startswith("My App_") and f["name"].endswith(".tar")]
+        check(len(tars) == 1 and appf[0]["id"] in tars[0]["parents"], "app archive in its folder")
+        with tarfile.open(fileobj=io.BytesIO(tars[0]["data"])) as tf:
+            names = tf.getnames()
+            man = json.load(tf.extractfile("ps5-tools-manifest.json"))
+        check("My App/eboot.bin" in names and "My App/data/settings.ini" in names and "My App/sce_sys/param.json" in names, "app archive contents %s" % names)
+        check(man["kind"] == "homebrew" and man["title"] == "My App" and man["user"] == "Homebrew apps" and man["files"] == 4, "app manifest %s" % man)
+        j = c.job("/api/cloud/backup")
+        check(not [x for x in j["result"]["uploaded"] if x["user"] == "homebrew"], "unchanged apps skipped %s" % j["result"])
+        write(os.path.join(app, "eboot.bin"), b"v2-local", "wb")
+        write(os.path.join(app, "stray.bin"), b"stray", "wb")
+        scan = c.job("/api/saves/scan")["result"]
+        check([x for x in scan["users"] if x["homebrew"]][0]["titles"][0]["changed"], "edited app shows as changed")
+        j = c.job("/api/cloud/restore", {"user": "homebrew", "title": "My App", "file_id": tars[0]["id"]})
+        check(j["state"] == "done", "app restore ok %s" % j)
+        check(open(os.path.join(app, "eboot.bin"), "rb").read() == b"v1" and open(os.path.join(app, "data", "settings.ini")).read() == "a=1",
+              "app files restored")
+        check(not os.path.exists(os.path.join(app, "stray.bin")), "files added since the backup are gone")
+        kept = j["result"]["safety_copy"]
+        check(kept == os.path.join(hb, ".ps5t-safety", "My App") and open(os.path.join(kept, "eboot.bin"), "rb").read() == b"v2-local"
+              and os.path.isfile(os.path.join(kept, "stray.bin")), "replaced version kept as a safety copy %s" % kept)
+        check(not os.path.exists(os.path.join(hb, ".ps5t-restore")), "app restore staging cleaned")
+        scan = c.job("/api/saves/scan")["result"]
+        check(sorted(x["title"] for x in [u for u in scan["users"] if u["homebrew"]][0]["titles"]) == ["My App", "PS5-Tools"],
+              "safety and staging folders are not listed as apps")
+        stamp = os.stat(os.path.join(app, "eboot.bin")).st_mtime_ns
+        plain = put_drive("My App_plain.tar", appf[0]["id"], save_tar("My App", [("My App/eboot.bin", b"evil")]))
+        j = c.job("/api/cloud/restore", {"user": "homebrew", "title": "My App", "file_id": plain})
+        check(j["error"] == "error.bad_archive", "save-style archive rejected for an app %s" % j)
+        other = save_tar("x", [("Other/eboot.bin", b"evil")]).replace(b'{"title": "x", "files": 1}', b'{"kind":"homebrew","title":"My App","files":1}')
+        wrong = put_drive("My App_other.tar", appf[0]["id"], other)
+        j = c.job("/api/cloud/restore", {"user": "homebrew", "title": "My App", "file_id": wrong})
+        check(j["error"] == "error.bad_archive", "archive of another folder rejected %s" % j)
+        check(open(os.path.join(app, "eboot.bin"), "rb").read() == b"v1" and os.stat(os.path.join(app, "eboot.bin")).st_mtime_ns == stamp
+              and not os.path.exists(os.path.join(hb, "Other")), "live app untouched by rejected archives")
+        ptitle = [f for f in DRIVE.files.values() if f["name"] == "PPSA01234" and f["mimeType"] == FOLDER][0]["id"]
+        hbsave = save_tar("x", [("savedata_prospero/PPSA01234/sdimg_SAVE0", b"evil")]).replace(
+            b'{"title": "x", "files": 1}', b'{"kind":"homebrew","title":"PPSA01234","files":1}')
+        cross = put_drive("PPSA01234_cross.tar", ptitle, hbsave)
+        j = c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234", "file_id": cross})
+        check(j["error"] == "error.bad_archive", "app archive rejected as a game save %s" % j)
+        for bad in ["../etc", ".ps5t-safety", "a/b", "x" * 64, ""]:
+            check(c.post("/api/cloud/restore", {"user": "homebrew", "title": bad})[0] == 400, "app name validated: %r" % bad[:12])
+        check(c.post("/api/cloud/backup", {"user": "homebrew", "title": "x" * 70})[0] == 400, "over-long app name refused for backup")
+        check(c.post("/api/cloud/list", {"user": "homebrew", "title": "../x"})[0] == 400, "app name validated for listing")
+        lst = c.job("/api/cloud/list", {"user": "homebrew", "title": "My App"})["result"]["items"]
+        check(sorted(x["name"] for x in lst if x["name"].startswith("My App_2")) == [tars[0]["name"]], "app versions listed %s" % [x["name"] for x in lst])
+        with DRIVE.lock:
+            for fid in (plain, wrong, cross):
+                DRIVE.files.pop(fid)
+        c.post("/api/config", {"backup_homebrew": False})
+        j = c.job("/api/cloud/backup", {"user": "homebrew", "title": "My App", "force": True})
+        check(j["state"] == "done" and [x["title"] for x in j["result"]["uploaded"]] == ["My App"], "app button backs up while the toggle is off %s" % j)
+        scan = c.job("/api/saves/scan")["result"]
+        check(not any(u["homebrew"] for u in scan["users"]), "homebrew card hidden again when off")
+        shutil.rmtree(app)
+        shutil.rmtree(os.path.join(hb, ".ps5t-safety"))
+        shutil.rmtree(os.path.join(hb, ".hidden"))
+        os.remove(os.path.join(hb, "loose.txt"))
+
         j = c.job("/api/payloads/check")
         p = c.get("/api/payloads")["sources"][0]
         check(p["latest"] == "v1.00" and p["current"] is None, "check finds release")

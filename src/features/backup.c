@@ -25,7 +25,7 @@
 typedef struct {
     char user_hex[16];
     char user[64];
-    char title[16];
+    char title[SAVE_TITLE_MAX];
     char name[128];
     char file[64];
     char error[48];
@@ -40,7 +40,7 @@ static int g_nrecent = -1;
 
 typedef struct {
     char user_hex[16];
-    char title[16];
+    char title[SAVE_TITLE_MAX];
     char file_id[CLOUD_ID_MAX];
     char dest[DEST_ID_MAX];
     int force;
@@ -123,6 +123,10 @@ static int dest_fatal(const char *e)
 
 static int find_user(const char *hex, plat_user *out)
 {
+    if (saves_is_homebrew_hex(hex)) {
+        saves_homebrew_user(out);
+        return 0;
+    }
     plat_user users[PLAT_MAX_USERS];
     int n = plat_list_users(users, PLAT_MAX_USERS);
     for (int i = 0; i < n; i++)
@@ -373,7 +377,7 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
             }
         return -1;
     }
-    char tmpdir[PS5T_PATH_MAX], tmp[PS5T_PATH_MAX], stamp[32], name[64];
+    char tmpdir[PS5T_PATH_MAX], tmp[PS5T_PATH_MAX], stamp[32], name[SAVE_TITLE_MAX + 40];
     snprintf(tmpdir, sizeof(tmpdir), "%s/tmp", ps5t_data_dir());
     fs_mkdirs(tmpdir, 0700);
     time_stamp(stamp, sizeof(stamp), now_unix());
@@ -404,7 +408,7 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
         } else {
             job_progress(j, 0, "job.uploading", t->name[0] ? t->name : t->title);
             if (upload_one(r, u, t, name, tmp, keep, j, e, sizeof(e)) == 0) {
-                char key[48];
+                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 state_key(&r->d, t->title, key, sizeof(key));
                 saves_state_set(u, key, t->fingerprint);
                 recent_add(u, t, dest_label(&r->d), name, size, live, "");
@@ -469,7 +473,7 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     }
     ps5t_config c;
     config_get(&c);
-    plat_user users[PLAT_MAX_USERS];
+    plat_user users[PLAT_MAX_USERS + 1];
     int nu = plat_list_users(users, PLAT_MAX_USERS);
     save_title *titles = malloc(sizeof(save_title) * SAVE_MAX_TITLES);
     if (!titles) {
@@ -478,6 +482,10 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     }
     if (nu >= 0)
         pending_keep_users(users, nu);
+    if (nu < 0)
+        nu = 0;
+    if (c.backup_homebrew || saves_is_homebrew_hex(a->user_hex))
+        saves_homebrew_user(&users[nu++]);
     sbuf up, skip, fail;
     sb_init(&up);
     sb_init(&skip);
@@ -488,25 +496,27 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         if (a->user_hex[0] && strcmp(a->user_hex, users[ui].hex) != 0)
             continue;
         job_progress(j, -1, "job.scanning", users[ui].name);
+        int hb = saves_is_homebrew(&users[ui]);
         int nt = saves_scan_user(&users[ui], c.include_ps4, titles, SAVE_MAX_TITLES);
-        pending_prune(users[ui].hex, titles, nt);
+        if (!hb)
+            pending_prune(users[ui].hex, titles, nt);
         for (int ti = 0; ti < nt && !job_cancelled(j); ti++) {
             save_title *t = &titles[ti];
             if (a->title[0] && strcmp(a->title, t->title) != 0)
                 continue;
-            int live = plat_title_running(t->title);
+            int live = !hb && plat_title_running(t->title);
             if (live) {
                 pending_set(users[ui].hex, t->title, 1);
                 if (!c.backup_while_playing || t->mtime <= 0 || now_unix() - t->mtime < SETTLE_SECS) {
                     list_append(&skip, &fs, users[ui].hex, t->title);
                     continue;
                 }
-            } else {
+            } else if (!hb) {
                 pending_set(users[ui].hex, t->title, 0);
             }
             int needed = 0;
             for (int i = 0; i < nd; i++) {
-                char key[48], fp[65];
+                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2], fp[65];
                 int64_t when;
                 state_key(&runs[i].d, t->title, key, sizeof(key));
                 saves_state_get(&users[ui], key, fp, sizeof(fp), &when);
@@ -583,7 +593,8 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.no_user");
         return -1;
     }
-    if (plat_title_running(a->title)) {
+    int hb = saves_is_homebrew(&u);
+    if (!hb && plat_title_running(a->title)) {
         str_copy(err, cap, "error.title_running");
         return -1;
     }
@@ -620,6 +631,20 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     if (p->download(&d, file_id, tmp, j, err, cap) != 0) {
         unlink(tmp);
         return -1;
+    }
+    if (hb) {
+        job_progress(j, 80, "job.restoring", a->title);
+        char kept[PS5T_PATH_MAX];
+        int rc = saves_restore_homebrew(a->title, tmp, kept, sizeof(kept), err, cap);
+        unlink(tmp);
+        if (rc == 0) {
+            sb_puts(res, "{\"safety_copy\":");
+            sb_json_str(res, kept);
+            sb_putc(res, '}');
+            i18n_arg args[] = {{"title", a->title}};
+            i18n_notify("notify.restore_done", args, 1);
+        }
+        return rc;
     }
     if (plat_title_running(a->title)) {
         unlink(tmp);
@@ -785,8 +810,12 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     (void)argp;
     ps5t_config c;
     config_get(&c);
-    plat_user users[PLAT_MAX_USERS];
+    plat_user users[PLAT_MAX_USERS + 1];
     int nu = plat_list_users(users, PLAT_MAX_USERS);
+    if (nu < 0)
+        nu = 0;
+    if (c.backup_homebrew)
+        saves_homebrew_user(&users[nu++]);
     save_title *titles = malloc(sizeof(save_title) * SAVE_MAX_TITLES);
     if (!titles) {
         str_copy(err, cap, "error.out_of_memory");
@@ -820,7 +849,8 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         sb_json_str(res, users[ui].hex);
         sb_puts(res, ",\"name\":");
         sb_json_str(res, users[ui].name);
-        sb_puts(res, ",\"titles\":[");
+        int hb = saves_is_homebrew(&users[ui]);
+        sb_printf(res, ",\"homebrew\":%s,\"titles\":[", hb ? "true" : "false");
         int nt = saves_scan_user(&users[ui], c.include_ps4, titles, SAVE_MAX_TITLES);
         for (int ti = 0; ti < nt; ti++) {
             if (ti)
@@ -829,7 +859,7 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             int64_t newest = 0;
             int changed = nd == 0;
             for (int di = 0; di < nd; di++) {
-                char key[48], fp[65];
+                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2], fp[65];
                 int64_t when;
                 state_key(&ds[di], titles[ti].title, key, sizeof(key));
                 saves_state_get(&users[ui], key, fp, sizeof(fp), &when);
@@ -841,7 +871,7 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             res->len--;
             sb_printf(res, ",\"backed_up\":%lld,\"changed\":%s,\"running\":%s}", (long long)newest,
                       changed ? "true" : "false",
-                      plat_title_running(titles[ti].title) ? "true" : "false");
+                      !hb && plat_title_running(titles[ti].title) ? "true" : "false");
         }
         sb_puts(res, "]}");
     }
@@ -865,7 +895,7 @@ static backup_arg *mkarg(const char *hex, const char *title, const char *file_id
 
 static int valid_hex(const char *s)
 {
-    if (!s || !s[0])
+    if (!s || !s[0] || saves_is_homebrew_hex(s))
         return 1;
     if (strlen(s) > 8)
         return 0;
@@ -875,15 +905,25 @@ static int valid_hex(const char *s)
     return 1;
 }
 
+static int title_len_ok(const char *title)
+{
+    return !title || strlen(title) < SAVE_TITLE_MAX;
+}
+
+static int title_ok(const char *hex, const char *title)
+{
+    return saves_is_homebrew_hex(hex) ? saves_homebrew_name_ok(title) : is_title_id(title);
+}
+
 static int submit_on(const char *type, int lane, int keyed, job_fn fn, backup_arg *a)
 {
     if (!a)
         return -1;
-    if (!valid_hex(a->user_hex) || (a->title[0] && !is_title_id(a->title))) {
+    if (!valid_hex(a->user_hex) || (a->title[0] && !title_ok(a->user_hex, a->title))) {
         free(a);
         return -2;
     }
-    char key[16 + 16 + CLOUD_ID_MAX + DEST_ID_MAX + 8] = "";
+    char key[16 + SAVE_TITLE_MAX + CLOUD_ID_MAX + DEST_ID_MAX + 8] = "";
     if (keyed && (a->user_hex[0] || a->title[0] || a->file_id[0] || a->force || a->other_user || a->dest[0]))
         snprintf(key, sizeof(key), "%s/%s/%s/%s/%d", a->user_hex, a->title, a->file_id, a->dest,
                  a->force | (a->other_user << 1));
@@ -897,6 +937,8 @@ static int submit(const char *type, job_fn fn, backup_arg *a)
 
 int backup_submit(const char *user_hex, const char *title, int force)
 {
+    if (!title_len_ok(title))
+        return -2;
     return submit("backup", backup_job, mkarg(user_hex, title, "", force, 0));
 }
 
@@ -922,7 +964,7 @@ int restore_submit(const char *user_hex, const char *title, const char *file_id)
 
 int restore_submit_ex(const char *user_hex, const char *title, const char *file_id, int other_user, const char *dest)
 {
-    if (!user_hex || !user_hex[0] || !title || !is_title_id(title) || !dest_ok(dest))
+    if (!user_hex || !user_hex[0] || !title || !title_len_ok(title) || !title_ok(user_hex, title) || !dest_ok(dest))
         return -2;
     if (file_id && strlen(file_id) >= CLOUD_ID_MAX)
         return -2;
@@ -934,7 +976,7 @@ int restore_submit_ex(const char *user_hex, const char *title, const char *file_
 
 int cloud_list_submit(const char *user_hex, const char *title, const char *dest)
 {
-    if (!user_hex || !user_hex[0] || !dest_ok(dest))
+    if (!user_hex || !user_hex[0] || !title_len_ok(title) || !dest_ok(dest))
         return -2;
     return submit("cloud.list", list_job, with_dest(mkarg(user_hex, title, "", 0, 0), dest));
 }

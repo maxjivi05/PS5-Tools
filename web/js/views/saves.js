@@ -27,10 +27,11 @@ App.register({
 
     const enabled = UI.toggle(cloud.enabled, { "aria-label": t("saves.auto") });
     const playing = UI.toggle(cfg.backup_while_playing !== false, { "aria-label": t("saves.while_playing") });
+    const homebrew = UI.toggle(!!cfg.backup_homebrew, { "aria-label": t("saves.homebrew") });
     const interval = UI.select([5, 10, 15, 30, 60, 120, 240, 360, 720, 1440].map(n => ({ value: n, label: t("saves.every", { n }) })), cfg.backup_interval_min);
     const keep = UI.select([1, 2, 3, 5, 10, 20, 50].map(n => ({ value: n, label: t("saves.keep_n", { n }) })), cfg.keep_versions);
     const saveSettings = async () => {
-      await API.post("/api/config", { backup_enabled: enabled.checked, backup_while_playing: playing.checked, backup_interval_min: Number(interval.value), keep_versions: Number(keep.value) });
+      await API.post("/api/config", { backup_enabled: enabled.checked, backup_while_playing: playing.checked, backup_homebrew: homebrew.checked, backup_interval_min: Number(interval.value), keep_versions: Number(keep.value) });
       UI.toast(t("common.saved"), "ok");
       await App.refresh();
     };
@@ -38,10 +39,11 @@ App.register({
       const now = ctx.config || cfg;
       enabled.checked = !!((ctx.status && ctx.status.cloud) || cloud).enabled;
       playing.checked = now.backup_while_playing !== false;
+      homebrew.checked = !!now.backup_homebrew;
       interval.value = String(now.backup_interval_min);
       keep.value = String(now.keep_versions);
     };
-    [enabled, playing, interval, keep].forEach(n => n.addEventListener("change", () => saveSettings().catch(e => {
+    [enabled, playing, homebrew, interval, keep].forEach(n => n.addEventListener("change", () => saveSettings().catch(e => {
       showSaved();
       UI.toast(UI.errorText(e), "error");
     })));
@@ -49,6 +51,7 @@ App.register({
     const autoCard = UI.card(t("saves.auto_title"), [
       el("label", { class: "field field-inline" }, [el("span", { text: t("saves.auto") }), enabled]),
       el("label", { class: "field field-inline" }, [el("span", { text: t("saves.while_playing") }), playing]),
+      el("label", { class: "field field-inline" }, [el("span", { text: t("saves.homebrew") }), homebrew]),
       UI.field(t("saves.interval"), interval),
       UI.field(t("saves.keep"), keep),
       el("dl", { class: "kv" }, [
@@ -107,6 +110,10 @@ function titleThumb(id) {
   return img;
 }
 
+function userName(u) {
+  return u.homebrew ? t("saves.homebrew_title") : u.name;
+}
+
 function userCard(u, ctx) {
   const el = UI.el;
   const rows = u.titles.length ? u.titles.map(tt => {
@@ -115,10 +122,10 @@ function userCard(u, ctx) {
       { key: "saves.restore_latest", icon: "restore", action: () => Flows.restore(u.id, tt.title, "", tt.name), disabledWhen: () => tt.running || !tt.backed_up },
       { key: "saves.versions", icon: "list", action: () => versionsDialog(u, tt.title, tt.name) }
     ];
-    const sub = [tt.title, tt.ps4 ? t("saves.ps4") : t("saves.ps5"), UI.bytes(tt.size), tt.backed_up ? t("saves.backed_up_at", { when: UI.when(tt.backed_up) }) : null].filter(Boolean).join(" · ");
+    const sub = [tt.title, u.homebrew ? null : (tt.ps4 ? t("saves.ps4") : t("saves.ps5")), UI.bytes(tt.size), tt.backed_up ? t("saves.backed_up_at", { when: UI.when(tt.backed_up) }) : null].filter(Boolean).join(" · ");
     return UI.row(tt.name, sub, [titleStatus(tt), UI.menu(items, ctx, { small: true })], { media: titleThumb(tt.title) });
-  }) : UI.empty(t("saves.no_saves"));
-  return UI.card(u.name, rows, {
+  }) : UI.empty(t(u.homebrew ? "saves.no_homebrew" : "saves.no_saves"));
+  return UI.card(userName(u), rows, {
     icon: "folder",
     actions: UI.menu([
       { key: "saves.backup_user", icon: "upload", action: () => Flows.backup(u.id, "", false).then(() => App.reload({ keepFocus: true })) },
@@ -132,7 +139,7 @@ async function cloudTitlesDialog(u) {
   const host = el("div", { class: "stack" }, UI.empty(t("common.loading")));
   let load = null;
   const pick = Dests.picker(App.ctx, () => load());
-  const p = UI.dialog({ title: t("saves.cloud_titles", { user: u.name }), body: el("div", { class: "stack" }, [pick.node, host]), wide: true });
+  const p = UI.dialog({ title: t("saves.cloud_titles", { user: userName(u) }), body: el("div", { class: "stack" }, [pick.node, host]), wide: true });
   load = async () => {
     const dest = pick.value();
     UI.clear(host).appendChild(UI.empty(t("common.loading")));

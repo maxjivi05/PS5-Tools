@@ -740,7 +740,7 @@ static void h_autoload_self(http_ctx *c)
 
 static void h_icon(http_ctx *c)
 {
-    char title[16] = "", path[PS5T_PATH_MAX];
+    char title[SAVE_TITLE_MAX] = "", path[PS5T_PATH_MAX];
     http_query(c, "title", title, sizeof(title));
     char *data = NULL;
     size_t len = 0;

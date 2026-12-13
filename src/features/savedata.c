@@ -114,9 +114,71 @@ static int cmp_title(const void *a, const void *b)
     return strcmp(((const save_title *)a)->title, ((const save_title *)b)->title);
 }
 
+int saves_is_homebrew_hex(const char *hex)
+{
+    return hex && strcmp(hex, SAVE_HOMEBREW_USER) == 0;
+}
+
+int saves_is_homebrew(const plat_user *u)
+{
+    return u && saves_is_homebrew_hex(u->hex);
+}
+
+void saves_homebrew_user(plat_user *u)
+{
+    memset(u, 0, sizeof(*u));
+    str_copy(u->hex, sizeof(u->hex), SAVE_HOMEBREW_USER);
+    str_copy(u->name, sizeof(u->name), SAVE_HOMEBREW_NAME);
+}
+
+int saves_homebrew_name_ok(const char *name)
+{
+    size_t n = name ? strlen(name) : 0;
+    if (n == 0 || n >= SAVE_TITLE_MAX || name[0] == '.')
+        return 0;
+    for (const unsigned char *p = (const unsigned char *)name; *p; p++)
+        if (*p < 0x20 || *p == 0x7f || *p == '/' || *p == '\\')
+            return 0;
+    return 1;
+}
+
+static void homebrew_root(char *out, size_t cap)
+{
+    ps5t_path(out, cap, "/data/homebrew");
+}
+
 static void user_home(const plat_user *u, char *out, size_t cap)
 {
-    ps5t_path(out, cap, "/user/home/%s", u->hex);
+    if (saves_is_homebrew(u))
+        homebrew_root(out, cap);
+    else
+        ps5t_path(out, cap, "/user/home/%s", u->hex);
+}
+
+static int scan_homebrew(const char *root, save_title *out, int max)
+{
+    int n = 0;
+    DIR *d = opendir(root);
+    if (!d)
+        return 0;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL && n < max) {
+        if (!saves_homebrew_name_ok(e->d_name))
+            continue;
+        char full[PS5T_PATH_MAX];
+        if (snprintf(full, sizeof(full), "%s/%s", root, e->d_name) >= (int)sizeof(full))
+            continue;
+        struct stat st;
+        if (lstat(full, &st) != 0 || !S_ISDIR(st.st_mode))
+            continue;
+        save_title *t = &out[n++];
+        memset(t, 0, sizeof(*t));
+        str_copy(t->title, sizeof(t->title), e->d_name);
+        str_copy(t->rels[0], sizeof(t->rels[0]), e->d_name);
+        t->nrels = 1;
+    }
+    closedir(d);
+    return n;
 }
 
 static void measure(const char *home, save_title *t)
@@ -141,15 +203,27 @@ int saves_scan_user(const plat_user *u, int include_ps4, save_title *out, int ma
     char home[PS5T_PATH_MAX];
     user_home(u, home, sizeof(home));
     int n = 0;
-    for (int r = 0; r < NROOTS; r++) {
-        if (r == PS4_ROOT && !include_ps4)
-            continue;
-        find_titles(home, ROOTS[r], 0, r, out, &n, max);
+    int hb = saves_is_homebrew(u);
+    if (hb) {
+        n = scan_homebrew(home, out, max);
+    } else {
+        for (int r = 0; r < NROOTS; r++) {
+            if (r == PS4_ROOT && !include_ps4)
+                continue;
+            find_titles(home, ROOTS[r], 0, r, out, &n, max);
+        }
     }
     qsort(out, (size_t)n, sizeof(save_title), cmp_title);
     for (int i = 0; i < n; i++) {
         measure(home, &out[i]);
-        titles_name(out[i].title, out[i].name, sizeof(out[i].name));
+        if (hb) {
+            char param[PS5T_PATH_MAX];
+            str_copy(out[i].name, sizeof(out[i].name), out[i].title);
+            if (snprintf(param, sizeof(param), "%s/%s/sce_sys/param.json", home, out[i].title) < (int)sizeof(param))
+                titles_name_at(param, out[i].name, sizeof(out[i].name));
+        } else {
+            titles_name(out[i].title, out[i].name, sizeof(out[i].name));
+        }
     }
     return n;
 }
@@ -183,7 +257,10 @@ int saves_archive(const plat_user *u, const save_title *t, const char *out_path)
         return -1;
     sbuf m;
     sb_init(&m);
-    sb_puts(&m, "{\"format\":1,\"tool\":\"PS5-Tools\",\"title\":");
+    sb_puts(&m, "{\"format\":1,\"tool\":\"PS5-Tools\",");
+    if (saves_is_homebrew(u))
+        sb_puts(&m, "\"kind\":\"homebrew\",");
+    sb_puts(&m, "\"title\":");
     sb_json_str(&m, t->title);
     sb_puts(&m, ",\"name\":");
     sb_json_str(&m, t->name);
@@ -587,7 +664,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
     }
     jval *m = json_parse(mtext, mlen);
     free(mtext);
-    if (!m || strcmp(json_str(m, "title", ""), title) != 0) {
+    if (!m || strcmp(json_str(m, "title", ""), title) != 0 || json_str(m, "kind", "")[0]) {
         json_free(m);
         str_copy(err, cap, "error.bad_archive");
         return -1;
@@ -759,10 +836,113 @@ void titles_name(const char *title, char *out, size_t cap)
 
 int titles_icon_path(const char *title, char *out, size_t cap)
 {
-    if (!is_title_id(title))
+    if (is_title_id(title)) {
+        ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", title);
+        if (fs_is_file(out))
+            return 0;
+    }
+    if (!saves_homebrew_name_ok(title))
         return -1;
-    ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", title);
+    ps5t_path(out, cap, "/data/homebrew/%s/sce_sys/icon0.png", title);
     return fs_is_file(out) ? 0 : -1;
+}
+
+static int path_exists(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0;
+}
+
+typedef struct {
+    const char *folder;
+    size_t len;
+} homebrew_filter;
+
+static int allow_homebrew_member(const char *rel, void *ctx)
+{
+    homebrew_filter *f = ctx;
+    return strncmp(rel, f->folder, f->len) == 0 && (rel[f->len] == 0 || rel[f->len] == '/');
+}
+
+int saves_restore_homebrew(const char *folder, const char *archive, char *safety, size_t scap, char *err, size_t cap)
+{
+    safety[0] = 0;
+    if (!saves_homebrew_name_ok(folder)) {
+        str_copy(err, cap, "error.bad_request");
+        return -1;
+    }
+    char *mtext = NULL;
+    size_t mlen = 0;
+    if (tar_read_member(archive, "ps5-tools-manifest.json", &mtext, &mlen, 1 << 20) != 0) {
+        str_copy(err, cap, "error.bad_archive");
+        return -1;
+    }
+    jval *m = json_parse(mtext, mlen);
+    free(mtext);
+    int ok = m && strcmp(json_str(m, "kind", ""), "homebrew") == 0 && strcmp(json_str(m, "title", ""), folder) == 0;
+    double expected = json_num(m, "files", -1);
+    json_free(m);
+    if (!ok) {
+        str_copy(err, cap, "error.bad_archive");
+        return -1;
+    }
+    char root[PS5T_PATH_MAX], stage[PS5T_PATH_MAX], staged[PS5T_PATH_MAX], live[PS5T_PATH_MAX];
+    char keep_dir[PS5T_PATH_MAX], keep[PS5T_PATH_MAX];
+    homebrew_root(root, sizeof(root));
+    if (snprintf(stage, sizeof(stage), "%s/.ps5t-restore", root) >= (int)sizeof(stage) ||
+        snprintf(staged, sizeof(staged), "%s/%s", stage, folder) >= (int)sizeof(staged) ||
+        snprintf(live, sizeof(live), "%s/%s", root, folder) >= (int)sizeof(live) ||
+        snprintf(keep_dir, sizeof(keep_dir), "%s/.ps5t-safety", root) >= (int)sizeof(keep_dir) ||
+        snprintf(keep, sizeof(keep), "%s/%s", keep_dir, folder) >= (int)sizeof(keep)) {
+        str_copy(err, cap, "error.bad_request");
+        return -1;
+    }
+    if (fs_mkdirs(root, 0777) != 0) {
+        str_copy(err, cap, "error.io");
+        return -1;
+    }
+    int64_t asize = fs_size(archive);
+    if (!fs_space_ok(root, (uint64_t)(asize > 0 ? asize : 0), SAVE_SPACE_MARGIN)) {
+        str_copy(err, cap, "error.no_space");
+        return -1;
+    }
+    if (path_exists(stage))
+        fs_remove_tree(stage);
+    if (fs_mkdirs(stage, 0700) != 0) {
+        str_copy(err, cap, "error.io");
+        return -1;
+    }
+    homebrew_filter f = {folder, strlen(folder)};
+    uint64_t files = 0;
+    int rc = tar_extract(archive, stage, allow_homebrew_member, &f, &files);
+    if (rc != 0 || !fs_is_dir(staged) || (expected >= 0 && (double)files != expected)) {
+        fs_remove_tree(stage);
+        str_copy(err, cap, "error.bad_archive");
+        return -1;
+    }
+    int had = path_exists(live);
+    if (had) {
+        fs_mkdirs(keep_dir, 0700);
+        if (path_exists(keep))
+            fs_remove_tree(keep);
+        if (fs_rename(live, keep) != 0) {
+            fs_remove_tree(stage);
+            str_copy(err, cap, "error.safety_copy_failed");
+            return -1;
+        }
+    }
+    if (fs_rename(staged, live) != 0) {
+        if (had && fs_rename(keep, live) != 0)
+            log_msg("restore: could not put %s back", folder);
+        fs_remove_tree(stage);
+        str_copy(err, cap, "error.io");
+        return -1;
+    }
+    fs_remove_tree(stage);
+    if (had)
+        str_copy(safety, scap, keep);
+    log_msg("restore: homebrew %s restored (%llu files)", folder, (unsigned long long)files);
+    return 0;
 }
 
 static void state_path(const plat_user *u, const char *title, char *out, size_t cap)
