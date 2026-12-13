@@ -982,6 +982,14 @@ def main():
         write(os.path.join(app, "data", "settings.ini"), "a=1")
         os.makedirs(os.path.join(hb, ".hidden"))
         write(os.path.join(hb, "loose.txt"), "x")
+        dump = os.path.join(hb, "Some Game PPSA09806")
+        os.makedirs(os.path.join(dump, "sce_sys"))
+        json.dump({"titleId": "PPSA09806", "applicationDrmType": "standard"}, open(os.path.join(dump, "sce_sys", "param.json"), "w"))
+        write(os.path.join(dump, "eboot.bin"), b"game", "wb")
+        fpkg = os.path.join(hb, "PPSA99923")
+        os.makedirs(os.path.join(fpkg, "sce_sys"))
+        json.dump({"titleId": "PPSA99923", "applicationDrmType": "free"}, open(os.path.join(fpkg, "sce_sys", "param.json"), "w"))
+        write(os.path.join(fpkg, "eboot.bin"), b"app", "wb")
         check(c.get("/api/config")["backup_homebrew"] is False, "homebrew backup is off by default")
         scan = c.job("/api/saves/scan")["result"]
         check(not any(u["homebrew"] for u in scan["users"]), "no homebrew card while off")
@@ -993,14 +1001,15 @@ def main():
         hbu = [u for u in scan["users"] if u["homebrew"]]
         check(len(hbu) == 1 and hbu[0]["id"] == "homebrew" and len(scan["users"]) == 3, "homebrew card next to the users %s" % [u["id"] for u in scan["users"]])
         apps = {x["title"]: x for x in hbu[0]["titles"]}
-        check(set(apps) == {"My App", "PS5-Tools"}, "only app folders listed %s" % sorted(apps))
+        check(set(apps) == {"My App", "PS5-Tools", "PPSA99923"}, "only app folders listed, retail game dumps skipped %s" % sorted(apps))
         check(apps["My App"]["name"] == "Cool App" and apps["PS5-Tools"]["name"] == "PS5-Tools" and apps["My App"]["changed"] and not apps["My App"]["running"],
               "app names and state %s" % apps)
         with urllib.request.urlopen(c.base + "/api/icon?title=My%20App", timeout=10) as resp:
             check(resp.read() == b"\x89PNG app icon", "app icon served")
         j = c.job("/api/cloud/backup", timeout=60)
         hbup = sorted(x["title"] for x in j["result"]["uploaded"] if x["user"] == "homebrew")
-        check(j["state"] == "done" and hbup == ["My App", "PS5-Tools"], "homebrew apps backed up %s" % j)
+        check(j["state"] == "done" and hbup == ["My App", "PPSA99923", "PS5-Tools"], "homebrew apps backed up %s" % j)
+        check(not [f for f in DRIVE.files.values() if f["name"].startswith("Some Game")], "retail game dump not uploaded")
         hbf = [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps" and f["mimeType"] == FOLDER]
         appf = [f for f in DRIVE.files.values() if f["name"] == "My App" and f["mimeType"] == FOLDER]
         check(len(hbf) == 1 and len(appf) == 1 and hbf[0]["id"] in appf[0]["parents"], "PS5 Saves/Homebrew apps/My App layout")
@@ -1027,7 +1036,7 @@ def main():
               and os.path.isfile(os.path.join(kept, "stray.bin")), "replaced version kept as a safety copy %s" % kept)
         check(not os.path.exists(os.path.join(hb, ".ps5t-restore")), "app restore staging cleaned")
         scan = c.job("/api/saves/scan")["result"]
-        check(sorted(x["title"] for x in [u for u in scan["users"] if u["homebrew"]][0]["titles"]) == ["My App", "PS5-Tools"],
+        check(sorted(x["title"] for x in [u for u in scan["users"] if u["homebrew"]][0]["titles"]) == ["My App", "PPSA99923", "PS5-Tools"],
               "safety and staging folders are not listed as apps")
         stamp = os.stat(os.path.join(app, "eboot.bin")).st_mtime_ns
         plain = put_drive("My App_plain.tar", appf[0]["id"], save_tar("My App", [("My App/eboot.bin", b"evil")]))
@@ -1060,6 +1069,8 @@ def main():
         scan = c.job("/api/saves/scan")["result"]
         check(not any(u["homebrew"] for u in scan["users"]), "homebrew card hidden again when off")
         shutil.rmtree(app)
+        shutil.rmtree(dump)
+        shutil.rmtree(fpkg)
         shutil.rmtree(os.path.join(hb, ".ps5t-safety"))
         shutil.rmtree(os.path.join(hb, ".hidden"))
         os.remove(os.path.join(hb, "loose.txt"))

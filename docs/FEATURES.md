@@ -12,7 +12,8 @@
 - Backups are tar files in `PS5 Saves/<user>/<title>/` on your Drive. You choose how many versions to keep.
 - Before a restore, PS5-Tools makes a local copy of the current save and puts it back if anything goes wrong.
 - **Include homebrew apps** also backs up each app folder in `/data/homebrew` the same way, to
-  `PS5 Saves/Homebrew apps/<folder>/`. Restoring an app keeps the replaced folder in `/data/homebrew/.ps5t-safety/`.
+  `PS5 Saves/Homebrew apps/<folder>/`. Retail game dumps there are skipped. Restoring an app keeps the replaced folder
+  in `/data/homebrew/.ps5t-safety/`.
 - **Recent backups** shows every upload, including the ones that failed and why.
 - You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
 
