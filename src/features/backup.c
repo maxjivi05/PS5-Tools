@@ -370,7 +370,7 @@ static int upload_one(dest_run *r, const plat_user *u, save_title *t, const char
     int rc = r->p->ensure_folder(&r->d, parts, 3, folder, sizeof(folder), err, cap);
     if (rc == 0)
         rc = r->p->upload(&r->d, folder, name, tmp, j, err, cap);
-    if (rc != 0 && strcmp(err, "error.not_found") == 0 && !job_cancelled(j)) {
+    if (rc != 0 && !dest_fatal(err) && strcmp(err, "error.cancelled") != 0 && !job_cancelled(j)) {
         err[0] = 0;
         rc = r->p->ensure_folder(&r->d, parts, 3, folder, sizeof(folder), err, cap);
         if (rc == 0)
