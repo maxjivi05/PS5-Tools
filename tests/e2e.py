@@ -6,6 +6,7 @@ import os
 import random
 import re
 import shutil
+import struct
 import socket
 import socketserver
 import stat
@@ -426,6 +427,61 @@ def free_port():
     p = s.getsockname()[1]
     s.close()
     return p
+
+
+def sfo(entries):
+    keys, vals, table = b"", b"", b""
+    for k, v in entries:
+        data = v.encode() + b"\0"
+        table += struct.pack("<HHIII", len(keys), 0x0204, len(data), len(data), len(vals))
+        keys += k.encode() + b"\0"
+        vals += data
+    keys += b"\0" * (-len(keys) % 4)
+    ko = 20 + len(table)
+    return b"\0PSF" + struct.pack("<IIII", 0x101, ko, ko + len(keys), len(entries)) + table + keys + vals
+
+
+def shared_checks(c, root):
+    appmeta = os.path.join(root, "system_data", "priv", "appmeta")
+    os.makedirs(os.path.join(appmeta, "PPSA27500"))
+    json.dump({"titleId": "PPSA27500", "savedata": {"titleIdForSharing": "PPSA00002"},
+               "localizedParameters": {"defaultLanguage": "en-US", "en-US": {"titleName": "Shared Save Game"}}},
+              open(os.path.join(appmeta, "PPSA27500", "param.json"), "w"))
+    open(os.path.join(appmeta, "PPSA27500", "icon0.png"), "wb").write(b"\x89PNG shared")
+    os.makedirs(os.path.join(appmeta, "CUSA99999"))
+    open(os.path.join(appmeta, "CUSA99999", "param.sfo"), "wb").write(sfo([("INSTALL_DIR_SAVEDATA", "CUSA00001"), ("TITLE", "Old PS4 Game")]))
+
+    def titles():
+        users = c.job("/api/saves/scan")["result"]["users"]
+        return {t["title"]: t for u in users for t in u["titles"]}
+
+    t = titles()
+    check(t["PPSA00002"]["name"] == "Shared Save Game" and t["CUSA00001"]["name"] == "Old PS4 Game",
+          "a save under a shared ID shows its game's name %s" % [t["PPSA00002"]["name"], t["CUSA00001"]["name"]])
+    r = urllib.request.Request(c.base + "/api/icon?title=PPSA00002", headers={"X-PS5T": "1"})
+    with urllib.request.urlopen(r, timeout=30) as resp:
+        code, raw = resp.status, resp.read()
+    check(code == 200 and raw == b"\x89PNG shared", "a save under a shared ID shows its game's icon (%s)" % code)
+    check(not t["PPSA00002"]["running"] and not t["CUSA00001"]["running"], "shared saves idle while their games are closed")
+    sandbox = os.path.join(root, "mnt", "sandbox")
+    os.makedirs(os.path.join(sandbox, "PPSA27500_000"))
+    os.makedirs(os.path.join(sandbox, "CUSA99999_000"))
+    t = titles()
+    check(t["PPSA00002"]["running"] and t["CUSA00001"]["running"] and not t["PPSA01234"]["running"],
+          "a running game marks the save it shares as in use")
+    check(c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA00002"})["error"] == "error.title_running",
+          "restore blocked while the game sharing the save runs")
+    with open(os.path.join(root, "user", "home", "1eb71bbd", "savedata_prospero", "PPSA00002", "sdimg_A"), "ab") as f:
+        f.write(b" in progress")
+    j = c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA00002", "force": True})
+    check(j["state"] == "done" and j["result"]["uploaded"] == [] and [x["title"] for x in j["result"]["skipped_running"]] == ["PPSA00002"],
+          "a shared save being written by its game is not backed up mid-write %s" % j.get("result"))
+    code, _ = c.post("/api/fs/delete", {"paths": [os.path.join("/user/home/1eb71bbd/savedata_prospero/PPSA00002/sdimg_A")]})
+    check(code != 200, "file manager keeps hands off a save its game is using (%s)" % code)
+    shutil.rmtree(os.path.join(sandbox, "PPSA27500_000"))
+    shutil.rmtree(os.path.join(sandbox, "CUSA99999_000"))
+    shutil.rmtree(os.path.join(appmeta, "PPSA27500"))
+    shutil.rmtree(os.path.join(appmeta, "CUSA99999"))
 
 
 def make_root(root):
@@ -923,6 +979,7 @@ def main():
         os.makedirs(os.path.join(root, "mnt", "sandbox", "PPSA01234_000"))
         check(c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234"})["error"] == "error.title_running", "restore blocked while running")
         shutil.rmtree(os.path.join(root, "mnt", "sandbox", "PPSA01234_000"))
+        shared_checks(c, root)
         j = c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234", "file_id": lst[1]["id"]})
         check(j["state"] == "done", "restore ok %s" % j)
         check(open(save, "rb").read() == original, "save content restored")
@@ -959,15 +1016,20 @@ def main():
         check(len(nf) == 1 and nf[0]["id"] != folder and any(nf[0]["id"] in f["parents"] for f in DRIVE.files.values()),
               "folder recreated after cache drop")
         DRIVE.faults = ["stall"] * 8
-        t0 = time.time()
-        j = c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA01234", "force": True}, timeout=90)
+        j = c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA01234", "force": True}, timeout=120)
+        left = len(DRIVE.faults)
         DRIVE.faults = []
-        check(j["state"] == "failed" and j["error"] == "error.cloud_api" and time.time() - t0 < 60,
+        check(j["state"] == "done" and j["result"]["failed"] == [] and left < 8, "a stalled upload is retried once and goes through %s" % j)
+        DRIVE.faults = ["stall"] * 40
+        t0 = time.time()
+        j = c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA01234", "force": True}, timeout=180)
+        DRIVE.faults = []
+        check(j["state"] == "failed" and j["error"] == "error.cloud_api" and time.time() - t0 < 120,
               "stalled upload gives up %s" % j)
         last = c.get("/api/cloud/recent?limit=1")["recent"][0]
         check(last["title"] == "PPSA01234" and last["error"] == "error.cloud_api" and last["size"] == 0, "failure kept in history %s" % last)
-        DRIVE.faults = ["stall"] * 8
-        c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA01234", "force": True}, timeout=90)
+        DRIVE.faults = ["stall"] * 40
+        c.job("/api/cloud/backup", {"user": "1eb71bbd", "title": "PPSA01234", "force": True}, timeout=180)
         DRIVE.faults = []
         fails = [x for x in c.get("/api/cloud/recent?limit=40")["recent"] if x["error"] and x["title"] == "PPSA01234"]
         check(len(fails) == 1, "repeated failures of one save keep a single history entry (%d)" % len(fails))
@@ -1534,6 +1596,19 @@ def main():
                 time.sleep(0.25)
         check(up and second.poll() is None, "new instance takes over the port")
         proc = second
+        self_auto(False)
+        autos = lambda: [x for x in c.get("/api/jobs") if x["type"] == "payloads.auto"]
+        before = len(autos())
+        skew = os.path.join(root, "data", "clock-skew")
+        open(skew, "w").write(str(13 * 3600))
+        woke = False
+        for _ in range(60):
+            if len(autos()) > before:
+                woke = True
+                break
+            time.sleep(2)
+        os.remove(skew)
+        check(woke, "after rest mode longer than the update interval, the update check runs soon after waking")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

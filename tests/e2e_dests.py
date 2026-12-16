@@ -175,7 +175,33 @@ def main():
         j = c.job("/api/backup/destinations/test", dict(smb, port=free_port()))
         check(j["state"] == "failed" and j["error"] == "error.server_unreachable", "SMB server down %s" % j)
         run_cycle(c, root, u1, smb, share, "SMB")
-        usb = {"type": "usb", "name": "Stick", "path": "ps5 backups"}
+        for addr, user in (("\\\\127.0.0.1\\saves\\ps5 backups", "WORKGROUP\\" + suser), ("smb://127.0.0.1/saves/ps5 backups", suser)):
+            code, r = c.post("/api/backup/destinations", {"destinations": [dict(smb, host=addr, share="", path="", user=user)]})
+            d = r["destinations"][0] if code == 200 else {}
+            check(code == 200 and d["host"] == "127.0.0.1" and d["share"] == "saves" and d["path"] == "ps5 backups" and d["user"] == suser,
+                  "share address %r is split into server, share and folder %s" % (addr, r))
+            check(user == suser or d["domain"] == "WORKGROUP", "DOMAIN\\user is split %s" % d)
+            j = c.job("/api/backup/destinations/test", dict(smb, host=addr, share="", path="", user=user))
+            check(j["state"] == "done", "test connection accepts %r %s" % (addr, j))
+        code, r = c.post("/api/backup/destinations", {"destinations": [{"type": "gdrive", "enabled": True}, dict(smb)]})
+        check(code == 200 and [d["type"] for d in r["destinations"]] == ["gdrive", "smb"] and not r["destinations"][0]["linked"],
+              "Google Drive left on without signing in, plus SMB %s" % r["destinations"])
+        sid = r["destinations"][1]["id"]
+        for tar in find_tars(share):
+            os.remove(tar)
+        j = c.job("/api/cloud/backup", {"force": True}, timeout=120)
+        check(j["state"] == "done" and len(j["result"]["uploaded"]) >= 2 and j["result"]["failed"] == []
+              and [d["id"] for d in j["result"]["destinations"]] == [sid], "an unused Google Drive does not fail SMB backups %s" % j)
+        check(not [x for x in c.get("/api/cloud/recent?limit=20")["recent"] if x["error"] == "error.not_linked"], "no not-linked entries in recent")
+        users = {u["name"]: u for u in c.job("/api/saves/scan")["result"]["users"]}
+        title = [t for t in users["Max"]["titles"] if t["title"] == "PPSA01234"][0]
+        check(title["backed_up"] > 0 and not title["changed"], "scan counts only the destinations in use %s" % title)
+        lst = c.job("/api/cloud/list", {"user": users["Max"]["id"], "title": "PPSA01234"})
+        check(lst["state"] == "done" and lst["result"]["dest"] == sid, "browsing backups picks SMB, not Google Drive %s" % lst)
+        code, r = c.post("/api/backup/destinations", {"destinations": [{"type": "gdrive", "enabled": True}, dict(smb, id=sid, enabled=False)]})
+        j = c.job("/api/cloud/backup", {"force": True}, timeout=60)
+        check(j["state"] == "failed" and j["error"] == "error.not_linked", "with only Google Drive left, not signed in is still reported %s" % j)
+        usb ={"type": "usb", "name": "Stick", "path": "ps5 backups"}
         j = c.job("/api/backup/destinations/test", usb)
         check(j["state"] == "failed" and j["error"] == "error.usb_missing", "USB without a drive %s" % j)
         stick = os.path.join(root, "mnt", "usb1")

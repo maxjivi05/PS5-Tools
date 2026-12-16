@@ -31,8 +31,8 @@ App.register({
     }
     root.appendChild(el("div", { class: "stats" }, [
       stat("chip", ctx.elfldr ? t("status.online") : t("status.offline"), t("home.elfldr"), ctx.elfldr ? "ok" : "err", () => App.show("payloads")),
-      stat("cloud", ctx.linked ? (cloud.enabled ? t("saves.every", { n: cloud.interval_min }) : t("common.off")) : t("status.not_linked"), t("saves.auto"),
-        ctx.linked ? "ok" : "warn", () => App.show("saves")),
+      stat("cloud", ctx.ready ? (cloud.enabled ? t("saves.every", { n: cloud.interval_min }) : t("common.off")) : t("status.not_configured"), t("saves.auto"),
+        ctx.ready ? "ok" : "warn", () => App.show("saves")),
       stat("download", updates.length ? String(updates.length) : t("payloads.up_to_date"), t("home.updates"), updates.length ? "warn" : "ok", () => App.show("payloads")),
       stat("server", t("home.servers_n", { n: running }), t("nav.servers"), running ? "ok" : "info", () => App.show("servers")),
       storage && storage.total ? stat("folder", UI.bytes(storage.free), t("home.free_space"), storage.free / storage.total < 0.1 ? "warn" : "info", () => App.show("files")) : null
@@ -52,16 +52,15 @@ App.register({
 
     const backupCard = UI.card(t("home.cloud"), el("dl", { class: "kv" }, [
       el("dt", { text: t("saves.last_run") }), el("dd", { text: UI.when(cloud.last_run) }),
-      cloud.enabled && ctx.linked ? el("dt", { text: t("saves.next_run") }) : null,
-      cloud.enabled && ctx.linked ? el("dd", { text: UI.when(cloud.next_due) }) : null,
+      cloud.enabled && ctx.ready ? el("dt", { text: t("saves.next_run") }) : null,
+      cloud.enabled && ctx.ready ? el("dd", { text: UI.when(cloud.next_due) }) : null,
       cloud.last_error ? el("dt", { text: t("saves.last_error") }) : null,
       cloud.last_error ? el("dd", { text: UI.errorText({ key: cloud.last_error }) }) : null
     ]), {
       icon: "cloud",
       actions: UI.menu([
-        { key: "home.configure_cloud", icon: "settings", action: () => App.show("settings"), when: c => !c.configured },
-        { key: "saves.signin", icon: "link", variant: "primary", action: () => Flows.googleSignIn(), when: c => c.configured && !c.linked },
-        { key: "saves.backup_now", icon: "upload", variant: "primary", action: () => Flows.backup().then(() => App.reload({ keepFocus: true })), when: c => c.linked }
+        { key: "home.configure_cloud", icon: "settings", variant: "primary", action: () => App.show("saves"), when: c => !c.ready },
+        { key: "saves.backup_now", icon: "upload", variant: "primary", action: () => Flows.backup().then(() => App.reload({ keepFocus: true })), when: c => c.ready }
       ], ctx, { small: true })
     });
 

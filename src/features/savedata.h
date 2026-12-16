@@ -37,6 +37,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
 void saves_recover(void);
 int saves_safety_copy(const plat_user *u, const char *title, char *out_path, size_t cap);
 void titles_name(const char *title, char *out, size_t cap);
+int saves_title_busy(const char *save);
 int titles_name_at(const char *path, char *out, size_t cap);
 int titles_icon_path(const char *title, char *out, size_t cap);
 void saves_state_get(const plat_user *u, const char *title, char *fingerprint, size_t cap, int64_t *when);

@@ -145,6 +145,11 @@ int plat_launcher_port(void)
     return PLAT_LAUNCHER_PORT;
 }
 
+int64_t plat_wall_clock(void)
+{
+    return now_unix();
+}
+
 int plat_open_browser(const char *url)
 {
     int (*fn)(const char *) = (int (*)(const char *))dyn_sym("libSceSystemService.sprx", NULL, "sceSystemServiceLaunchWebBrowser");

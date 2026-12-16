@@ -49,7 +49,7 @@ static uint32_t rd32(const unsigned char *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-int games_sfo_title(const char *sfo_path, char *out, size_t cap)
+int games_sfo_string(const char *sfo_path, const char *key, char *out, size_t cap)
 {
     char *data = NULL;
     size_t len = 0;
@@ -68,7 +68,7 @@ int games_sfo_title(const char *sfo_path, char *out, size_t cap)
             size_t vo = (size_t)vals + rd32(b + e + 12);
             if (ko >= len || vo > len || dlen > len - vo)
                 continue;
-            if (strnlen((const char *)b + ko, len - ko) == len - ko || strcmp((const char *)b + ko, "TITLE") != 0)
+            if (strnlen((const char *)b + ko, len - ko) == len - ko || strcmp((const char *)b + ko, key) != 0)
                 continue;
             size_t n2 = strnlen((const char *)b + vo, dlen);
             if (n2 == 0)
@@ -82,6 +82,11 @@ int games_sfo_title(const char *sfo_path, char *out, size_t cap)
     }
     free(data);
     return rc;
+}
+
+int games_sfo_title(const char *sfo_path, char *out, size_t cap)
+{
+    return games_sfo_string(sfo_path, "TITLE", out, cap);
 }
 
 static int installed_place(const char *title)

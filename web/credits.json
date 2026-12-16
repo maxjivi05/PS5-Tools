@@ -285,5 +285,12 @@
     "url": "https://github.com/Droid-Deck/DroidDeck",
     "license": "GPL-3.0",
     "role": "credit.role.pad_art"
+  },
+  {
+    "name": "Garlic Save Manager",
+    "author": "earthonion",
+    "url": "https://github.com/earthonion/garlic-savemgr",
+    "license": "credit.license_unstated",
+    "role": "credit.role.shared_saves"
   }
 ]

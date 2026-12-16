@@ -39,7 +39,7 @@ App.register({
 
     root.appendChild(el("div", { class: "grid" }, [
       UI.card(t("settings.general"), [UI.field(t("settings.language"), lang), UI.field(t("settings.http_port"), httpPort)], { icon: "settings" }),
-      Dests.card(ctx),
+      Dests.card(ctx, () => App.refresh()),
       UI.card(t("settings.cloud"), [
         googleFields ? UI.field(t("settings.client_id"), clientId) : null,
         googleFields ? UI.field(t("settings.client_secret"), clientSecret) : null,

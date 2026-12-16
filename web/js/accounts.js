@@ -68,7 +68,7 @@ const Accounts = (() => {
       r.error ? UI.badge(t("recent.failed"), "err") : r.live ? UI.badge(t("recent.live"), "info") : null, { media: thumb(r), class: "row-keep" }));
     return UI.card(t("recent.title"), rows.length ? rows : UI.empty(t("recent.none")), {
       icon: "restore",
-      actions: UI.menu([{ key: "home.open_saves", icon: "cloud", when: () => ctx.linked && limit < 40, action: () => App.show("saves") }], ctx)
+      actions: UI.menu([{ key: "home.open_saves", icon: "cloud", when: () => ctx.ready && limit < 40, action: () => App.show("saves") }], ctx)
     });
   }
 

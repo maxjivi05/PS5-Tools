@@ -313,7 +313,7 @@
   "hint.back": "Back",
   "hint.pages": "Switch page",
   "hint.select": "Select",
-  "home.cloud": "Cloud backup",
+  "home.cloud": "Backups",
   "home.configure_cloud": "Set up",
   "home.elfldr": "ELF loader",
   "home.free_space": "Free space",
@@ -560,7 +560,7 @@
   "restore.message": "Replace the save for {title} on this console? A safety copy is kept first. PS5 saves are locked to the console and account they came from.",
   "restore.title": "Restore save?",
   "saves.auto": "Automatic backup",
-  "saves.auto_title": "Google Drive",
+  "saves.auto_title": "Backups",
   "saves.backed_up_at": "Backed up {when}",
   "saves.backup": "Back up",
   "saves.backup_now": "Back up now",
@@ -594,10 +594,8 @@
   "saves.running": "Game running",
   "saves.scanning": "Scanning saves…",
   "saves.setup_message": "Add a Google client ID and secret in Settings to use Google Drive.",
-  "saves.setup_title": "Set up cloud backup",
   "saves.signin": "Sign in with Google",
   "saves.signin_message": "Approve on your phone with a QR code. PS5-Tools can only see the files it creates.",
-  "saves.signin_title": "Connect Google Drive",
   "saves.signout": "Sign out",
   "saves.up_to_date": "Up to date",
   "saves.versions": "Versions",
@@ -692,5 +690,6 @@
   "payloads.tile_saving": "Finish on the PS5: the browser opened to save PS5-Tools for use after a restart.",
   "credit.role.launcher": "Offline jailbreak in the home screen app (bundled)",
   "credit.role.webkit": "WebKit exploit and Relapse runtime (bundled)",
-  "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)"
+  "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
+  "credit.role.shared_saves": "Research on shared save IDs"
 }

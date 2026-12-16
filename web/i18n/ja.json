@@ -313,7 +313,7 @@
   "hint.back": "戻る",
   "hint.pages": "ページ切替",
   "hint.select": "決定",
-  "home.cloud": "クラウドバックアップ",
+  "home.cloud": "バックアップ",
   "home.configure_cloud": "セットアップ",
   "home.elfldr": "ELFローダー",
   "home.free_space": "空き容量",
@@ -560,7 +560,7 @@
   "restore.message": "この本体の{title}のセーブデータを置き換えますか？先に安全用コピーを保存します。PS5のセーブデータは、作成された本体とアカウントに紐づいています。",
   "restore.title": "セーブデータを復元しますか？",
   "saves.auto": "自動バックアップ",
-  "saves.auto_title": "Google Drive",
+  "saves.auto_title": "バックアップ",
   "saves.backed_up_at": "バックアップ日時：{when}",
   "saves.backup": "バックアップ",
   "saves.backup_now": "今すぐバックアップ",
@@ -594,10 +594,8 @@
   "saves.running": "ゲーム実行中",
   "saves.scanning": "セーブデータをスキャン中…",
   "saves.setup_message": "Google Driveを使用するには、設定でGoogleのクライアントIDとシークレットを追加してください。",
-  "saves.setup_title": "クラウドバックアップのセットアップ",
   "saves.signin": "Googleでサインイン",
   "saves.signin_message": "QRコードを使ってスマートフォンで承認してください。PS5-Toolsは自分で作成したファイルのみ参照できます。",
-  "saves.signin_title": "Google Driveに接続",
   "saves.signout": "サインアウト",
   "saves.up_to_date": "最新",
   "saves.versions": "バージョン",
@@ -692,5 +690,6 @@
   "payloads.tile_saving": "PS5 で完了してください。再起動後も使えるよう、ブラウザーが開いて PS5-Tools を保存しています。",
   "credit.role.launcher": "ホーム画面アプリのオフライン脱獄（同梱）",
   "credit.role.webkit": "WebKit エクスプロイトと Relapse 実行環境（同梱）",
-  "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）"
+  "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
+  "credit.role.shared_saves": "共有セーブデータIDの調査"
 }

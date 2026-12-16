@@ -63,6 +63,19 @@ const char *plat_self_elf(void)
     return g_self;
 }
 
+int64_t plat_wall_clock(void)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    int64_t skew = 0;
+    ps5t_path(path, sizeof(path), "/data/clock-skew");
+    if (fs_read_all(path, &text, &len, 64) == 0) {
+        skew = strtoll(text, NULL, 10);
+        free(text);
+    }
+    return now_unix() + skew;
+}
+
 int plat_launcher_port(void)
 {
     const char *e = getenv("PS5T_LAUNCHER_PORT");

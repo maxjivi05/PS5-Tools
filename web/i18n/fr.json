@@ -313,7 +313,7 @@
   "hint.back": "Retour",
   "hint.pages": "Changer de page",
   "hint.select": "Sélectionner",
-  "home.cloud": "Sauvegarde cloud",
+  "home.cloud": "Sauvegardes",
   "home.configure_cloud": "Configurer",
   "home.elfldr": "Chargeur ELF",
   "home.free_space": "Espace libre",
@@ -560,7 +560,7 @@
   "restore.message": "Remplacer la sauvegarde de {title} sur cette console ? Une copie de sécurité est d'abord conservée. Les sauvegardes PS5 sont liées à la console et au compte d'origine.",
   "restore.title": "Restaurer les données sauvegardées ?",
   "saves.auto": "Sauvegarde automatique",
-  "saves.auto_title": "Google Drive",
+  "saves.auto_title": "Sauvegardes",
   "saves.backed_up_at": "Sauvegardé {when}",
   "saves.backup": "Sauvegarder",
   "saves.backup_now": "Sauvegarder maintenant",
@@ -594,10 +594,8 @@
   "saves.running": "Jeu en cours",
   "saves.scanning": "Analyse des données sauvegardées…",
   "saves.setup_message": "Ajoutez un ID client et un secret Google dans les paramètres pour utiliser Google Drive.",
-  "saves.setup_title": "Configurer la sauvegarde cloud",
   "saves.signin": "Se connecter avec Google",
   "saves.signin_message": "Approuvez sur votre téléphone avec un code QR. PS5-Tools ne voit que les fichiers qu’il crée.",
-  "saves.signin_title": "Connecter Google Drive",
   "saves.signout": "Se déconnecter",
   "saves.up_to_date": "À jour",
   "saves.versions": "Versions",
@@ -692,5 +690,6 @@
   "payloads.tile_saving": "Terminez sur la PS5 : le navigateur s'est ouvert pour enregistrer PS5-Tools pour une utilisation après un redémarrage.",
   "credit.role.launcher": "Jailbreak hors ligne dans l'app d'écran d'accueil (inclus)",
   "credit.role.webkit": "Exploit WebKit et environnement Relapse (inclus)",
-  "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)"
+  "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)",
+  "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés"
 }

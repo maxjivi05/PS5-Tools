@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define DESTS_FILE "backup_dests.json"
 
@@ -119,6 +120,44 @@ static void forget(const char *id)
     token_store_delete(key);
 }
 
+static void slashes(char *s)
+{
+    for (; *s; s++)
+        if (*s == '\\')
+            *s = '/';
+}
+
+static void split_smb(cloud_dest *d)
+{
+    char a[sizeof(d->host)];
+    str_copy(a, sizeof(a), d->host);
+    slashes(a);
+    slashes(d->path);
+    char *h = a;
+    if (strncasecmp(h, "smb://", 6) == 0)
+        h += 6;
+    while (*h == '/')
+        h++;
+    char *rest = strchr(h, '/');
+    if (rest && !d->share[0]) {
+        *rest++ = 0;
+        char *sub = strchr(rest, '/');
+        if (sub)
+            *sub++ = 0;
+        str_copy(d->share, sizeof(d->share), rest);
+        if (sub && !d->path[0])
+            str_copy(d->path, sizeof(d->path), sub);
+    }
+    if (h != a || rest)
+        str_copy(d->host, sizeof(d->host), h);
+    char *bs = strchr(d->user, '\\');
+    if (bs && !d->domain[0]) {
+        *bs = 0;
+        str_copy(d->domain, sizeof(d->domain), d->user);
+        memmove(d->user, bs + 1, strlen(bs + 1) + 1);
+    }
+}
+
 static void fill(const jval *o, cloud_dest *d)
 {
     str_copy(d->type, sizeof(d->type), json_str(o, "type", ""));
@@ -130,6 +169,8 @@ static void fill(const jval *o, cloud_dest *d)
     str_copy_utf8(d->path, sizeof(d->path), json_str(o, "path", ""));
     str_copy_utf8(d->user, sizeof(d->user), json_str(o, "user", ""));
     str_copy_utf8(d->domain, sizeof(d->domain), json_str(o, "domain", ""));
+    if (strcmp(d->type, "smb") == 0)
+        split_smb(d);
     normalize_path(d->path);
 }
 

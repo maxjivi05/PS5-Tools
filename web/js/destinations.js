@@ -9,6 +9,10 @@ const Dests = (() => {
     return t("provider." + type);
   }
 
+  function usable(ctx) {
+    return ((ctx.status && ctx.status.cloud || {}).destinations || []).filter(d => d.enabled && (d.type !== "gdrive" || d.linked));
+  }
+
   function label(d) {
     return d.name || d.host || typeLabel(d.type);
   }
@@ -47,7 +51,7 @@ const Dests = (() => {
     });
   }
 
-  function card(ctx) {
+  function card(ctx, onChange) {
     let list = ((ctx.status.cloud || {}).destinations || []).slice();
     const host = el("div", { class: "stack dests" });
     const commit = async next => {
@@ -57,6 +61,7 @@ const Dests = (() => {
       try {
         list = await save(next);
         flip(host, draw);
+        if (onChange) onChange(list);
       } catch (e) {
         list = prev;
         flip(host, draw);
@@ -199,12 +204,12 @@ const Dests = (() => {
   }
 
   function picker(ctx, onChange) {
-    const list = ((ctx.status.cloud || {}).destinations || []).filter(d => d.enabled);
+    const list = usable(ctx);
     if (list.length < 2) return { node: null, value: () => (list[0] || {}).id || "" };
     const s = UI.select(list.map(d => ({ value: d.id, label: label(d) })), list[0].id, { "aria-label": t("dests.title") });
     s.addEventListener("change", () => onChange(s.value));
     return { node: UI.field(t("dests.source"), s), value: () => s.value };
   }
 
-  return { card, picker, label };
+  return { card, picker, label, usable };
 })();

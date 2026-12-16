@@ -2,7 +2,7 @@
 
 const App = (() => {
   const views = [];
-  const ctx = { status: null, config: null, console: false, linked: false, configured: false, elfldr: false, running: [] };
+  const ctx = { status: null, config: null, console: false, linked: false, configured: false, ready: false, elfldr: false, running: [] };
   let currentId = null;
   let renderToken = 0;
 
@@ -53,6 +53,7 @@ const App = (() => {
     ctx.running = status.running || [];
     ctx.linked = !!(status.cloud && status.cloud.linked);
     ctx.configured = !!(status.cloud && status.cloud.configured);
+    ctx.ready = Dests.usable(ctx).length > 0;
     ctx.github = status.github || {};
     const q = new URLSearchParams(location.search);
     document.documentElement.classList.toggle("console", q.get("tv") === "1" || /PlayStation/i.test(navigator.userAgent));

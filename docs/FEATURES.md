@@ -16,6 +16,9 @@
   in `/data/homebrew/.ps5t-safety/`.
 - **Recent backups** shows every upload, including the ones that failed and why.
 - You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
+  Add them under **Saves → Backup destinations → Add destination** (also in Settings). For SMB, the server field takes
+  `192.168.1.20`, `\\NAS\Backups\PS5` or `smb://nas/Backups/PS5`, and the user name can be `DOMAIN\user`. You don't need
+  to sign in to Google to use the others.
 
 ## Payloads
 
