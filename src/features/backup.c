@@ -771,6 +771,7 @@ static int delete_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
 
 static void linked_now(void)
 {
+    dests_use_gdrive();
     pthread_mutex_lock(&g_lock);
     g_next_due = now_mono() + 60;
     pthread_mutex_unlock(&g_lock);

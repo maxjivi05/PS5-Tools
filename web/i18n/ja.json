@@ -176,7 +176,7 @@
   "error.no_backups": "このゲームのバックアップが見つかりません。",
   "error.no_client_id": "設定でGoogleのクライアントIDとシークレットを追加してください。",
   "error.no_config": "このソースには設定ファイルがありません。",
-  "error.no_destination": "設定でバックアップ先を追加してください。",
+  "error.no_destination": "Google ドライブにサインインするか、セーブデータでバックアップ先を追加してください。",
   "error.no_github_client_id": "設定でGitHub OAuthクライアントIDを追加するか、トークンを使用してください。",
   "error.no_previous": "戻せる前のバージョンがありません。",
   "error.no_provider": "クラウドサービスが選択されていません。",

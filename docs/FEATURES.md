@@ -18,7 +18,8 @@
 - You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
   Add them under **Saves → Backup destinations → Add destination** (also in Settings). For SMB, the server field takes
   `192.168.1.20`, `\\NAS\Backups\PS5` or `smb://nas/Backups/PS5`, and the user name can be `DOMAIN\user`. You don't need
-  to sign in to Google to use the others.
+  to sign in to Google to use the others. Google Drive is only used once you sign in to it, and each destination can be
+  switched off on its own.
 
 ## Payloads
 

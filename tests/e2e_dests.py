@@ -166,6 +166,8 @@ def main():
                 break
             except Exception:
                 time.sleep(0.1)
+        ds = c.get("/api/backup/destinations")["destinations"]
+        check([(d["type"], d["enabled"]) for d in ds] == [("gdrive", False)], "a fresh install does not back up to Google Drive until signed in %s" % ds)
         smb = {"type": "smb", "name": "NAS", "host": "127.0.0.1", "port": sport, "share": "saves", "path": "ps5 backups",
                "user": suser, "password": "smb-pass-1"}
         j = c.job("/api/backup/destinations/test", dict(smb, password="wrong"))

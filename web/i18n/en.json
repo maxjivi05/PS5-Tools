@@ -176,7 +176,7 @@
   "error.no_backups": "No backups found for this game.",
   "error.no_client_id": "Add a Google client ID and secret in Settings.",
   "error.no_config": "No settings file set for this source.",
-  "error.no_destination": "Add a backup destination in Settings.",
+  "error.no_destination": "Sign in to Google Drive or add a backup destination under Saves.",
   "error.no_github_client_id": "Add a GitHub OAuth client ID in Settings, or use a token.",
   "error.no_previous": "No previous version to roll back to.",
   "error.no_provider": "No cloud provider selected.",
