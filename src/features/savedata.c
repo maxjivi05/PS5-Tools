@@ -3,6 +3,7 @@
 #include "../core/log.h"
 #include "../core/sha256.h"
 #include "../core/tar.h"
+#include "games.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -617,7 +618,7 @@ static void recover_home(const char *home)
         closedir(d);
     }
     for (int i = 0; i < nt; i++) {
-        if (plat_title_running(titles[i])) {
+        if (saves_title_busy(titles[i])) {
             log_msg("restore: %s is running, recovery postponed", titles[i]);
             continue;
         }
@@ -739,7 +740,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
         str_copy(err, cap, ns < 0 ? "error.out_of_memory" : "error.bad_archive");
         return -1;
     }
-    if (plat_title_running(title)) {
+    if (saves_title_busy(title)) {
         free(live);
         free(staged);
         clear_work(home, title);
@@ -843,12 +844,93 @@ int titles_name_at(const char *path, char *out, size_t cap)
     return rc;
 }
 
+static void add_save_id(char (*ids)[16], int *n, int max, const char *id)
+{
+    if (*n >= max || !is_title_id(id))
+        return;
+    for (int i = 0; i < *n; i++)
+        if (strcmp(ids[i], id) == 0)
+            return;
+    str_copy(ids[(*n)++], 16, id);
+}
+
+static int app_save_ids(const char *app, char (*ids)[16], int max)
+{
+    int n = 0;
+    add_save_id(ids, &n, max, app);
+    char path[PS5T_PATH_MAX], *text = NULL, dir[16];
+    size_t len = 0;
+    ps5t_path(path, sizeof(path), "/system_data/priv/appmeta/%s/param.json", app);
+    if (fs_read_all(path, &text, &len, 4 << 20) == 0) {
+        jval *o = json_parse(text, len);
+        free(text);
+        add_save_id(ids, &n, max, json_str(json_get(o, "savedata"), "titleIdForSharing", ""));
+        json_free(o);
+    }
+    ps5t_path(path, sizeof(path), "/system_data/priv/appmeta/%s/param.sfo", app);
+    if (games_sfo_string(path, "INSTALL_DIR_SAVEDATA", dir, sizeof(dir)) == 0)
+        add_save_id(ids, &n, max, dir);
+    return n;
+}
+
+int saves_title_busy(const char *save)
+{
+    char run[PLAT_MAX_TITLES][16];
+    int n = plat_running_titles(run, PLAT_MAX_TITLES);
+    if (n < 0 || n >= PLAT_MAX_TITLES)
+        return 1;
+    for (int i = 0; i < n; i++) {
+        char ids[3][16];
+        int k = app_save_ids(run[i], ids, 3);
+        for (int j = 0; j < k; j++)
+            if (strcmp(ids[j], save) == 0)
+                return 1;
+    }
+    return 0;
+}
+
+static int save_owner_app(const char *save, char *app, size_t cap)
+{
+    if (!is_title_id(save))
+        return -1;
+    char dir[PS5T_PATH_MAX];
+    ps5t_path(dir, sizeof(dir), "/system_data/priv/appmeta");
+    DIR *d = opendir(dir);
+    if (!d)
+        return -1;
+    int rc = -1;
+    struct dirent *e;
+    while (rc != 0 && (e = readdir(d)) != NULL) {
+        if (!is_title_id(e->d_name) || strcmp(e->d_name, save) == 0)
+            continue;
+        char ids[3][16];
+        int k = app_save_ids(e->d_name, ids, 3);
+        for (int j = 1; j < k && rc != 0; j++)
+            if (strcmp(ids[j], save) == 0) {
+                str_copy(app, cap, e->d_name);
+                rc = 0;
+            }
+    }
+    closedir(d);
+    return rc;
+}
+
+static int name_from_appmeta(const char *app, char *out, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/system_data/priv/appmeta/%s/param.json", app);
+    if (titles_name_at(path, out, cap) == 0)
+        return 0;
+    ps5t_path(path, sizeof(path), "/system_data/priv/appmeta/%s/param.sfo", app);
+    return games_sfo_title(path, out, cap);
+}
+
 void titles_name(const char *title, char *out, size_t cap)
 {
     str_copy(out, cap, title);
-    char path[PS5T_PATH_MAX];
-    ps5t_path(path, sizeof(path), "/system_data/priv/appmeta/%s/param.json", title);
-    titles_name_at(path, out, cap);
+    char app[16];
+    if (name_from_appmeta(title, out, cap) != 0 && save_owner_app(title, app, sizeof(app)) == 0)
+        name_from_appmeta(app, out, cap);
 }
 
 int titles_icon_path(const char *title, char *out, size_t cap)
@@ -857,6 +939,12 @@ int titles_icon_path(const char *title, char *out, size_t cap)
         ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", title);
         if (fs_is_file(out))
             return 0;
+        char app[16];
+        if (save_owner_app(title, app, sizeof(app)) == 0) {
+            ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", app);
+            if (fs_is_file(out))
+                return 0;
+        }
     }
     if (!saves_homebrew_name_ok(title))
         return -1;

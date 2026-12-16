@@ -901,7 +901,7 @@ static const http_route g_routes[] = {
 
 const http_route *api_routes(int *n)
 {
-    fsp_set_busy_hook(plat_title_running);
+    fsp_set_busy_hook(saves_title_busy);
     *n = (int)(sizeof(g_routes) / sizeof(g_routes[0]));
     return g_routes;
 }
