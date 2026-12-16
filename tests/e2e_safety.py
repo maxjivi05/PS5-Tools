@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -157,6 +158,14 @@ def main():
         check(left == [os.path.join(sp, ".ps5t-old-PPSA05680")], "work folders cleared except running title %s" % left)
         check(read(os.path.join(sp, ".ps5t-old-PPSA05680", "savedata_prospero", "PPSA05680", "sdimg_C")) == b"original-C",
               "running title recovery postponed")
+        write(os.path.join(sp, ".ps5t-old-PPSA05681", "savedata_prospero", "PPSA05681", "sdimg_D"), b"original-D")
+        write(os.path.join(sp, "PPSA05681", "sdimg_D"), b"half-restored-D")
+        second = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+        second.wait(timeout=60)
+        check(second.returncode != 0 and read(os.path.join(sp, "PPSA05681", "sdimg_D")) == b"half-restored-D"
+              and os.path.isdir(os.path.join(sp, ".ps5t-old-PPSA05681")), "a second copy leaves the running copy's restore alone")
+        shutil.rmtree(os.path.join(sp, ".ps5t-old-PPSA05681"))
+        shutil.rmtree(os.path.join(sp, "PPSA05681"))
 
         j = c.job("/api/payloads/update", {"id": "badfiles"})
         check(j["error"] == "error.dest_not_allowed", "install into app folder refused %s" % j)

@@ -58,8 +58,6 @@ int main(int argc, char **argv)
     config_load();
     auth_load();
     plat_boot_mark("config");
-    saves_recover();
-    plat_boot_mark("saves");
     ps5t_config cfg;
     config_get(&cfg);
     int nroutes = 0;
@@ -79,6 +77,8 @@ int main(int argc, char **argv)
         i18n_notify("notify.already_running", NULL, 0);
         return 1;
     }
+    saves_recover();
+    plat_boot_mark("saves");
     int nlauncher = 0;
     const http_route *lroutes = tile_launcher_routes(&nlauncher);
     if (httpd_start_local(plat_launcher_port(), lroutes, nlauncher, g_launcher, g_launcher_count) != 0)
