@@ -9,19 +9,11 @@ App.register({
     const cloud = (ctx.status && ctx.status.cloud) || {};
     const cfg = ctx.config || {};
 
-    if (!ctx.configured) {
-      root.appendChild(UI.card(t("saves.setup_title"), el("p", { text: t("saves.setup_message") }), {
-        icon: "cloud",
-        actions: UI.menu([{ key: "home.configure_cloud", icon: "settings", variant: "primary", action: () => App.show("settings") }], ctx)
-      }));
-      return;
-    }
+    const destsCard = () => Dests.card(ctx, () => App.reload({ keepFocus: true }));
 
-    if (!ctx.linked) {
-      root.appendChild(UI.card(t("saves.signin_title"), el("p", { text: t("saves.signin_message") }), {
-        icon: "link",
-        actions: UI.menu([{ key: "saves.signin", icon: "link", variant: "primary", action: () => Flows.googleSignIn() }], ctx)
-      }));
+    if (!ctx.ready) {
+      root.appendChild(el("div", { class: "grid" }, [Accounts.googleCard(ctx), destsCard()]));
+      Nav.focusFirst(root);
       return;
     }
 
@@ -62,17 +54,15 @@ App.register({
       ])
     ], {
       icon: "cloud",
-      badge: { text: t("status.linked"), kind: "ok" },
       actions: UI.menu([
-        { key: "saves.backup_now", icon: "upload", variant: "primary", action: () => Flows.backup().then(() => App.reload({ keepFocus: true })) },
-        { key: "saves.signout", icon: "logout", variant: "danger", action: () => Flows.signOut() }
+        { key: "saves.backup_now", icon: "upload", variant: "primary", action: () => Flows.backup().then(() => App.reload({ keepFocus: true })) }
       ], ctx)
     });
 
     const listHost = el("div", { class: "stack" }, UI.empty(t("saves.scanning")));
     const recent = await Accounts.recentCard(ctx, 40);
     if (!life.isCurrent()) return;
-    root.appendChild(el("div", { class: "grid" }, [autoCard, recent]));
+    root.appendChild(el("div", { class: "grid" }, [autoCard, destsCard(), recent]));
     root.appendChild(el("h2", { class: "section-title", text: t("saves.local_title") }));
     root.appendChild(listHost);
 

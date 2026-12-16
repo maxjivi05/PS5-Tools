@@ -73,6 +73,24 @@ static const cloud_provider *dest_provider(const cloud_dest *d, char *err, size_
     return p;
 }
 
+static int drop_unlinked(cloud_dest *ds, int n)
+{
+    int live = 0;
+    for (int i = 0; i < n; i++) {
+        const cloud_provider *p = cloud_get(ds[i].type);
+        live += p && (!p->needs_link || p->is_linked());
+    }
+    if (!live)
+        return n;
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        const cloud_provider *p = cloud_get(ds[i].type);
+        if (!p || !p->needs_link || p->is_linked())
+            ds[k++] = ds[i];
+    }
+    return k;
+}
+
 static int pick_dest(const char *id, cloud_dest *d, const cloud_provider **p, char *err, size_t cap)
 {
     if (id && id[0]) {
@@ -87,6 +105,7 @@ static int pick_dest(const char *id, cloud_dest *d, const cloud_provider **p, ch
             str_copy(err, cap, "error.no_destination");
             return -1;
         }
+        drop_unlinked(e, n);
         *d = e[0];
     }
     *p = dest_provider(d, err, cap);
@@ -447,7 +466,7 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
 {
     backup_arg *a = argp;
     cloud_dest enabled[DEST_MAX];
-    int nd = dests_enabled(enabled, DEST_MAX);
+    int nd = drop_unlinked(enabled, dests_enabled(enabled, DEST_MAX));
     if (nd <= 0) {
         str_copy(err, cap, "error.no_destination");
         return -1;
@@ -504,7 +523,7 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             save_title *t = &titles[ti];
             if (a->title[0] && strcmp(a->title, t->title) != 0)
                 continue;
-            int live = !hb && plat_title_running(t->title);
+            int live = !hb && saves_title_busy(t->title);
             if (live) {
                 pending_set(users[ui].hex, t->title, 1);
                 if (!c.backup_while_playing || t->mtime <= 0 || now_unix() - t->mtime < SETTLE_SECS) {
@@ -594,7 +613,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         return -1;
     }
     int hb = saves_is_homebrew(&u);
-    if (!hb && plat_title_running(a->title)) {
+    if (!hb && saves_title_busy(a->title)) {
         str_copy(err, cap, "error.title_running");
         return -1;
     }
@@ -646,7 +665,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         }
         return rc;
     }
-    if (plat_title_running(a->title)) {
+    if (saves_title_busy(a->title)) {
         unlink(tmp);
         str_copy(err, cap, "error.title_running");
         return -1;
@@ -826,7 +845,7 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     for (int i = 0; i < nd; i++)
         if (ds[i].enabled)
             ds[keep++] = ds[i];
-    nd = keep;
+    nd = drop_unlinked(ds, keep);
     char running[PLAT_MAX_TITLES][16];
     int nr = plat_running_titles(running, PLAT_MAX_TITLES);
     sb_puts(res, "{\"running\":[");
@@ -871,7 +890,7 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             res->len--;
             sb_printf(res, ",\"backed_up\":%lld,\"changed\":%s,\"running\":%s}", (long long)newest,
                       changed ? "true" : "false",
-                      !hb && plat_title_running(titles[ti].title) ? "true" : "false");
+                      !hb && saves_title_busy(titles[ti].title) ? "true" : "false");
         }
         sb_puts(res, "]}");
     }
@@ -1107,7 +1126,7 @@ static int pending_ready(void)
     pthread_mutex_unlock(&g_lock);
     for (int i = 0; i < n; i++) {
         const char *slash = strchr(keys[i], '/');
-        if (slash && !plat_title_running(slash + 1))
+        if (slash && !saves_title_busy(slash + 1))
             return 1;
     }
     return 0;
