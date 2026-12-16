@@ -690,5 +690,6 @@
   "payloads.tile_saving": "Termina en la PS5: se abrió el navegador para guardar PS5-Tools y usarlo después de reiniciar.",
   "credit.role.launcher": "Jailbreak sin conexión en la app de la pantalla de inicio (incluido)",
   "credit.role.webkit": "Exploit de WebKit y entorno de Relapse (incluido)",
-  "credit.role.kexp": "Paso al kernel que inicia el cargador ELF (incluido)"
+  "credit.role.kexp": "Paso al kernel que inicia el cargador ELF (incluido)",
+  "credit.role.shared_saves": "Investigación sobre ID de partidas guardadas compartidas"
 }

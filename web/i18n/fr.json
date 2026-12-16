@@ -690,5 +690,6 @@
   "payloads.tile_saving": "Terminez sur la PS5 : le navigateur s'est ouvert pour enregistrer PS5-Tools pour une utilisation après un redémarrage.",
   "credit.role.launcher": "Jailbreak hors ligne dans l'app d'écran d'accueil (inclus)",
   "credit.role.webkit": "Exploit WebKit et environnement Relapse (inclus)",
-  "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)"
+  "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)",
+  "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés"
 }

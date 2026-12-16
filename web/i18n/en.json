@@ -690,5 +690,6 @@
   "payloads.tile_saving": "Finish on the PS5: the browser opened to save PS5-Tools for use after a restart.",
   "credit.role.launcher": "Offline jailbreak in the home screen app (bundled)",
   "credit.role.webkit": "WebKit exploit and Relapse runtime (bundled)",
-  "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)"
+  "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
+  "credit.role.shared_saves": "Research on shared save IDs"
 }

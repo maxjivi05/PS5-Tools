@@ -690,5 +690,6 @@
   "payloads.tile_saving": "PS5 で完了してください。再起動後も使えるよう、ブラウザーが開いて PS5-Tools を保存しています。",
   "credit.role.launcher": "ホーム画面アプリのオフライン脱獄（同梱）",
   "credit.role.webkit": "WebKit エクスプロイトと Relapse 実行環境（同梱）",
-  "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）"
+  "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
+  "credit.role.shared_saves": "共有セーブデータIDの調査"
 }

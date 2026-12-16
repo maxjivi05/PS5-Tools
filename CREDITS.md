@@ -12,6 +12,7 @@ About.
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
+| Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
 | kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
@@ -31,6 +32,7 @@ About.
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
 | ps5-unified-autoloader | itsPLK | autoload.txt format | GPL-3.0 | <https://github.com/itsPLK/ps5-unified-autoloader> |
 | PS5Upload | phantomptr | Save backup design and stability research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
+| PS5Upload | phantomptr | Research on shared save IDs | Not stated | <https://github.com/phantomptr/ps5upload> |
 | PS5Upload issue #674 | wlczikadobaile-creator | Google Drive backup design idea | GPL-3.0 | <https://github.com/phantomptr/ps5upload/issues/674> |
 | PS5Upload Remote Play | phantomptr | Remote Play protocol research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
