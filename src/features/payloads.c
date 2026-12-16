@@ -112,6 +112,7 @@ static int64_t g_autoload_written;
 static int g_restart_console;
 static int g_restart_self;
 static int64_t g_next_auto;
+static int64_t g_last_auto_wall;
 static int g_self_auto_updated;
 static int (*g_restart_hook)(void);
 static pthread_mutex_t g_kload_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1444,10 +1445,16 @@ static void *monitor(void *arg)
             g_elfldr_up = up;
             g_next_probe = now + 60;
         }
-        if (!g_next_auto)
+        int64_t wall = plat_wall_clock(), every = (int64_t)c.update_interval_h * 3600;
+        if (!g_next_auto) {
             g_next_auto = now + 300;
+            g_last_auto_wall = wall;
+        }
+        if (c.auto_update && wall - g_last_auto_wall >= every && g_next_auto > now + 60)
+            g_next_auto = now + 60;
         if (c.auto_update && now >= g_next_auto) {
-            g_next_auto = now + (int64_t)c.update_interval_h * 3600;
+            g_next_auto = now + every;
+            g_last_auto_wall = wall;
             due = 1;
         }
         if (due) {

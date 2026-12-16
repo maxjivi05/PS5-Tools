@@ -1596,6 +1596,19 @@ def main():
                 time.sleep(0.25)
         check(up and second.poll() is None, "new instance takes over the port")
         proc = second
+        self_auto(False)
+        autos = lambda: [x for x in c.get("/api/jobs") if x["type"] == "payloads.auto"]
+        before = len(autos())
+        skew = os.path.join(root, "data", "clock-skew")
+        open(skew, "w").write(str(13 * 3600))
+        woke = False
+        for _ in range(60):
+            if len(autos()) > before:
+                woke = True
+                break
+            time.sleep(2)
+        os.remove(skew)
+        check(woke, "after rest mode longer than the update interval, the update check runs soon after waking")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
