@@ -32,7 +32,6 @@ About.
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
 | ps5-unified-autoloader | itsPLK | autoload.txt format | GPL-3.0 | <https://github.com/itsPLK/ps5-unified-autoloader> |
 | PS5Upload | phantomptr | Save backup design and stability research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
-| PS5Upload | phantomptr | Research on shared save IDs | Not stated | <https://github.com/phantomptr/ps5upload> |
 | PS5Upload issue #674 | wlczikadobaile-creator | Google Drive backup design idea | GPL-3.0 | <https://github.com/phantomptr/ps5upload/issues/674> |
 | PS5Upload Remote Play | phantomptr | Remote Play protocol research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
