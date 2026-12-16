@@ -176,7 +176,7 @@
   "error.no_backups": "No se encontraron copias de este juego.",
   "error.no_client_id": "Añade un ID de cliente y un secreto de Google en Ajustes.",
   "error.no_config": "Esta fuente no tiene archivo de ajustes.",
-  "error.no_destination": "Añade un destino de copia en Ajustes.",
+  "error.no_destination": "Inicia sesión en Google Drive o añade un destino de copia en Partidas guardadas.",
   "error.no_github_client_id": "Añade un ID de cliente OAuth de GitHub en Ajustes o usa un token.",
   "error.no_previous": "No hay una versión anterior a la que volver.",
   "error.no_provider": "No se ha seleccionado ningún proveedor de nube.",

@@ -185,7 +185,8 @@ static int load_locked(cloud_dest *out, int max)
         memset(&out[0], 0, sizeof(out[0]));
         str_copy(out[0].id, sizeof(out[0].id), "gdrive");
         str_copy(out[0].type, sizeof(out[0].type), "gdrive");
-        out[0].enabled = 1;
+        const cloud_provider *g = cloud_get("gdrive");
+        out[0].enabled = g && (g->is_linked() || (g->needs_relink && g->needs_relink()));
         return 1;
     }
     jval *root = json_parse(json, len);
@@ -339,6 +340,49 @@ static void write_json(sbuf *b, const cloud_dest *d, int n, int public_view)
     sb_puts(b, "]");
 }
 
+static int store_locked(const cloud_dest *d, int n)
+{
+    sbuf b;
+    sb_init(&b);
+    sb_puts(&b, "{\"destinations\":");
+    write_json(&b, d, n, 0);
+    sb_puts(&b, "}");
+    char path[PS5T_PATH_MAX];
+    file_path(path, sizeof(path));
+    int rc = b.oom ? -1 : fs_write_atomic(path, b.p, b.len, 0600);
+    sb_free(&b);
+    return rc;
+}
+
+int dests_use_gdrive(void)
+{
+    char path[PS5T_PATH_MAX];
+    file_path(path, sizeof(path));
+    pthread_mutex_lock(&g_lock);
+    if (!fs_is_file(path)) {
+        pthread_mutex_unlock(&g_lock);
+        return 0;
+    }
+    cloud_dest d[DEST_MAX];
+    int n = load_locked(d, DEST_MAX), at = -1;
+    for (int i = 0; i < n; i++)
+        if (strcmp(d[i].type, "gdrive") == 0)
+            at = i;
+    if (at < 0 && n < DEST_MAX) {
+        at = n++;
+        memset(&d[at], 0, sizeof(d[at]));
+        str_copy(d[at].id, sizeof(d[at].id), "gdrive");
+        str_copy(d[at].type, sizeof(d[at].type), "gdrive");
+    }
+    int rc = 0;
+    if (at >= 0 && !d[at].enabled) {
+        d[at].enabled = 1;
+        rc = store_locked(d, n);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+
 int dests_replace(const jval *arr, char *err, size_t cap)
 {
     if (!arr || arr->t != J_ARR || json_len(arr) > DEST_MAX) {
@@ -379,16 +423,7 @@ int dests_replace(const jval *arr, char *err, size_t cap)
         pw_new[n] = pw && pw->t == J_STR ? pw->s : NULL;
         next[n++] = d;
     }
-    sbuf b;
-    sb_init(&b);
-    sb_puts(&b, "{\"destinations\":");
-    write_json(&b, next, n, 0);
-    sb_puts(&b, "}");
-    char path[PS5T_PATH_MAX];
-    file_path(path, sizeof(path));
-    int rc = fs_write_atomic(path, b.p, b.len, 0600);
-    sb_free(&b);
-    if (rc != 0) {
+    if (store_locked(next, n) != 0) {
         pthread_mutex_unlock(&g_lock);
         str_copy(err, cap, "error.io");
         return -1;

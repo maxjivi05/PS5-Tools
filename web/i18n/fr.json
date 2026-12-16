@@ -176,7 +176,7 @@
   "error.no_backups": "Aucune sauvegarde trouvée pour ce jeu.",
   "error.no_client_id": "Ajoutez un ID client et un secret Google dans les paramètres.",
   "error.no_config": "Aucun fichier de réglages pour cette source.",
-  "error.no_destination": "Ajoutez une destination de sauvegarde dans les Paramètres.",
+  "error.no_destination": "Connectez-vous à Google Drive ou ajoutez une destination de sauvegarde dans Données sauvegardées.",
   "error.no_github_client_id": "Ajoutez un ID client OAuth GitHub dans les paramètres, ou utilisez un jeton.",
   "error.no_previous": "Aucune version précédente à restaurer.",
   "error.no_provider": "Aucun service cloud sélectionné.",

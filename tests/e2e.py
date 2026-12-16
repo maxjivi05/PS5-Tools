@@ -856,13 +856,22 @@ def main():
         cfg = c.get("/api/config")
         check("gdrive_client_secret" not in cfg and cfg["gdrive_client_secret_set"], "secret never returned")
         tile_checks(c, root, port, lport)
-        check(c.job("/api/cloud/backup")["error"] == "error.not_linked", "backup needs link")
+        check(c.job("/api/cloud/backup")["error"] == "error.no_destination", "nothing to back up to before signing in or adding a destination")
+        gd = [d for d in c.get("/api/backup/destinations")["destinations"] if d["type"] == "gdrive"]
+        check(len(gd) == 1 and not gd[0]["enabled"], "Google Drive is not switched on before signing in %s" % gd)
         check(c.get("/api/cloud/status")["phone_signin"] is True, "phone sign-in offered")
         check(c.post("/api/cloud/link-code", {"code": "bad code"})[0] == 400, "malformed phone code rejected")
         j = c.job("/api/cloud/link-code", {"code": "4/wrong"})
         check(j["state"] == "failed" and not c.get("/api/cloud/status")["linked"], "rejected phone code leaves it unlinked %s" % j)
+        code, _ = c.post("/api/backup/destinations", {"destinations": [{"type": "gdrive", "enabled": False},
+                                                                          {"type": "usb", "name": "Stick", "path": "b", "enabled": False}]})
+        check(code == 200, "Google Drive switched off next to a USB destination")
         j = c.job("/api/cloud/link-code", {"code": "4/good"})
         check(j["state"] == "done" and c.get("/api/cloud/status")["linked"], "phone code links %s" % j)
+        ds = c.get("/api/backup/destinations")["destinations"]
+        check([(d["type"], d["enabled"]) for d in ds] == [("gdrive", True), ("usb", False)],
+              "signing in switches Google Drive on and leaves the others alone %s" % ds)
+        os.remove(os.path.join(root, "data", "ps5-tools", "backup_dests.json"))
         stored = json.load(open(os.path.join(root, "data", "ps5-tools", "secure", "gdrive.json")))
         check(stored["client"] == "web" and stored["refresh_token"] == "rt-web", "phone sign-in stored with its client")
         check(b"rt-web" not in json.dumps(c.get("/api/status")).encode(), "phone token not exposed")

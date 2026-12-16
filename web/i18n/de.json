@@ -176,7 +176,7 @@
   "error.no_backups": "Keine Sicherungen für dieses Spiel gefunden.",
   "error.no_client_id": "Füge in den Einstellungen eine Google-Client-ID und ein Secret hinzu.",
   "error.no_config": "Für diese Quelle ist keine Einstellungsdatei festgelegt.",
-  "error.no_destination": "Füge in den Einstellungen ein Sicherungsziel hinzu.",
+  "error.no_destination": "Melde dich bei Google Drive an oder füge unter Spielstände ein Sicherungsziel hinzu.",
   "error.no_github_client_id": "Füge in den Einstellungen eine GitHub-OAuth-Client-ID hinzu oder verwende ein Token.",
   "error.no_previous": "Keine frühere Version zum Zurücksetzen vorhanden.",
   "error.no_provider": "Kein Cloud-Anbieter ausgewählt.",
