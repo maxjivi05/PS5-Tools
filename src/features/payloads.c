@@ -1754,12 +1754,29 @@ static jval *gh_get_as(const char *url, job *j, int *status, char *err, size_t c
     return o;
 }
 
+static int is_sidecar(const char *name)
+{
+    static const char *const ext[] = {".sha256", ".sha512", ".sha1", ".md5", ".sig", ".asc", ".minisig", ".sum", ".sha256sum"};
+    static const char *const whole[] = {"SHA256SUMS", "SHA512SUMS", "SHA1SUMS", "MD5SUMS", "checksums.txt"};
+    size_t n = strlen(name);
+    for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
+        size_t e = strlen(ext[i]);
+        if (n > e && strcasecmp(name + n - e, ext[i]) == 0)
+            return 1;
+    }
+    for (size_t i = 0; i < sizeof(whole) / sizeof(whole[0]); i++)
+        if (strcasecmp(name, whole[i]) == 0)
+            return 1;
+    return 0;
+}
+
 static int pick_asset(pl_source *s, const jval *rel)
 {
     const jval *assets = json_get(rel, "assets");
+    const char *pat = s->asset[0] ? s->asset : "*";
     for (jval *a = assets ? assets->child : NULL; a; a = a->next) {
         const char *name = json_str(a, "name", "");
-        if (!glob_match(s->asset[0] ? s->asset : "*", name))
+        if (!glob_match(pat, name) || (is_sidecar(name) && !is_sidecar(pat)))
             continue;
         str_copy(s->latest, sizeof(s->latest), json_str(rel, "tag_name", "?"));
         str_copy(s->latest_date, sizeof(s->latest_date), json_str(rel, "published_at", ""));

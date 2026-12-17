@@ -245,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
             host = self.headers["Host"]
             return self.send(200, {"tag_name": tag, "draft": False, "assets": [
                 {"name": "README.txt", "browser_download_url": "http://x/none", "size": 1},
+                {"name": "kstuff.elf.sha256", "browser_download_url": "http://x/none", "size": 64},
+                {"name": "SHA256SUMS", "browser_download_url": "http://x/none", "size": 80},
                 {"name": "kstuff.elf", "browser_download_url": "http://%s/dl/%s" % (host, tag), "size": len(data),
                  "digest": "sha256:" + digest}]})
         if u.path.startswith("/dl/"):
@@ -792,7 +794,7 @@ def main():
                    "elfldr_port": elf.server_address[1], "keep_versions": 2, "language": "en"}, f)
     with open(os.path.join(root, "data", "ps5-tools", "payloads.json"), "w") as f:
         json.dump([{"id": "kstuff", "name": "kstuff", "type": "github", "repo": "test/kstuff", "asset": "kstuff*.elf"},
-                   {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*.elf"},
+                   {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*"},
                    {"id": "kzip", "name": "kzip", "type": "github", "repo": "test/kzip", "asset": "*.zip", "member": "kstuff*.elf"},
                    {"id": "pack", "name": "pack", "type": "github", "kind": "files", "repo": "test/pack", "asset": "pack.zip",
                     "member": "", "dest": "/user/download/PACK0001"},
@@ -1162,6 +1164,7 @@ def main():
         jb = c.wait(r2)
         GH.delay = 0
         check(jb["state"] == "done" and c.source("kstuff-b")["current"]["version"] == "v1.00", "second source updated %s" % jb)
+        check(c.source("kstuff-b")["current"]["name"] == "kstuff.elf", "a kstuff* pattern skips checksum files next to the payload %s" % c.source("kstuff-b")["current"])
         GH.version = "v1.11"
         j = c.job("/api/payloads/update", {"id": "kstuff"})
         p = c.get("/api/payloads")["sources"][0]
