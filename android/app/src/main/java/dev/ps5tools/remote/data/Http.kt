@@ -83,6 +83,7 @@ object Http {
         timeoutMs: Int,
         maxBytes: Long,
         headers: Map<String, String> = emptyMap(),
+        onProgress: ((Long) -> Unit)? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         val conn = openHttps(url, timeoutMs, headers) ?: return@withContext false
         try {
@@ -97,6 +98,7 @@ object Http {
                         total += r
                         if (total > maxBytes) return@withContext false
                         out.write(buf, 0, r)
+                        onProgress?.invoke(total)
                     }
                 }
             }
