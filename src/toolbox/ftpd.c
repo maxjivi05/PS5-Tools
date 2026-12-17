@@ -926,7 +926,7 @@ static int store(ftp_sess *s, char *arg, int append)
         reply(s, "550 Cannot create file");
         return 0;
     }
-    if (!staged && !append && (rest > st.st_size || lseek(out, (off_t)rest, SEEK_SET) < 0)) {
+    if (!staged && !append && (rest > st.st_size || lseek(out, (off_t)rest, SEEK_SET) < 0 || ftruncate(out, (off_t)rest) != 0)) {
         close(out);
         reply(s, "554 Invalid restart offset");
         return 0;

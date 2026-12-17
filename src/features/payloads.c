@@ -1754,12 +1754,29 @@ static jval *gh_get_as(const char *url, job *j, int *status, char *err, size_t c
     return o;
 }
 
+static int is_sidecar(const char *name)
+{
+    static const char *const ext[] = {".sha256", ".sha512", ".sha1", ".md5", ".sig", ".asc", ".minisig", ".sum", ".sha256sum"};
+    static const char *const whole[] = {"SHA256SUMS", "SHA512SUMS", "SHA1SUMS", "MD5SUMS", "checksums.txt"};
+    size_t n = strlen(name);
+    for (size_t i = 0; i < sizeof(ext) / sizeof(ext[0]); i++) {
+        size_t e = strlen(ext[i]);
+        if (n > e && strcasecmp(name + n - e, ext[i]) == 0)
+            return 1;
+    }
+    for (size_t i = 0; i < sizeof(whole) / sizeof(whole[0]); i++)
+        if (strcasecmp(name, whole[i]) == 0)
+            return 1;
+    return 0;
+}
+
 static int pick_asset(pl_source *s, const jval *rel)
 {
     const jval *assets = json_get(rel, "assets");
+    const char *pat = s->asset[0] ? s->asset : "*";
     for (jval *a = assets ? assets->child : NULL; a; a = a->next) {
         const char *name = json_str(a, "name", "");
-        if (!glob_match(s->asset[0] ? s->asset : "*", name))
+        if (!glob_match(pat, name) || (is_sidecar(name) && !is_sidecar(pat)))
             continue;
         str_copy(s->latest, sizeof(s->latest), json_str(rel, "tag_name", "?"));
         str_copy(s->latest_date, sizeof(s->latest_date), json_str(rel, "published_at", ""));
@@ -4016,6 +4033,34 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         return -1;
     al_list lists[AUTOLOAD_LISTS];
     int nl = autoload_lists(lists, AUTOLOAD_LISTS);
+    char pm_list[PS5T_PATH_MAX], pmver[32];
+    ps5t_path(pm_list, sizeof(pm_list), "%s/autoload.txt", lists[0].dir);
+    char *pm_text = NULL;
+    size_t pm_len = 0;
+    int pm_mode = fs_read_all(pm_list, &pm_text, &pm_len, 65536) == 0 && autoload_has_line(pm_text, PLDMGR_ELF);
+    free(pm_text);
+    if (pm_mode && pldmgr_present(pmver, sizeof(pmver))) {
+        int changed = 0, one = 0;
+        for (int k = 0; k < npeers; k++) {
+            if (pldmgr_autoload_drop(peers[k], &one, err, cap) != 0)
+                return -1;
+            changed |= one;
+        }
+        char slot[160] = "";
+        if (a->on) {
+            if (pldmgr_install(src, fname, slot, sizeof(slot), err, cap) != 0 || pldmgr_autoload_put(slot, kernel, &one, err, cap) != 0)
+                return -1;
+        } else if (pldmgr_autoload_drop(fname, &one, err, cap) != 0) {
+            return -1;
+        }
+        changed |= one;
+        sb_puts(res, "{\"applied\":true,\"via\":\"pldmgr\",\"changed\":");
+        sb_puts(res, changed ? "true" : "false");
+        sb_puts(res, ",\"version\":");
+        sb_json_str(res, pmver);
+        sb_putc(res, '}');
+        return 0;
+    }
     char path[PS5T_PATH_MAX];
     ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
     int ours = n > 0 && strcmp(lists[0].dir, AUTOLOAD_DIR) == 0 && (!fs_is_file(path) || autoload_is_ours(path));

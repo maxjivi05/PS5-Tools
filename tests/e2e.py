@@ -245,6 +245,8 @@ class Handler(BaseHTTPRequestHandler):
             host = self.headers["Host"]
             return self.send(200, {"tag_name": tag, "draft": False, "assets": [
                 {"name": "README.txt", "browser_download_url": "http://x/none", "size": 1},
+                {"name": "kstuff.elf.sha256", "browser_download_url": "http://x/none", "size": 64},
+                {"name": "SHA256SUMS", "browser_download_url": "http://x/none", "size": 80},
                 {"name": "kstuff.elf", "browser_download_url": "http://%s/dl/%s" % (host, tag), "size": len(data),
                  "digest": "sha256:" + digest}]})
         if u.path.startswith("/dl/"):
@@ -792,7 +794,7 @@ def main():
                    "elfldr_port": elf.server_address[1], "keep_versions": 2, "language": "en"}, f)
     with open(os.path.join(root, "data", "ps5-tools", "payloads.json"), "w") as f:
         json.dump([{"id": "kstuff", "name": "kstuff", "type": "github", "repo": "test/kstuff", "asset": "kstuff*.elf"},
-                   {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*.elf"},
+                   {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*"},
                    {"id": "kzip", "name": "kzip", "type": "github", "repo": "test/kzip", "asset": "*.zip", "member": "kstuff*.elf"},
                    {"id": "pack", "name": "pack", "type": "github", "kind": "files", "repo": "test/pack", "asset": "pack.zip",
                     "member": "", "dest": "/user/download/PACK0001"},
@@ -1162,6 +1164,7 @@ def main():
         jb = c.wait(r2)
         GH.delay = 0
         check(jb["state"] == "done" and c.source("kstuff-b")["current"]["version"] == "v1.00", "second source updated %s" % jb)
+        check(c.source("kstuff-b")["current"]["name"] == "kstuff.elf", "a kstuff* pattern skips checksum files next to the payload %s" % c.source("kstuff-b")["current"])
         GH.version = "v1.11"
         j = c.job("/api/payloads/update", {"id": "kstuff"})
         p = c.get("/api/payloads")["sources"][0]
@@ -1368,6 +1371,22 @@ def main():
         j = c.job("/api/autoload/self")
         check(j["state"] == "done" and j["result"]["added"] is False and PM.config["AUTOLOAD_LIST"].count("ps5-tools") == 1,
               "Payload Manager entry not duplicated")
+        j = c.job("/api/autoload/toggle", {"id": "websrv", "on": True})
+        check(j["state"] == "done" and j["result"]["via"] == "pldmgr" and PM.config["AUTOLOAD_LIST"].endswith(",local/websrv.elf")
+              and "websrv.elf" in PM.files and open(os.path.join(al, "autoload.txt")).read() == "pldmgr.elf\n",
+              "the Autoload switch goes through Payload Manager when it runs autoload %s %s" % (j, PM.config))
+        PM.files["kstuff-ng.elf"] = b"\x7fELF ng"
+        PM.config["AUTOLOAD_LIST"] = "local/kstuff-ng.elf," + PM.config["AUTOLOAD_LIST"]
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        check(j["state"] == "done" and PM.config["AUTOLOAD_LIST"].startswith("local/kstuff-dr-ci.elf,")
+              and "kstuff-ng" not in PM.config["AUTOLOAD_LIST"],
+              "a kernel payload goes first in Payload Manager's list and replaces the other kstuff %s %s" % (j, PM.config))
+        for pid in ("kstuff-dr-ci", "websrv"):
+            j = c.job("/api/autoload/toggle", {"id": pid, "on": False})
+        check(j["state"] == "done" and PM.config["AUTOLOAD_LIST"].split(",") == ["local/x.elf", "local/ps5-tools.elf"]
+              and open(os.path.join(al, "autoload.txt")).read() == "pldmgr.elf\n",
+              "switching off removes only that payload from Payload Manager's list %s" % PM.config)
+        c.post("/api/config", {"autoload": [{"id": "kstuff", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
         saved = open(os.path.join(al, "autoload.txt")).read()
         os.remove(os.path.join(al, "autoload.txt"))
         PM.config["AUTOLOAD_LIST"] = ""

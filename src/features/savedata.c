@@ -6,6 +6,8 @@
 #include "games.h"
 
 #include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,12 +36,45 @@ static save_title *find_or_add(save_title *out, int *n, int max, const char *tid
     return t;
 }
 
+static int save_rename(const char *from, const char *to)
+{
+    for (int i = 0;; i++) {
+        if (fs_rename(from, to) == 0)
+            return 0;
+        if (i >= 10 || (errno != EBUSY && errno != EPERM && errno != EAGAIN))
+            return -1;
+        sleep_ms(300);
+    }
+}
+
 typedef struct {
     sha256_ctx sha;
     int64_t size;
     int64_t files;
     int64_t mtime;
+    int content;
+    int failed;
+    unsigned char *buf;
 } walk_acc;
+
+static int file_digest(const char *path, unsigned char *buf, char *hex)
+{
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    sha256_ctx c;
+    sha256_init(&c);
+    ssize_t r;
+    while ((r = read(fd, buf, 65536)) > 0)
+        sha256_update(&c, buf, (size_t)r);
+    close(fd);
+    if (r < 0)
+        return -1;
+    uint8_t dg[32];
+    sha256_final(&c, dg);
+    hex_encode(hex, dg, 32);
+    return 0;
+}
 
 static void walk_files(const char *base, const char *rel, walk_acc *acc, int depth)
 {
@@ -65,8 +100,15 @@ static void walk_files(const char *base, const char *rel, walk_acc *acc, int dep
         if (S_ISDIR(st.st_mode)) {
             walk_files(base, crel, acc, depth + 1);
         } else if (S_ISREG(st.st_mode)) {
-            char line[PS5T_PATH_MAX + 64];
-            int n = snprintf(line, sizeof(line), "%s|%lld|%lld\n", crel, (long long)st.st_size, (long long)st.st_mtime);
+            char line[PS5T_PATH_MAX + 96], hex[65];
+            int n;
+            if (acc->content) {
+                if (file_digest(cfull, acc->buf, hex) != 0)
+                    acc->failed = 1;
+                n = snprintf(line, sizeof(line), "%s|%lld|%s\n", crel, (long long)st.st_size, hex);
+            } else {
+                n = snprintf(line, sizeof(line), "%s|%lld|%lld\n", crel, (long long)st.st_size, (long long)st.st_mtime);
+            }
             if (n > 0)
                 sha256_update(&acc->sha, line, (size_t)n);
             acc->size += st.st_size;
@@ -251,6 +293,61 @@ void saves_measure(const plat_user *u, save_title *t)
     char home[PS5T_PATH_MAX];
     user_home(u, home, sizeof(home));
     measure(home, t);
+}
+
+#define DIGEST_CACHE 64
+
+typedef struct {
+    char key[96];
+    char fingerprint[65];
+    char content[65];
+} digest_entry;
+
+static digest_entry g_digests[DIGEST_CACHE];
+static int g_digest_next;
+static pthread_mutex_t g_digest_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int saves_content_digest(const plat_user *u, const save_title *t, char *out, size_t cap)
+{
+    char key[96];
+    snprintf(key, sizeof(key), "%s/%s", u->hex, t->title);
+    pthread_mutex_lock(&g_digest_lock);
+    for (int i = 0; i < DIGEST_CACHE; i++)
+        if (strcmp(g_digests[i].key, key) == 0 && strcmp(g_digests[i].fingerprint, t->fingerprint) == 0) {
+            str_copy(out, cap, g_digests[i].content);
+            pthread_mutex_unlock(&g_digest_lock);
+            return 0;
+        }
+    pthread_mutex_unlock(&g_digest_lock);
+    char home[PS5T_PATH_MAX];
+    user_home(u, home, sizeof(home));
+    walk_acc acc;
+    memset(&acc, 0, sizeof(acc));
+    acc.content = 1;
+    acc.buf = malloc(65536);
+    if (!acc.buf)
+        return -1;
+    sha256_init(&acc.sha);
+    for (int k = 0; k < t->nrels; k++) {
+        sha256_update(&acc.sha, t->rels[k], strlen(t->rels[k]));
+        walk_files(home, t->rels[k], &acc, 0);
+    }
+    free(acc.buf);
+    if (acc.failed)
+        return -1;
+    uint8_t dg[32];
+    char hex[65];
+    sha256_final(&acc.sha, dg);
+    hex_encode(hex, dg, 32);
+    pthread_mutex_lock(&g_digest_lock);
+    digest_entry *e = &g_digests[g_digest_next];
+    g_digest_next = (g_digest_next + 1) % DIGEST_CACHE;
+    str_copy(e->key, sizeof(e->key), key);
+    str_copy(e->fingerprint, sizeof(e->fingerprint), t->fingerprint);
+    str_copy(e->content, sizeof(e->content), hex);
+    pthread_mutex_unlock(&g_digest_lock);
+    str_copy(out, cap, hex);
+    return 0;
 }
 
 static int parent_space_ok(const char *path, uint64_t need)
@@ -560,12 +657,12 @@ static int recover_title(const char *home, const char *title)
                     bad = 1;
                     continue;
                 }
-                if (ensure_parent(aside) != 0 || fs_rename(to, aside) != 0) {
+                if (ensure_parent(aside) != 0 || save_rename(to, aside) != 0) {
                     bad = 1;
                     continue;
                 }
             }
-            if (ensure_parent(to) != 0 || fs_rename(from, to) != 0) {
+            if (ensure_parent(to) != 0 || save_rename(from, to) != 0) {
                 bad = 1;
                 continue;
             }
@@ -759,7 +856,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
         char from[PS5T_PATH_MAX], to[PS5T_PATH_MAX];
         snprintf(from, sizeof(from), "%s/%s", home, live[moved]);
         work_path(home, live[moved], "old", title, to, sizeof(to));
-        if (ensure_parent(to) != 0 || fs_rename(from, to) != 0)
+        if (ensure_parent(to) != 0 || save_rename(from, to) != 0)
             break;
         if (touched)
             *touched = 1;
@@ -770,7 +867,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
         char from[PS5T_PATH_MAX], to[PS5T_PATH_MAX];
         work_path(home, staged[placed], "restore", title, from, sizeof(from));
         snprintf(to, sizeof(to), "%s/%s", home, staged[placed]);
-        if (ensure_parent(to) != 0 || fs_rename(from, to) != 0) {
+        if (ensure_parent(to) != 0 || save_rename(from, to) != 0) {
             rc = -1;
             break;
         }
@@ -786,14 +883,14 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
             char a[PS5T_PATH_MAX], b[PS5T_PATH_MAX];
             snprintf(a, sizeof(a), "%s/%s", home, staged[i]);
             work_path(home, staged[i], "restore", title, b, sizeof(b));
-            if (fs_rename(a, b) != 0)
+            if (save_rename(a, b) != 0)
                 undone = 0;
         }
         for (int i = moved - 1; i >= 0; i--) {
             char a[PS5T_PATH_MAX], b[PS5T_PATH_MAX];
             work_path(home, live[i], "old", title, a, sizeof(a));
             snprintf(b, sizeof(b), "%s/%s", home, live[i]);
-            if (fs_rename(a, b) != 0)
+            if (save_rename(a, b) != 0)
                 undone = 0;
             else
                 fs_sync_parent(b);
@@ -1030,14 +1127,14 @@ int saves_restore_homebrew(const char *folder, const char *archive, char *safety
         fs_mkdirs(keep_dir, 0700);
         if (path_exists(keep))
             fs_remove_tree(keep);
-        if (fs_rename(live, keep) != 0) {
+        if (save_rename(live, keep) != 0) {
             fs_remove_tree(stage);
             str_copy(err, cap, "error.safety_copy_failed");
             return -1;
         }
     }
-    if (fs_rename(staged, live) != 0) {
-        if (had && fs_rename(keep, live) != 0)
+    if (save_rename(staged, live) != 0) {
+        if (had && save_rename(keep, live) != 0)
             log_msg("restore: could not put %s back", folder);
         fs_remove_tree(stage);
         str_copy(err, cap, "error.io");
@@ -1058,9 +1155,10 @@ static void state_path(const plat_user *u, const char *title, char *out, size_t 
     snprintf(out, cap, "%s/%s_%s.json", dir, u->hex, title);
 }
 
-void saves_state_get(const plat_user *u, const char *title, char *fp, size_t cap, int64_t *when)
+static void state_read(const plat_user *u, const char *title, char *fp, char *content, int64_t *when)
 {
     fp[0] = 0;
+    content[0] = 0;
     *when = 0;
     char path[PS5T_PATH_MAX];
     pthread_mutex_lock(&g_state_lock);
@@ -1069,7 +1167,8 @@ void saves_state_get(const plat_user *u, const char *title, char *fp, size_t cap
     size_t len = 0;
     if (fs_read_all(path, &text, &len, 4096) == 0) {
         jval *o = json_parse(text, len);
-        str_copy(fp, cap, json_str(o, "fingerprint", ""));
+        str_copy(fp, 65, json_str(o, "fingerprint", ""));
+        str_copy(content, 65, json_str(o, "content", ""));
         *when = (int64_t)json_int(o, "uploaded", 0, 0, INT64_MAX);
         json_free(o);
         free(text);
@@ -1077,20 +1176,41 @@ void saves_state_get(const plat_user *u, const char *title, char *fp, size_t cap
     pthread_mutex_unlock(&g_state_lock);
 }
 
-void saves_state_set(const plat_user *u, const char *title, const char *fp)
+static void state_write(const plat_user *u, const char *title, const char *fp, const char *content, int64_t when)
 {
     char path[PS5T_PATH_MAX];
     sbuf b;
     sb_init(&b);
     sb_puts(&b, "{\"fingerprint\":");
     sb_json_str(&b, fp);
-    sb_printf(&b, ",\"uploaded\":%lld}", (long long)now_unix());
+    sb_puts(&b, ",\"content\":");
+    sb_json_str(&b, content);
+    sb_printf(&b, ",\"uploaded\":%lld}", (long long)when);
     pthread_mutex_lock(&g_state_lock);
     state_path(u, title, path, sizeof(path));
     if (!b.oom)
         fs_write_atomic(path, b.p, b.len, 0600);
     pthread_mutex_unlock(&g_state_lock);
     sb_free(&b);
+}
+
+void saves_state_set(const plat_user *u, const char *key, const save_title *t)
+{
+    char content[65] = "";
+    saves_content_digest(u, t, content, sizeof(content));
+    state_write(u, key, t->fingerprint, content, now_unix());
+}
+
+int saves_state_check(const plat_user *u, const char *key, const save_title *t, int64_t *when)
+{
+    char fp[65], stored[65], content[65];
+    state_read(u, key, fp, stored, when);
+    if (strcmp(fp, t->fingerprint) == 0)
+        return 1;
+    if (!stored[0] || saves_content_digest(u, t, content, sizeof(content)) != 0 || strcmp(content, stored) != 0)
+        return 0;
+    state_write(u, key, t->fingerprint, stored, *when);
+    return 1;
 }
 
 void saves_title_json(sbuf *b, const save_title *t)

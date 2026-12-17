@@ -429,7 +429,7 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
             if (upload_one(r, u, t, name, tmp, keep, j, e, sizeof(e)) == 0) {
                 char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 state_key(&r->d, t->title, key, sizeof(key));
-                saves_state_set(u, key, t->fingerprint);
+                saves_state_set(u, key, t);
                 recent_add(u, t, dest_label(&r->d), name, size, live, "");
                 continue;
             }
@@ -535,11 +535,10 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             }
             int needed = 0;
             for (int i = 0; i < nd; i++) {
-                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2], fp[65];
+                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 int64_t when;
                 state_key(&runs[i].d, t->title, key, sizeof(key));
-                saves_state_get(&users[ui], key, fp, sizeof(fp), &when);
-                runs[i].need = a->force || strcmp(fp, t->fingerprint) != 0;
+                runs[i].need = a->force || !saves_state_check(&users[ui], key, t, &when);
                 needed += runs[i].need;
             }
             if (!needed) {
@@ -879,14 +878,13 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             int64_t newest = 0;
             int changed = nd == 0;
             for (int di = 0; di < nd; di++) {
-                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2], fp[65];
+                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 int64_t when;
                 state_key(&ds[di], titles[ti].title, key, sizeof(key));
-                saves_state_get(&users[ui], key, fp, sizeof(fp), &when);
+                if (!saves_state_check(&users[ui], key, &titles[ti], &when))
+                    changed = 1;
                 if (when > newest)
                     newest = when;
-                if (strcmp(fp, titles[ti].fingerprint) != 0)
-                    changed = 1;
             }
             res->len--;
             sb_printf(res, ",\"backed_up\":%lld,\"changed\":%s,\"running\":%s}", (long long)newest,

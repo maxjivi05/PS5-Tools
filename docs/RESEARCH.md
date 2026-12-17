@@ -48,8 +48,8 @@ coverage. Items that could not be confirmed are marked **unverified**. Nothing h
   every reboot.
 * Entry: the user opens it through the console's browser, or through the Y2JB YouTube-app route
   ([Y2JB](https://github.com/Gezine/Y2JB) and the [Y2JB autoloader](https://github.com/itsPLK/ps5-y2jb-autoloader)).
-* It needs an active network interface (Wi-Fi or Ethernet to a local network, Internet not required). On 7.00 to 10.01
-  it falls back to Lapse when no interface is up; on 10.20 to 13.60 the interface is mandatory.
+* Since Y2JB autoloader 1.2.0 it works fully offline: no network interface is needed, and it is used on every firmware
+  from 7.00 to 13.60 except 9.05, which still uses Lapse.
 * After it runs, an ELF loader listens on port 9021 and payloads such as kstuff (fake PKG support) or etaHEN are sent
   to it.
 * **Autoload:** the unified autoloader reads `autoload.txt` from the first match of

@@ -40,8 +40,9 @@ void titles_name(const char *title, char *out, size_t cap);
 int saves_title_busy(const char *save);
 int titles_name_at(const char *path, char *out, size_t cap);
 int titles_icon_path(const char *title, char *out, size_t cap);
-void saves_state_get(const plat_user *u, const char *title, char *fingerprint, size_t cap, int64_t *when);
-void saves_state_set(const plat_user *u, const char *title, const char *fingerprint);
+int saves_content_digest(const plat_user *u, const save_title *t, char *out, size_t cap);
+int saves_state_check(const plat_user *u, const char *key, const save_title *t, int64_t *when);
+void saves_state_set(const plat_user *u, const char *key, const save_title *t);
 void saves_title_json(sbuf *b, const save_title *t);
 
 #endif

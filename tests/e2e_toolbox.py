@@ -140,6 +140,12 @@ def ftp_tests(root, port, work):
     check(open(os.path.join(root, "ftptest", "part.bin"), "rb").read() == data, "REST resume upload")
     f.storbinary("APPE part.bin", io.BytesIO(b"tail"))
     check(f.size("part.bin") == len(data) + 4, "APPE appends")
+    f.storbinary("STOR shrink.bin", io.BytesIO(b"A" * 1000))
+    f.storbinary("STOR shrink.bin", io.BytesIO(b"B" * 100), rest=200)
+    check(open(os.path.join(root, "ftptest", "shrink.bin"), "rb").read() == b"A" * 200 + b"B" * 100,
+          "a resumed upload ends where the new data ends")
+    f.storbinary("APPE fresh.bin", io.BytesIO(b"new"))
+    check(open(os.path.join(root, "ftptest", "fresh.bin"), "rb").read() == b"new", "APPE creates a missing file")
     names = f.nlst()
     check("big.bin" in names and "part.bin" in names, "NLST %r" % names)
     lines = []
