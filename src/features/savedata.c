@@ -6,6 +6,7 @@
 #include "games.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -33,6 +34,17 @@ static save_title *find_or_add(save_title *out, int *n, int max, const char *tid
     memset(t, 0, sizeof(*t));
     str_copy(t->title, sizeof(t->title), tid);
     return t;
+}
+
+static int save_rename(const char *from, const char *to)
+{
+    for (int i = 0;; i++) {
+        if (fs_rename(from, to) == 0)
+            return 0;
+        if (i >= 10 || (errno != EBUSY && errno != EPERM && errno != EAGAIN))
+            return -1;
+        sleep_ms(300);
+    }
 }
 
 typedef struct {
@@ -645,12 +657,12 @@ static int recover_title(const char *home, const char *title)
                     bad = 1;
                     continue;
                 }
-                if (ensure_parent(aside) != 0 || fs_rename(to, aside) != 0) {
+                if (ensure_parent(aside) != 0 || save_rename(to, aside) != 0) {
                     bad = 1;
                     continue;
                 }
             }
-            if (ensure_parent(to) != 0 || fs_rename(from, to) != 0) {
+            if (ensure_parent(to) != 0 || save_rename(from, to) != 0) {
                 bad = 1;
                 continue;
             }
@@ -844,7 +856,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
         char from[PS5T_PATH_MAX], to[PS5T_PATH_MAX];
         snprintf(from, sizeof(from), "%s/%s", home, live[moved]);
         work_path(home, live[moved], "old", title, to, sizeof(to));
-        if (ensure_parent(to) != 0 || fs_rename(from, to) != 0)
+        if (ensure_parent(to) != 0 || save_rename(from, to) != 0)
             break;
         if (touched)
             *touched = 1;
@@ -855,7 +867,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
         char from[PS5T_PATH_MAX], to[PS5T_PATH_MAX];
         work_path(home, staged[placed], "restore", title, from, sizeof(from));
         snprintf(to, sizeof(to), "%s/%s", home, staged[placed]);
-        if (ensure_parent(to) != 0 || fs_rename(from, to) != 0) {
+        if (ensure_parent(to) != 0 || save_rename(from, to) != 0) {
             rc = -1;
             break;
         }
@@ -871,14 +883,14 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
             char a[PS5T_PATH_MAX], b[PS5T_PATH_MAX];
             snprintf(a, sizeof(a), "%s/%s", home, staged[i]);
             work_path(home, staged[i], "restore", title, b, sizeof(b));
-            if (fs_rename(a, b) != 0)
+            if (save_rename(a, b) != 0)
                 undone = 0;
         }
         for (int i = moved - 1; i >= 0; i--) {
             char a[PS5T_PATH_MAX], b[PS5T_PATH_MAX];
             work_path(home, live[i], "old", title, a, sizeof(a));
             snprintf(b, sizeof(b), "%s/%s", home, live[i]);
-            if (fs_rename(a, b) != 0)
+            if (save_rename(a, b) != 0)
                 undone = 0;
             else
                 fs_sync_parent(b);
@@ -1115,14 +1127,14 @@ int saves_restore_homebrew(const char *folder, const char *archive, char *safety
         fs_mkdirs(keep_dir, 0700);
         if (path_exists(keep))
             fs_remove_tree(keep);
-        if (fs_rename(live, keep) != 0) {
+        if (save_rename(live, keep) != 0) {
             fs_remove_tree(stage);
             str_copy(err, cap, "error.safety_copy_failed");
             return -1;
         }
     }
-    if (fs_rename(staged, live) != 0) {
-        if (had && fs_rename(keep, live) != 0)
+    if (save_rename(staged, live) != 0) {
+        if (had && save_rename(keep, live) != 0)
             log_msg("restore: could not put %s back", folder);
         fs_remove_tree(stage);
         str_copy(err, cap, "error.io");

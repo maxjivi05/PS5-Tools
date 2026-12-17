@@ -172,7 +172,12 @@ def main():
     with open(os.path.join(root, "data", "ps5-tools", "config.json"), "w") as f:
         json.dump({"http_port": port, "keep_versions": 2, "language": "en"}, f)
     samba, sport, suser, share = start_samba(work, "smb-pass-1")
-    env = dict(os.environ, PS5T_ROOT=root)
+    shim = os.path.join(work, "busy_rename.so")
+    subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", shim, os.path.join(os.path.dirname(os.path.abspath(__file__)), "busy_rename.c"), "-ldl"],
+                   check=True)
+    busy_log = os.path.join(work, "busy.log")
+    env = dict(os.environ, PS5T_ROOT=root, LD_PRELOAD=shim, BUSY_RENAME_SUFFIX="/savedata_prospero/PPSA01234",
+               BUSY_RENAME_FAILS="3", BUSY_RENAME_LOG=busy_log)
     log = open(os.path.join(work, "server.log"), "w")
     proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
     c = Client(port)
@@ -194,6 +199,8 @@ def main():
         j = c.job("/api/backup/destinations/test", dict(smb, port=free_port()))
         check(j["state"] == "failed" and j["error"] == "error.server_unreachable", "SMB server down %s" % j)
         run_cycle(c, root, u1, smb, share, "SMB")
+        check(os.path.isfile(busy_log) and open(busy_log).read().count("busy") == 3,
+              "the first restore met a busy save folder three times and still went through")
         for addr, user in (("\\\\127.0.0.1\\saves\\ps5 backups", "WORKGROUP\\" + suser), ("smb://127.0.0.1/saves/ps5 backups", suser)):
             code, r = c.post("/api/backup/destinations", {"destinations": [dict(smb, host=addr, share="", path="", user=user)]})
             d = r["destinations"][0] if code == 200 else {}
