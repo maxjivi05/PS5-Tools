@@ -142,6 +142,23 @@ def run_cycle(c, root, u1, dest, stored, label):
     check(j["state"] == "done" and open(save, "rb").read() == before, "%s restore brings the save back %s" % (label, j))
     j = c.job("/api/cloud/delete", {"file_id": items[0]["id"], "dest": d["id"]})
     check(j["state"] == "done" and not os.path.exists(big), "%s version deleted" % label)
+    big_save = os.path.join(u1, "savedata_prospero", "PPSA01234", "sdimg_SAVE0")
+    later = time.time() + 120
+    os.utime(big_save, (later, later))
+    j = c.job("/api/cloud/backup", {}, timeout=60)
+    check(j["state"] == "done" and j["result"]["uploaded"] == [], "%s a save whose files were only touched is not uploaded again %s" % (label, j["result"]))
+    users = {u["name"]: u for u in c.job("/api/saves/scan")["result"]["users"]}
+    title = [t for t in users["Max"]["titles"] if t["title"] == "PPSA01234"][0]
+    check(not title["changed"], "%s a touched save still shows as backed up %s" % (label, title))
+    data = bytearray(open(big_save, "rb").read())
+    data[100] ^= 0xFF
+    open(big_save, "wb").write(bytes(data))
+    os.utime(big_save, (later + 60, later + 60))
+    j = c.job("/api/cloud/backup", {}, timeout=120)
+    check(j["state"] == "done" and [x["title"] for x in j["result"]["uploaded"]] == ["PPSA01234"],
+          "%s a same-size change in contents is still uploaded %s" % (label, j["result"]))
+    for tar in find_tars(stored):
+        os.remove(tar)
     return d
 
 
