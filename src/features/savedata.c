@@ -766,28 +766,108 @@ static void owner_for(const char *home, int root, char live[][192], int nl, int6
     *gid = st.st_gid;
 }
 
-int saves_restore(const plat_user *u, const char *title, const char *archive, int other_user, int *touched, char *err,
-                  size_t cap)
+static int read_manifest(const char *archive, const char *title, double *files, char *uid, size_t ucap)
+{
+    char *mtext = NULL;
+    size_t mlen = 0;
+    if (tar_read_member(archive, "ps5-tools-manifest.json", &mtext, &mlen, 1 << 20) != 0)
+        return -1;
+    jval *m = json_parse(mtext, mlen);
+    free(mtext);
+    int ok = m && strcmp(json_str(m, "title", ""), title) == 0 && !json_str(m, "kind", "")[0];
+    if (ok) {
+        *files = json_num(m, "files", -1);
+        str_copy(uid, ucap, json_str(m, "uid", ""));
+    }
+    json_free(m);
+    return ok ? 0 : -1;
+}
+
+int saves_archive_check(const plat_user *u, const char *title, const char *archive, int other_user, char *err, size_t cap)
+{
+    double files;
+    char uid[32];
+    if (read_manifest(archive, title, &files, uid, sizeof(uid)) != 0) {
+        str_copy(err, cap, "error.bad_archive");
+        return -1;
+    }
+    if (uid[0] && strcasecmp(uid, u->hex) != 0 && !other_user) {
+        str_copy(err, cap, "error.save_other_user");
+        return -1;
+    }
+    return 0;
+}
+
+static int parse_user_id(const char *hex, uint32_t *out)
+{
+    size_t n = strlen(hex);
+    if (n == 0 || n > 8 || strspn(hex, "0123456789abcdefABCDEF") != n)
+        return -1;
+    *out = (uint32_t)strtoul(hex, NULL, 16);
+    return 0;
+}
+
+static int sfo_set_user(const char *path, uint32_t from, uint32_t to)
+{
+    char *data = NULL;
+    size_t len = 0, vo, vlen;
+    if (fs_read_all(path, &data, &len, 1 << 20) != 0)
+        return 0;
+    int rc = 0;
+    if (games_sfo_find(data, len, "PARAMS", &vo, &vlen) == 0 && vlen >= 8) {
+        const unsigned char *p = (const unsigned char *)data + vo + 4;
+        uint32_t cur = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+        if (cur == from) {
+            unsigned char w[4] = {(unsigned char)to, (unsigned char)(to >> 8), (unsigned char)(to >> 16), (unsigned char)(to >> 24)};
+            int fd = open(path, O_WRONLY);
+            rc = fd >= 0 && pwrite(fd, w, 4, (off_t)(vo + 4)) == 4 && fsync(fd) == 0 ? 1 : -1;
+            if (fd >= 0)
+                close(fd);
+        }
+    }
+    free(data);
+    return rc;
+}
+
+static int stage_set_user(const char *dir, uint32_t from, uint32_t to, int depth)
+{
+    DIR *d = opendir(dir);
+    if (!d)
+        return 0;
+    int n = 0;
+    struct dirent *e;
+    while (n >= 0 && (e = readdir(d)) != NULL) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        char path[PS5T_PATH_MAX];
+        struct stat st;
+        if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) >= (int)sizeof(path) || lstat(path, &st) != 0)
+            continue;
+        int r = 0;
+        if (S_ISDIR(st.st_mode) && depth < 8)
+            r = stage_set_user(path, from, to, depth + 1);
+        else if (S_ISREG(st.st_mode) && st.st_size >= 20 && st.st_size <= (1 << 20))
+            r = sfo_set_user(path, from, to);
+        n = r < 0 ? -1 : n + r;
+    }
+    closedir(d);
+    return n;
+}
+
+int saves_restore(const plat_user *u, const char *title, const char *archive, int other_user, int *touched, int *relinked,
+                  char *err, size_t cap)
 {
     if (touched)
         *touched = 0;
-    char *mtext = NULL;
-    size_t mlen = 0;
-    if (tar_read_member(archive, "ps5-tools-manifest.json", &mtext, &mlen, 1 << 20) != 0) {
+    if (relinked)
+        *relinked = 0;
+    double expected;
+    char muid[32];
+    if (read_manifest(archive, title, &expected, muid, sizeof(muid)) != 0) {
         str_copy(err, cap, "error.bad_archive");
         return -1;
     }
-    jval *m = json_parse(mtext, mlen);
-    free(mtext);
-    if (!m || strcmp(json_str(m, "title", ""), title) != 0 || json_str(m, "kind", "")[0]) {
-        json_free(m);
-        str_copy(err, cap, "error.bad_archive");
-        return -1;
-    }
-    double expected = json_num(m, "files", -1);
-    const char *muid = json_str(m, "uid", "");
     int foreign = muid[0] && strcasecmp(muid, u->hex) != 0;
-    json_free(m);
     if (foreign && !other_user) {
         str_copy(err, cap, "error.save_other_user");
         return -1;
@@ -828,6 +908,28 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
             return -1;
         }
         files += n;
+    }
+    uint32_t from;
+    if (foreign && !saves_is_homebrew(u) && parse_user_id(muid, &from) == 0 && from != u->id) {
+        int fixed = 0;
+        for (int r = 0; r < NROOTS && fixed >= 0; r++) {
+            if (r == PS4_ROOT)
+                continue;
+            char stage[PS5T_PATH_MAX];
+            work_dir(home, r, "restore", title, stage, sizeof(stage));
+            int k = stage_set_user(stage, from, u->id, 0);
+            fixed = k < 0 ? -1 : fixed + k;
+        }
+        if (fixed < 0) {
+            free(live);
+            free(staged);
+            clear_work(home, title);
+            str_copy(err, cap, "error.io");
+            return -1;
+        }
+        log_msg("restore: %s moved from user %s to %s (%d save files updated)", title, muid, u->hex, fixed);
+        if (relinked)
+            *relinked = fixed;
     }
     int ns = collect_rels(home, title, 1, staged, SAVE_MAX_RELS * 2);
     if ((expected >= 0 && (double)files < expected) || ns <= 0) {

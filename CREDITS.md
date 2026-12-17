@@ -27,6 +27,7 @@ About.
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
 | PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
+| PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |

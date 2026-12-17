@@ -49,33 +49,43 @@ static uint32_t rd32(const unsigned char *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+int games_sfo_find(const void *data, size_t len, const char *key, size_t *off, size_t *vlen)
+{
+    const unsigned char *b = data;
+    if (len < 20 || memcmp(b, "\0PSF", 4) != 0)
+        return -1;
+    uint32_t keys = rd32(b + 8), vals = rd32(b + 12), n = rd32(b + 16);
+    for (uint32_t i = 0; i < n; i++) {
+        size_t e = 20 + (size_t)i * 16;
+        if (e + 16 > len)
+            break;
+        size_t ko = (size_t)keys + rd16(b + e);
+        uint32_t dlen = rd32(b + e + 4);
+        size_t vo = (size_t)vals + rd32(b + e + 12);
+        if (ko >= len || vo > len || dlen > len - vo)
+            continue;
+        if (strnlen((const char *)b + ko, len - ko) == len - ko || strcmp((const char *)b + ko, key) != 0)
+            continue;
+        *off = vo;
+        *vlen = dlen;
+        return 0;
+    }
+    return -1;
+}
+
 int games_sfo_string(const char *sfo_path, const char *key, char *out, size_t cap)
 {
     char *data = NULL;
-    size_t len = 0;
+    size_t len = 0, vo, dlen;
     if (fs_read_all(sfo_path, &data, &len, 1 << 20) != 0)
         return -1;
-    const unsigned char *b = (const unsigned char *)data;
     int rc = -1;
-    if (len >= 20 && memcmp(b, "\0PSF", 4) == 0) {
-        uint32_t keys = rd32(b + 8), vals = rd32(b + 12), n = rd32(b + 16);
-        for (uint32_t i = 0; i < n && rc != 0; i++) {
-            size_t e = 20 + (size_t)i * 16;
-            if (e + 16 > len)
-                break;
-            size_t ko = (size_t)keys + rd16(b + e);
-            uint32_t dlen = rd32(b + e + 4);
-            size_t vo = (size_t)vals + rd32(b + e + 12);
-            if (ko >= len || vo > len || dlen > len - vo)
-                continue;
-            if (strnlen((const char *)b + ko, len - ko) == len - ko || strcmp((const char *)b + ko, key) != 0)
-                continue;
-            size_t n2 = strnlen((const char *)b + vo, dlen);
-            if (n2 == 0)
-                continue;
+    if (games_sfo_find(data, len, key, &vo, &dlen) == 0) {
+        size_t n2 = strnlen(data + vo, dlen);
+        if (n2 > 0) {
             if (n2 >= cap)
                 n2 = cap - 1;
-            memcpy(out, b + vo, n2);
+            memcpy(out, data + vo, n2);
             out[n2] = 0;
             rc = 0;
         }

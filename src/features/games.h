@@ -7,5 +7,6 @@ int games_scan_submit(void);
 int games_uninstall_submit(const char *title);
 int games_sfo_title(const char *sfo_path, char *out, size_t cap);
 int games_sfo_string(const char *sfo_path, const char *key, char *out, size_t cap);
+int games_sfo_find(const void *data, size_t len, const char *key, size_t *off, size_t *vlen);
 
 #endif

@@ -558,6 +558,8 @@
   "restore.homebrew_title": "App wiederherstellen?",
   "restore.homebrew_message": "{title} durch diese Sicherung ersetzen? Die aktuelle Version bleibt als Sicherheitskopie erhalten.",
   "restore.message": "Speicherstand für {title} auf dieser Konsole ersetzen? Zuerst wird eine Sicherheitskopie angelegt. PS5-Speicherstände sind an die Konsole und das Konto gebunden, von denen sie stammen.",
+  "restore.other_message": "Diese Sicherung von {title} wurde von einem anderen Benutzer erstellt, zum Beispiel vor dem Zurücksetzen der Konsole. Trotzdem für diesen Benutzer wiederherstellen? PS5-Spielstände werden auf die ID dieses Benutzers umgestellt. Vom aktuellen Spielstand wird zuerst eine Sicherheitskopie angelegt.",
+  "restore.other_title": "Spielstand eines anderen Benutzers wiederherstellen?",
   "restore.title": "Spielstand wiederherstellen?",
   "saves.auto": "Automatische Sicherung",
   "saves.auto_title": "Sicherungen",
@@ -691,5 +693,6 @@
   "credit.role.launcher": "Offline-Jailbreak in der Startbildschirm-App (enthalten)",
   "credit.role.webkit": "WebKit-Exploit und Relapse-Laufzeit (enthalten)",
   "credit.role.kexp": "Kernel-Übergabe, die den ELF-Loader startet (enthalten)",
-  "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs"
+  "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs",
+  "credit.role.save_user_id": "Recherche zur Benutzer-ID in Spielstand-Metadaten"
 }

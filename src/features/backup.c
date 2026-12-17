@@ -664,6 +664,10 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         }
         return rc;
     }
+    if (saves_archive_check(&u, a->title, tmp, a->other_user, err, cap) != 0) {
+        unlink(tmp);
+        return -1;
+    }
     if (saves_title_busy(a->title)) {
         unlink(tmp);
         str_copy(err, cap, "error.title_running");
@@ -678,19 +682,19 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         return -1;
     }
     job_progress(j, 80, "job.restoring", a->title);
-    int touched = 0;
-    int rc = saves_restore(&u, a->title, tmp, a->other_user, &touched, err, cap);
+    int touched = 0, relinked = 0;
+    int rc = saves_restore(&u, a->title, tmp, a->other_user, &touched, &relinked, err, cap);
     unlink(tmp);
     if (rc != 0 && touched && safety[0]) {
         char e2[64];
         int t2 = 0;
-        if (saves_restore(&u, a->title, safety, 0, &t2, e2, sizeof(e2)) != 0)
+        if (saves_restore(&u, a->title, safety, 0, &t2, NULL, e2, sizeof(e2)) != 0)
             log_msg("restore: rollback from %s failed", safety);
     }
     if (rc == 0) {
         sb_puts(res, "{\"safety_copy\":");
         sb_json_str(res, safety);
-        sb_putc(res, '}');
+        sb_printf(res, ",\"relinked\":%d}", relinked);
         i18n_arg args[] = {{"title", a->title}};
         i18n_notify("notify.restore_done", args, 1);
     }

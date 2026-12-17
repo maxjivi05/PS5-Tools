@@ -136,23 +136,38 @@ const Flows = (() => {
     return res;
   }
 
+  const DECLINED = {};
+
+  async function runConfirmed(path, body, guard) {
+    try {
+      return await API.runJob(path, body);
+    } catch (e) {
+      if (!e || e.key !== guard.error) throw e;
+      if (!(await UI.confirm(guard.title, guard.message, guard.ok, "danger"))) return DECLINED;
+      return await API.runJob(path, Object.assign({}, body, guard.retry));
+    }
+  }
+
   async function restore(user, title, fileId, label, dest) {
     const app = user === "homebrew";
-    const ok = await UI.confirm(t(app ? "restore.homebrew_title" : "restore.title"), t(app ? "restore.homebrew_message" : "restore.message", { title: label || title }), "restore.confirm", "danger");
+    const name = label || title;
+    const ok = await UI.confirm(t(app ? "restore.homebrew_title" : "restore.title"), t(app ? "restore.homebrew_message" : "restore.message", { title: name }), "restore.confirm", "danger");
     if (!ok) return false;
-    await API.runJob("/api/cloud/restore", { user, title, file_id: fileId || "", dest: dest || "" });
-    UI.toast(t("restore.done", { title: label || title }), "ok");
+    const res = await runConfirmed("/api/cloud/restore", { user, title, file_id: fileId || "", dest: dest || "" }, {
+      error: "error.save_other_user", title: t("restore.other_title"), message: t("restore.other_message", { title: name }),
+      ok: "restore.confirm", retry: { other_user: true }
+    });
+    if (res === DECLINED) return false;
+    UI.toast(t("restore.done", { title: name }), "ok");
     return true;
   }
 
   async function sendGuarded(path, body, name, done) {
-    try {
-      await API.runJob(path, body);
-    } catch (e) {
-      if (!e || e.key !== "error.already_loaded_this_boot") throw e;
-      if (!(await UI.confirm(t("payloads.reload_title"), t("payloads.reload_message", { name }), "payloads.load", "danger"))) return false;
-      await API.runJob(path, Object.assign({}, body, { force: true }));
-    }
+    const res = await runConfirmed(path, body, {
+      error: "error.already_loaded_this_boot", title: t("payloads.reload_title"), message: t("payloads.reload_message", { name }),
+      ok: "payloads.load", retry: { force: true }
+    });
+    if (res === DECLINED) return false;
     UI.toast(t(done || "payloads.sent", { name }), "ok");
     return true;
   }

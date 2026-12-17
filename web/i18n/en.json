@@ -558,6 +558,8 @@
   "restore.homebrew_title": "Restore app?",
   "restore.homebrew_message": "Replace {title} with this backup? The current version is kept as a safety copy.",
   "restore.message": "Replace the save for {title} on this console? A safety copy is kept first. PS5 saves are locked to the console and account they came from.",
+  "restore.other_message": "This backup of {title} was made by a different user, for example before the console was reset. Restore it to this user anyway? PS5 saves are switched to this user's ID. A safety copy of the current save is kept first.",
+  "restore.other_title": "Restore another user's save?",
   "restore.title": "Restore save?",
   "saves.auto": "Automatic backup",
   "saves.auto_title": "Backups",
@@ -691,5 +693,6 @@
   "credit.role.launcher": "Offline jailbreak in the home screen app (bundled)",
   "credit.role.webkit": "WebKit exploit and Relapse runtime (bundled)",
   "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
-  "credit.role.shared_saves": "Research on shared save IDs"
+  "credit.role.shared_saves": "Research on shared save IDs",
+  "credit.role.save_user_id": "Research on the user ID in save metadata"
 }

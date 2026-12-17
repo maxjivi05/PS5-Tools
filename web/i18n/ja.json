@@ -558,6 +558,8 @@
   "restore.homebrew_title": "アプリを復元しますか？",
   "restore.homebrew_message": "{title}をこのバックアップで置き換えますか？現在のバージョンは安全用コピーとして保存されます。",
   "restore.message": "この本体の{title}のセーブデータを置き換えますか？先に安全用コピーを保存します。PS5のセーブデータは、作成された本体とアカウントに紐づいています。",
+  "restore.other_message": "{title} のこのバックアップは、本体の初期化前などに別のユーザーが作成したものです。このユーザーに復元しますか？PS5 のセーブデータはこのユーザーの ID に切り替えられます。現在のセーブデータは先に安全コピーとして保存されます。",
+  "restore.other_title": "別のユーザーのセーブデータを復元しますか？",
   "restore.title": "セーブデータを復元しますか？",
   "saves.auto": "自動バックアップ",
   "saves.auto_title": "バックアップ",
@@ -691,5 +693,6 @@
   "credit.role.launcher": "ホーム画面アプリのオフライン脱獄（同梱）",
   "credit.role.webkit": "WebKit エクスプロイトと Relapse 実行環境（同梱）",
   "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
-  "credit.role.shared_saves": "共有セーブデータIDの調査"
+  "credit.role.shared_saves": "共有セーブデータIDの調査",
+  "credit.role.save_user_id": "セーブデータのメタデータ内のユーザーIDの調査"
 }
