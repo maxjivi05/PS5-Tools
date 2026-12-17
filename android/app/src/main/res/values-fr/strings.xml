@@ -167,8 +167,11 @@
     <string name="pad_reset">Réinitialiser</string>
     <string name="pad_done">Terminé</string>
     <string name="app_update_title">Mise à jour disponible</string>
-    <string name="app_update_ready">PS5-Tools Remote %1$s est prêt à être installé.</string>
-    <string name="app_update_install">Installer</string>
+    <string name="app_update_available">PS5-Tools Remote %1$s est disponible.</string>
+    <string name="app_update_download">Télécharger maintenant</string>
+    <string name="app_update_downloading">Téléchargement de PS5-Tools Remote %1$s…</string>
+    <string name="app_update_failed">Impossible de télécharger PS5-Tools Remote %1$s.</string>
+    <string name="app_update_retry">Réessayer</string>
     <string name="app_update_later">Plus tard</string>
     <string name="app_update_check">Rechercher les mises à jour de l’app</string>
 </resources>

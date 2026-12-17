@@ -2,21 +2,13 @@ package dev.ps5tools.remote
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.net.Uri
-import android.provider.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.res.stringResource
-import androidx.core.content.FileProvider
-import androidx.navigation.compose.currentBackStackEntryAsState
-import dev.ps5tools.remote.data.ReadyUpdate
-import java.io.File
-import android.graphics.Color
-import android.content.pm.PackageManager
-import android.os.Build
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -28,12 +20,29 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,9 +56,12 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.ps5tools.remote.data.AppUpdate
 import dev.ps5tools.remote.orbit.DownloadNotifier
+import dev.ps5tools.remote.play.GamepadRouter
 import dev.ps5tools.remote.ui.AboutScreen
 import dev.ps5tools.remote.ui.ConsoleScreen
 import dev.ps5tools.remote.ui.ConsoleTab
@@ -57,18 +69,11 @@ import dev.ps5tools.remote.ui.ConsoleViewModel
 import dev.ps5tools.remote.ui.ConsolesScreen
 import dev.ps5tools.remote.ui.ConsolesViewModel
 import dev.ps5tools.remote.ui.Motion
-import dev.ps5tools.remote.ui.RemoteTheme
-import dev.ps5tools.remote.ui.SetupScreen
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import dev.ps5tools.remote.play.GamepadRouter
 import dev.ps5tools.remote.ui.PlayScreen
 import dev.ps5tools.remote.ui.PlayViewModel
+import dev.ps5tools.remote.ui.RemoteTheme
+import dev.ps5tools.remote.ui.SetupScreen
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -137,7 +142,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installUpdate(update: ReadyUpdate) {
+    private fun installUpdate(update: AppUpdate.Ready) {
         app().updater.later(update.version)
         if (canInstall()) {
             launchInstaller(update.file)
@@ -184,7 +189,7 @@ private fun AppNavigation(
     onRemoteAccess: (Boolean) -> Unit,
     openRequests: StateFlow<String?>,
     onOpened: () -> Unit,
-    onInstallUpdate: (ReadyUpdate) -> Unit,
+    onInstallUpdate: (AppUpdate.Ready) -> Unit,
 ) {
     val nav = rememberNavController()
     val updater = LocalContext.current.app().updater
@@ -264,13 +269,33 @@ private fun AppNavigation(
     val current by nav.currentBackStackEntryAsState()
     val update by updater.prompt.collectAsStateWithLifecycle()
     val playing = current?.destination?.route?.startsWith("play/") == true
-    update?.takeIf { !playing }?.let { ready ->
+    val shown = update?.takeIf { !playing }
+    if (shown is AppUpdate.Ready) {
+        LaunchedEffect(shown) { onInstallUpdate(shown) }
+    } else if (shown != null) {
         AlertDialog(
-            onDismissRequest = { updater.later(ready.version) },
+            onDismissRequest = { updater.later(shown.version) },
             title = { Text(stringResource(R.string.app_update_title)) },
-            text = { Text(stringResource(R.string.app_update_ready, ready.version)) },
-            confirmButton = { TextButton(onClick = { onInstallUpdate(ready) }) { Text(stringResource(R.string.app_update_install)) } },
-            dismissButton = { TextButton(onClick = { updater.later(ready.version) }) { Text(stringResource(R.string.app_update_later)) } },
+            text = {
+                when (shown) {
+                    is AppUpdate.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(R.string.app_update_downloading, shown.version))
+                        val progress = shown.progress
+                        if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    is AppUpdate.Failed -> Text(stringResource(R.string.app_update_failed, shown.version))
+                    else -> Text(stringResource(R.string.app_update_available, shown.version))
+                }
+            },
+            confirmButton = {
+                if (shown !is AppUpdate.Downloading) {
+                    TextButton(onClick = updater::download) {
+                        Text(stringResource(if (shown is AppUpdate.Failed) R.string.app_update_retry else R.string.app_update_download))
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { updater.later(shown.version) }) { Text(stringResource(R.string.app_update_later)) } },
         )
     }
 }

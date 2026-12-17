@@ -4,8 +4,10 @@ import android.os.SystemClock
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,7 +20,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ReadyUpdate(val version: String, val file: File)
+sealed interface AppUpdate {
+    val version: String
+
+    data class Available(override val version: String) : AppUpdate
+
+    data class Downloading(override val version: String, val progress: Float?) : AppUpdate
+
+    data class Ready(override val version: String, val file: File) : AppUpdate
+
+    data class Failed(override val version: String) : AppUpdate
+}
 
 class AppUpdater(
     private val dir: File,
@@ -26,14 +38,16 @@ class AppUpdater(
     private val store: SettingsStore,
     private val scope: CoroutineScope,
 ) {
-    private val ready = MutableStateFlow<ReadyUpdate?>(null)
+    private val state = MutableStateFlow<AppUpdate?>(null)
     private val later = MutableStateFlow<Set<String>>(emptySet())
+    private var plan: UpdatePlan? = null
+    private var download: Job? = null
     private var lastCheck = 0L
 
     val enabled: Flow<Boolean> = store.appUpdates
 
-    val prompt: StateFlow<ReadyUpdate?> = combine(ready, later, store.appUpdates) { update, skipped, on ->
-        update?.takeIf { on && it.version !in skipped && it.file.isFile }
+    val prompt: StateFlow<AppUpdate?> = combine(state, later, store.appUpdates) { update, skipped, on ->
+        update?.takeIf { on && it.version !in skipped }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     fun start() {
@@ -55,7 +69,21 @@ class AppUpdater(
     }
 
     fun later(version: String) {
+        if (state.value is AppUpdate.Downloading) {
+            download?.cancel()
+            state.value = AppUpdate.Available(version)
+        }
         later.update { it + version }
+    }
+
+    fun download() {
+        val p = plan ?: return
+        if (download?.isActive == true) return
+        state.value = AppUpdate.Downloading(p.version, null)
+        download = scope.launch {
+            val file = fetch(p)
+            state.value = if (file != null) AppUpdate.Ready(p.version, file) else AppUpdate.Failed(p.version)
+        }
     }
 
     fun setEnabled(on: Boolean) {
@@ -64,13 +92,19 @@ class AppUpdater(
 
     private suspend fun check() {
         cleanUp()
+        if (download?.isActive == true) return
         val reply = Http.fetch(AppUpdates.LATEST_URL, TIMEOUT_MS, MAX_JSON, AppUpdates.HEADERS)?.takeIf { it.code == 200 } ?: return
-        val plan = AppUpdates.parseRelease(reply.body)?.let { AppUpdates.plan(it, installed) } ?: return
-        if (ready.value?.let { it.version == plan.version && it.file.isFile } == true) return
-        val sums = Http.fetch(plan.sums.url, TIMEOUT_MS, MAX_SUMS, AppUpdates.HEADERS)?.takeIf { it.code == 200 } ?: return
-        val expected = AppUpdates.expectedSum(sums.body, plan.apk.name) ?: return
-        val file = fetchApk(plan, expected) ?: return
-        ready.value = ReadyUpdate(plan.version, file)
+        val found = AppUpdates.parseRelease(reply.body)?.let { AppUpdates.plan(it, installed) } ?: return
+        val current = state.value
+        if (current?.version == found.version && current !is AppUpdate.Failed) return
+        plan = found
+        state.value = AppUpdate.Available(found.version)
+    }
+
+    private suspend fun fetch(plan: UpdatePlan): File? {
+        val sums = Http.fetch(plan.sums.url, TIMEOUT_MS, MAX_SUMS, AppUpdates.HEADERS)?.takeIf { it.code == 200 } ?: return null
+        val expected = AppUpdates.expectedSum(sums.body, plan.apk.name) ?: return null
+        return fetchApk(plan, expected)
     }
 
     private suspend fun fetchApk(plan: UpdatePlan, expected: String): File? = withContext(Dispatchers.IO) {
@@ -80,7 +114,21 @@ class AppUpdater(
         target.delete()
         val part = File(dir, plan.apk.name + AppUpdates.PART_SUFFIX)
         val limit = if (plan.apk.size > 0) plan.apk.size else MAX_APK
-        val ok = Http.download(plan.apk.url, part, DOWNLOAD_TIMEOUT_MS, minOf(limit, MAX_APK), AppUpdates.HEADERS)
+        val job = coroutineContext[Job]
+        var shown = -1
+        val ok = try {
+            Http.download(plan.apk.url, part, DOWNLOAD_TIMEOUT_MS, minOf(limit, MAX_APK), AppUpdates.HEADERS) { done ->
+                if (job?.isActive == false) throw CancellationException()
+                val pct = if (plan.apk.size > 0) (done * 100 / plan.apk.size).toInt().coerceIn(0, 100) else -1
+                if (pct >= 0 && pct != shown) {
+                    shown = pct
+                    state.value = AppUpdate.Downloading(plan.version, pct / 100f)
+                }
+            }
+        } catch (e: CancellationException) {
+            part.delete()
+            throw e
+        }
         if (!ok || sha256(part) != expected || !part.renameTo(target)) {
             part.delete()
             return@withContext null

@@ -165,8 +165,11 @@
     <string name="pad_reset">リセット</string>
     <string name="pad_done">完了</string>
     <string name="app_update_title">アップデートがあります</string>
-    <string name="app_update_ready">PS5-Tools Remote %1$s をインストールできます。</string>
-    <string name="app_update_install">インストール</string>
+    <string name="app_update_available">PS5-Tools Remote %1$s が利用可能です。</string>
+    <string name="app_update_download">今すぐダウンロード</string>
+    <string name="app_update_downloading">PS5-Tools Remote %1$s をダウンロード中…</string>
+    <string name="app_update_failed">PS5-Tools Remote %1$s をダウンロードできませんでした。</string>
+    <string name="app_update_retry">再試行</string>
     <string name="app_update_later">後で</string>
     <string name="app_update_check">アプリのアップデートを確認</string>
 </resources>
