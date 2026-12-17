@@ -13,7 +13,6 @@ About.
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
-| PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
 | kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
@@ -28,6 +27,7 @@ About.
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
 | PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
+| PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
