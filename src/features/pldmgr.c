@@ -159,30 +159,12 @@ static int list_has(const char *csv, const char *slot)
     return 0;
 }
 
-int pldmgr_autoload_add(const char *slot, int *added, char *err, size_t ecap)
+static int set_list(const char *list, char *err, size_t ecap)
 {
-    *added = 0;
-    jval *o = get_json("/get_config", 15);
-    if (!o) {
-        str_copy(err, ecap, "error.pldmgr");
-        return -1;
-    }
-    char list[4096];
-    str_copy(list, sizeof(list), json_str(o, "AUTOLOAD_LIST", ""));
-    int enabled = json_bool(o, "AUTOLOAD_ENABLED", 0);
-    json_free(o);
-    int listed = list_has(list, slot);
-    if (listed && enabled)
-        return 0;
     sbuf b;
     sb_init(&b);
-    sb_puts(&b, "{\"AUTOLOAD_ENABLED\":true");
-    if (!listed) {
-        char next[sizeof(list) + 160];
-        snprintf(next, sizeof(next), "%s%s%s", list, list[0] ? "," : "", slot);
-        sb_puts(&b, ",\"AUTOLOAD_LIST\":");
-        sb_json_str(&b, next);
-    }
+    sb_puts(&b, "{\"AUTOLOAD_ENABLED\":true,\"AUTOLOAD_LIST\":");
+    sb_json_str(&b, list);
     sb_putc(&b, '}');
     https_resp rs;
     https_resp_init(&rs);
@@ -190,11 +172,80 @@ int pldmgr_autoload_add(const char *slot, int *added, char *err, size_t ecap)
     int ok = rc == 0 && rs.status == 200;
     https_resp_free(&rs);
     sb_free(&b);
-    if (!ok) {
+    if (!ok)
+        str_copy(err, ecap, "error.pldmgr");
+    return ok ? 0 : -1;
+}
+
+static int get_list(char *list, size_t cap, int *enabled, char *err, size_t ecap)
+{
+    jval *o = get_json("/get_config", 15);
+    if (!o) {
         str_copy(err, ecap, "error.pldmgr");
         return -1;
     }
+    str_copy(list, cap, json_str(o, "AUTOLOAD_LIST", ""));
+    *enabled = json_bool(o, "AUTOLOAD_ENABLED", 0);
+    json_free(o);
+    return 0;
+}
+
+int pldmgr_autoload_put(const char *slot, int front, int *added, char *err, size_t ecap)
+{
+    *added = 0;
+    char list[4096];
+    int enabled;
+    if (get_list(list, sizeof(list), &enabled, err, ecap) != 0)
+        return -1;
+    int listed = list_has(list, slot);
+    if (listed && enabled)
+        return 0;
+    char next[sizeof(list) + 160];
+    if (listed)
+        str_copy(next, sizeof(next), list);
+    else if (front)
+        snprintf(next, sizeof(next), "%s%s%s", slot, list[0] ? "," : "", list);
+    else
+        snprintf(next, sizeof(next), "%s%s%s", list, list[0] ? "," : "", slot);
+    if (set_list(next, err, ecap) != 0)
+        return -1;
     *added = !listed;
+    return 0;
+}
+
+int pldmgr_autoload_add(const char *slot, int *added, char *err, size_t ecap)
+{
+    return pldmgr_autoload_put(slot, 0, added, err, ecap);
+}
+
+int pldmgr_autoload_drop(const char *filename, int *removed, char *err, size_t ecap)
+{
+    *removed = 0;
+    char slot[160];
+    if (!find_slot(filename, slot, sizeof(slot)))
+        return 0;
+    char list[4096], next[4096] = "";
+    int enabled;
+    if (get_list(list, sizeof(list), &enabled, err, ecap) != 0)
+        return -1;
+    if (!list_has(list, slot))
+        return 0;
+    size_t n = strlen(slot), at = 0;
+    for (const char *p = list; p && *p;) {
+        const char *end = strchr(p, ',');
+        size_t len = end ? (size_t)(end - p) : strlen(p);
+        if (len && !(len == n && strncmp(p, slot, n) == 0) && at + len + 2 < sizeof(next)) {
+            if (at)
+                next[at++] = ',';
+            memcpy(next + at, p, len);
+            at += len;
+            next[at] = 0;
+        }
+        p = end ? end + 1 : NULL;
+    }
+    if (set_list(next, err, ecap) != 0)
+        return -1;
+    *removed = 1;
     return 0;
 }
 

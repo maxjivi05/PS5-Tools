@@ -4033,6 +4033,34 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         return -1;
     al_list lists[AUTOLOAD_LISTS];
     int nl = autoload_lists(lists, AUTOLOAD_LISTS);
+    char pm_list[PS5T_PATH_MAX], pmver[32];
+    ps5t_path(pm_list, sizeof(pm_list), "%s/autoload.txt", lists[0].dir);
+    char *pm_text = NULL;
+    size_t pm_len = 0;
+    int pm_mode = fs_read_all(pm_list, &pm_text, &pm_len, 65536) == 0 && autoload_has_line(pm_text, PLDMGR_ELF);
+    free(pm_text);
+    if (pm_mode && pldmgr_present(pmver, sizeof(pmver))) {
+        int changed = 0, one = 0;
+        for (int k = 0; k < npeers; k++) {
+            if (pldmgr_autoload_drop(peers[k], &one, err, cap) != 0)
+                return -1;
+            changed |= one;
+        }
+        char slot[160] = "";
+        if (a->on) {
+            if (pldmgr_install(src, fname, slot, sizeof(slot), err, cap) != 0 || pldmgr_autoload_put(slot, kernel, &one, err, cap) != 0)
+                return -1;
+        } else if (pldmgr_autoload_drop(fname, &one, err, cap) != 0) {
+            return -1;
+        }
+        changed |= one;
+        sb_puts(res, "{\"applied\":true,\"via\":\"pldmgr\",\"changed\":");
+        sb_puts(res, changed ? "true" : "false");
+        sb_puts(res, ",\"version\":");
+        sb_json_str(res, pmver);
+        sb_putc(res, '}');
+        return 0;
+    }
     char path[PS5T_PATH_MAX];
     ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
     int ours = n > 0 && strcmp(lists[0].dir, AUTOLOAD_DIR) == 0 && (!fs_is_file(path) || autoload_is_ours(path));
