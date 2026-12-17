@@ -292,5 +292,12 @@
     "url": "https://github.com/earthonion/garlic-savemgr",
     "license": "credit.license_unstated",
     "role": "credit.role.shared_saves"
+  },
+  {
+    "name": "PS5 Save UID Migrator",
+    "author": "mahi-dev",
+    "url": "https://github.com/mahi-dev/ps5-save-uid-migrator",
+    "license": "MIT",
+    "role": "credit.role.save_user_id"
   }
 ]

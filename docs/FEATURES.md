@@ -11,6 +11,11 @@
   **Back up during play** if you'd rather wait until the game is closed.
 - Backups are tar files in `PS5 Saves/<user>/<title>/` on your Drive. You choose how many versions to keep.
 - Before a restore, PS5-Tools makes a local copy of the current save and puts it back if anything goes wrong.
+- A backup made by another user, for example before the console was reset and the profile was recreated, restores
+  after you confirm. Backups are listed under the profile name, so recreate the profile with the same name. For PS5
+  saves, PS5-Tools changes the user ID in the save's `.sfo` files (`PARAMS`, offset 4) to the new user's ID. Game data
+  and `ACCOUNT_ID` are left as they are. PS4 saves keep their `.sfo` inside the encrypted image, so they are restored
+  unchanged.
 - **Include homebrew apps** also backs up each app folder in `/data/homebrew` the same way, to
   `PS5 Saves/Homebrew apps/<folder>/`. Retail game dumps there are skipped. Restoring an app keeps the replaced folder
   in `/data/homebrew/.ps5t-safety/`.

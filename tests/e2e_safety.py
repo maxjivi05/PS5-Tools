@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -71,6 +72,35 @@ def save_tar(title, uid, members):
                 ti.size = len(data)
                 tf.addfile(ti, io.BytesIO(data))
     return buf.getvalue()
+
+
+def psf(entries):
+    keys = b""
+    vals = b""
+    table = b""
+    for name, fmt, value, size in entries:
+        table += struct.pack("<HHIII", len(keys), fmt, len(value), size, len(vals))
+        keys += name.encode() + b"\0"
+        vals += value + b"\0" * (size - len(value))
+    while len(keys) % 4:
+        keys += b"\0"
+    ko = 20 + len(table)
+    return b"\0PSF" + struct.pack("<IIII", 0x101, ko, ko + len(keys), len(entries)) + table + keys + vals
+
+
+def save_sfo(user_id):
+    params = bytes(range(4)) + struct.pack("<I", user_id) + bytes((i * 7) & 0xFF for i in range(1016))
+    return psf([("ACCOUNT_ID", 0x0004, bytes.fromhex("efcdab8967452301"), 8), ("MAINTITLE", 0x0204, b"Test Save", 128),
+                ("PARAMS", 0x0004, params, 1024), ("TITLE_ID", 0x0204, b"PPSA01234", 16)])
+
+
+def params_user(data):
+    _, ko, do, n = struct.unpack_from("<IIII", data, 4)
+    for i in range(n):
+        kr, _, used, _, dr = struct.unpack_from("<HHIII", data, 20 + i * 16)
+        if data[ko + kr:data.index(b"\0", ko + kr)] == b"PARAMS":
+            return struct.unpack_from("<I", data, do + dr + 4)[0], do + dr + 4
+    return None, None
 
 
 def leftovers(home):
@@ -228,6 +258,30 @@ def main():
         j = c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234", "file_id": foreign})
         check(j["error"] == "error.save_other_user", "other user's backup refused %s" % j)
         check(read(save) == b"live-1234", "live save untouched by refused restore")
+        kept_dir = os.path.join(cfgdir, "restore-backups")
+        before = sorted(os.listdir(kept_dir)) if os.path.isdir(kept_dir) else []
+        old_sfo, other_sfo = save_sfo(0x20000001), save_sfo(0x33333333)
+        moved = put_drive("PPSA01234_reset.tar", folder, save_tar("PPSA01234", "20000001", [
+            ("savedata_prospero/PPSA01234", None, 0o755), ("savedata_prospero/PPSA01234/sdimg_SAVE0", b"from-reset", 0o644),
+            ("savedata_prospero_meta/user/PPSA01234", None, 0o755),
+            ("savedata_prospero_meta/user/PPSA01234/sce_bu_SAVE0.sfo", old_sfo, 0o644),
+            ("savedata_prospero_meta/user/PPSA01234/other.sfo", other_sfo, 0o644),
+            ("savedata_prospero_meta/user/PPSA01234/note.bin", b"\x01\x00\x00\x20" * 8, 0o644)]))
+        j = c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234", "file_id": moved})
+        after = sorted(os.listdir(kept_dir)) if os.path.isdir(kept_dir) else []
+        check(j["error"] == "error.save_other_user" and after == before and read(save) == b"live-1234",
+              "a refused restore makes no safety copy %s %s" % (before, after))
+        j = c.job("/api/cloud/restore", {"user": "1eb71bbd", "title": "PPSA01234", "file_id": moved, "other_user": True})
+        meta_dir = os.path.join(u1, "savedata_prospero_meta", "user", "PPSA01234")
+        got = read(os.path.join(meta_dir, "sce_bu_SAVE0.sfo"))
+        uid_now, at = params_user(got)
+        check(j["state"] == "done" and j["result"]["relinked"] == 1 and uid_now == 0x1EB71BBD,
+              "a backup from before a reset is moved to this user's ID %s %s" % (j, uid_now and hex(uid_now)))
+        check(got[:at] + got[at + 4:] == old_sfo[:at] + old_sfo[at + 4:], "only the user ID bytes of the .sfo change")
+        check(read(os.path.join(meta_dir, "other.sfo")) == other_sfo, "an .sfo holding a different user ID is left alone")
+        check(read(os.path.join(meta_dir, "note.bin")) == b"\x01\x00\x00\x20" * 8 and read(save) == b"from-reset",
+              "game data and other files are restored unchanged")
+        shutil.rmtree(meta_dir)
         own = put_drive("PPSA01234_own.tar", folder, save_tar("PPSA01234", "1EB71BBD", [
             ("savedata_prospero/PPSA01234", None, 0o750), ("savedata_prospero/PPSA01234/sdimg_SAVE0", b"restored", 0o600)]))
         os.makedirs(os.path.join(root, "mnt", "sandbox", "PPSA01234_000"))

@@ -558,6 +558,8 @@
   "restore.homebrew_title": "Restaurer l'app ?",
   "restore.homebrew_message": "Remplacer {title} par cette sauvegarde ? La version actuelle est conservée comme copie de sécurité.",
   "restore.message": "Remplacer la sauvegarde de {title} sur cette console ? Une copie de sécurité est d'abord conservée. Les sauvegardes PS5 sont liées à la console et au compte d'origine.",
+  "restore.other_message": "Cette sauvegarde de {title} a été créée par un autre utilisateur, par exemple avant la réinitialisation de la console. La restaurer quand même pour cet utilisateur ? Les sauvegardes PS5 sont associées à l'ID de cet utilisateur. Une copie de sécurité de la sauvegarde actuelle est conservée d'abord.",
+  "restore.other_title": "Restaurer la sauvegarde d'un autre utilisateur ?",
   "restore.title": "Restaurer les données sauvegardées ?",
   "saves.auto": "Sauvegarde automatique",
   "saves.auto_title": "Sauvegardes",
@@ -691,5 +693,6 @@
   "credit.role.launcher": "Jailbreak hors ligne dans l'app d'écran d'accueil (inclus)",
   "credit.role.webkit": "Exploit WebKit et environnement Relapse (inclus)",
   "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)",
-  "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés"
+  "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés",
+  "credit.role.save_user_id": "Recherche sur l'ID utilisateur dans les métadonnées de sauvegarde"
 }

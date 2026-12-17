@@ -32,8 +32,9 @@ int saves_restore_homebrew(const char *folder, const char *archive, char *safety
 int saves_scan_user(const plat_user *u, int include_ps4, save_title *out, int max);
 void saves_measure(const plat_user *u, save_title *t);
 int saves_archive(const plat_user *u, const save_title *t, const char *out_path);
-int saves_restore(const plat_user *u, const char *title, const char *archive, int other_user, int *touched, char *err,
-                  size_t cap);
+int saves_restore(const plat_user *u, const char *title, const char *archive, int other_user, int *touched, int *relinked,
+                  char *err, size_t cap);
+int saves_archive_check(const plat_user *u, const char *title, const char *archive, int other_user, char *err, size_t cap);
 void saves_recover(void);
 int saves_safety_copy(const plat_user *u, const char *title, char *out_path, size_t cap);
 void titles_name(const char *title, char *out, size_t cap);

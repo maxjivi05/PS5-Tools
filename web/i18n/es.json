@@ -558,6 +558,8 @@
   "restore.homebrew_title": "¿Restaurar la app?",
   "restore.homebrew_message": "¿Reemplazar {title} con esta copia? La versión actual se guarda como copia de seguridad.",
   "restore.message": "¿Reemplazar la partida guardada de {title} en esta consola? Antes se guarda una copia de seguridad. Las partidas de PS5 están vinculadas a la consola y la cuenta de origen.",
+  "restore.other_message": "Esta copia de {title} la hizo otro usuario, por ejemplo antes de restablecer la consola. ¿Restaurarla igualmente en este usuario? Las partidas de PS5 se pasan al ID de este usuario. Antes se guarda una copia de seguridad de la partida actual.",
+  "restore.other_title": "¿Restaurar la partida de otro usuario?",
   "restore.title": "¿Restaurar partida guardada?",
   "saves.auto": "Copia automática",
   "saves.auto_title": "Copias de seguridad",
@@ -691,5 +693,6 @@
   "credit.role.launcher": "Jailbreak sin conexión en la app de la pantalla de inicio (incluido)",
   "credit.role.webkit": "Exploit de WebKit y entorno de Relapse (incluido)",
   "credit.role.kexp": "Paso al kernel que inicia el cargador ELF (incluido)",
-  "credit.role.shared_saves": "Investigación sobre ID de partidas guardadas compartidas"
+  "credit.role.shared_saves": "Investigación sobre ID de partidas guardadas compartidas",
+  "credit.role.save_user_id": "Investigación sobre el ID de usuario en los metadatos de partidas"
 }
