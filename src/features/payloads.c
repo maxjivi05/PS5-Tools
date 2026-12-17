@@ -3005,19 +3005,28 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return 0;
 }
 
+static int newer_file(const char *a, const char *b)
+{
+    struct stat sa, sb;
+    if (stat(a, &sa) != 0 || !S_ISREG(sa.st_mode) || stat(b, &sb) != 0)
+        return 0;
+    return sa.st_mtime > sb.st_mtime;
+}
+
 int payloads_file(const char *id, char *out, size_t cap)
 {
     pl_source s;
     if (get_source(id, &s) == 0 && strcmp(s.kind, "files") == 0)
         return -1;
+    int self = strcmp(id, SELF_ID) == 0;
     if (get_source(id, &s) == 0 && s.current.file[0]) {
         char dir[PS5T_PATH_MAX];
         dir_for(id, dir, sizeof(dir));
         snprintf(out, cap, "%s/%s", dir, s.current.file);
-        if (fs_is_file(out))
+        if (fs_is_file(out) && !(self && newer_file(plat_self_elf(), out)))
             return 0;
     }
-    if (strcmp(id, SELF_ID) == 0 && fs_is_file(plat_self_elf())) {
+    if (self && fs_is_file(plat_self_elf())) {
         str_copy(out, cap, plat_self_elf());
         return 0;
     }
