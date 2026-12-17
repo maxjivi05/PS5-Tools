@@ -78,6 +78,7 @@ int main(int argc, char **argv)
         return 1;
     }
     saves_recover();
+    api_set_ready();
     plat_boot_mark("saves");
     int nlauncher = 0;
     const http_route *lroutes = tile_launcher_routes(&nlauncher);
