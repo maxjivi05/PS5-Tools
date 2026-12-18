@@ -1532,6 +1532,31 @@ def main():
                 f.write(b"x")
         check(proc.returncode == 0 and len(elf.received) == sent + 1 and elf.received[-1].startswith(b"\x7fELF"),
               "self restart handed the ELF to the loader and exited")
+        app = os.path.join(root, "data", "homebrew", "PS5-Tools", "eboot.elf")
+        os.makedirs(os.path.dirname(app), exist_ok=True)
+        had = open(app, "rb").read() if os.path.isfile(app) else None
+        manual = elf_blob("ps5-tools-manual")
+        with open(app, "wb") as f:
+            f.write(manual)
+        later = time.time() + 120
+        os.utime(app, (later, later))
+        proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+        for _ in range(40):
+            try:
+                c.get("/api/auth")
+                break
+            except Exception:
+                time.sleep(0.25)
+        check(c.post("/api/system/restart")[0] == 200, "restart after a newer copy lands in the homebrew folder")
+        proc.wait(timeout=10)
+        check(proc.returncode == 0 and elf.received[-1] == manual,
+              "restart runs the newer homebrew copy instead of the older stored update")
+        if had is None:
+            os.remove(app)
+        else:
+            with open(app, "wb") as f:
+                f.write(had)
+            os.utime(app, (0, 0))
 
         def relaunch():
             pr = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)

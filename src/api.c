@@ -918,8 +918,17 @@ const http_route *api_streams(int *n)
     return g_streams;
 }
 
+static volatile int g_api_ready;
+
+void api_set_ready(void)
+{
+    __atomic_store_n(&g_api_ready, 1, __ATOMIC_RELEASE);
+}
+
 int api_guard(http_ctx *c)
 {
+    for (int i = 0; i < 600 && !__atomic_load_n(&g_api_ready, __ATOMIC_ACQUIRE); i++)
+        sleep_ms(50);
     if (strcmp(c->path, "/api/auth") == 0 || strcmp(c->path, "/api/auth/login") == 0 || strcmp(c->path, "/api/discover") == 0)
         return 0;
     ps5t_config cfg;
