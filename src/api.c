@@ -12,12 +12,17 @@
 #include "features/payloads.h"
 #include "features/savedata.h"
 #include "features/tile.h"
+#include "features/services.h"
 #include "core/fspolicy.h"
 #include "features/remote.h"
 #include "platform/platform.h"
 #include "toolbox/toolbox.h"
 
+#include <arpa/inet.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -906,7 +911,53 @@ const http_route *api_routes(int *n)
     return g_routes;
 }
 
+static int tunnel_connect(int port)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    struct timeval tv = {3, 0};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        close(fd);
+        return -1;
+    }
+    struct timeval none = {0, 0};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &none, sizeof(none));
+    return fd;
+}
+
+static void h_tunnel(http_ctx *c)
+{
+    char v[16];
+    int port = http_query(c, "port", v, sizeof(v)) == 0 ? atoi(v) : 0;
+    if (!c->has_csrf_header) {
+        http_error(c, 403, "error.forbidden");
+        return;
+    }
+    if (port <= 0 || port > 65535 || !services_tunnel_allowed(port)) {
+        http_error(c, 404, "error.not_found");
+        return;
+    }
+    int up = tunnel_connect(port);
+    if (up < 0) {
+        http_error(c, 502, "error.server_unreachable");
+        return;
+    }
+    int rc = http_tunnel(c, up);
+    if (rc == -1)
+        http_error(c, 503, "error.busy");
+    if (rc != 0)
+        close(up);
+}
+
 static const http_route g_streams[] = {
+    {"GET", "/api/tunnel", h_tunnel},
     {"GET", "/api/fs/download", h_fs_download},
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},

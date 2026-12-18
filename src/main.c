@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "core/log.h"
+#include "features/services.h"
 #include "features/backup.h"
 #include "features/payloads.h"
 #include "features/remote.h"
@@ -90,6 +91,7 @@ int main(int argc, char **argv)
     plat_boot_mark("jobs");
     payloads_init();
     payloads_set_restart_hook(api_restart_self);
+    services_start();
     plat_boot_mark("payloads");
     backup_start_scheduler();
     plat_boot_mark("backup");
@@ -113,6 +115,7 @@ int main(int argc, char **argv)
     log_msg("shutting down");
     httpd_stop();
     remote_stop();
+    services_stop();
     toolbox_stop();
     backup_stop_scheduler();
     payloads_stop();

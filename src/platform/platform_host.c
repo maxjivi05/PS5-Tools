@@ -189,6 +189,28 @@ int plat_proc_list(plat_proc *out, int max)
     return n;
 }
 
+int plat_listen_ports(uint16_t *out, int max)
+{
+    if (!out || max <= 0)
+        return -1;
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/listeners.list");
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 1 << 20) != 0)
+        return 0;
+    int n = 0;
+    for (const char *p = text; p && *p && n < max;) {
+        int port = atoi(p);
+        if (port > 0 && port <= 65535)
+            out[n++] = (uint16_t)port;
+        p = strchr(p, '\n');
+        p = p ? p + 1 : NULL;
+    }
+    free(text);
+    return n;
+}
+
 static int pid_listed(const char *text, int pid)
 {
     for (const char *p = text; p && *p;) {

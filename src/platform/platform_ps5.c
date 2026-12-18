@@ -13,7 +13,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/socket.h>
 #include <sys/sysctl.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/user.h>
@@ -315,6 +318,27 @@ static int proc_parse(const unsigned char *buf, size_t used, plat_proc *out, int
         str_copy(out[n].name, sizeof(out[n].name), comm);
         n++;
         off += (size_t)size;
+    }
+    return n;
+}
+
+int plat_listen_ports(uint16_t *out, int max)
+{
+    if (!out || max <= 0)
+        return -1;
+    int n = 0;
+    for (int port = 1; port <= 65535 && n < max; port++) {
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0)
+            return -1;
+        struct sockaddr_in a;
+        memset(&a, 0, sizeof(a));
+        a.sin_family = AF_INET;
+        a.sin_port = htons((uint16_t)port);
+        a.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (bind(fd, (struct sockaddr *)&a, sizeof(a)) != 0 && errno == EADDRINUSE)
+            out[n++] = (uint16_t)port;
+        close(fd);
     }
     return n;
 }

@@ -1,4 +1,5 @@
 #include "payloads.h"
+#include "services.h"
 #include "../core/arc.h"
 #include "../core/config.h"
 #include "../core/fspolicy.h"
@@ -1583,6 +1584,18 @@ static int proc_snapshot(plat_proc **out)
         free(*out);
         *out = NULL;
     }
+    return n;
+}
+
+int payloads_ports(int *out, int max)
+{
+    int n = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_nsrc; i++)
+        for (int k = 0; k < g_src[i].nports && n < max; k++)
+            if (g_src[i].ports[k] != g_src[i].web_port)
+                out[n++] = g_src[i].ports[k];
+    pthread_mutex_unlock(&g_lock);
     return n;
 }
 
@@ -3301,6 +3314,31 @@ static int send_guarded(const char *path, const char *family, int force, job *j,
     return 0;
 }
 
+static void note_launch(const char *id_or_file)
+{
+    char id[32];
+    size_t n = 0;
+    const char *b = strrchr(id_or_file, '/');
+    b = b ? b + 1 : id_or_file;
+    const char *dot = strrchr(b, '.');
+    size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
+    for (size_t i = 0; i < len && n + 1 < sizeof(id); i++) {
+        char c = b[i];
+        id[n++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ? c : '-';
+    }
+    id[n] = 0;
+    if (!n)
+        return;
+    pl_source s;
+    if (get_source(id, &s) == 0) {
+        services_launched(s.id, s.name);
+        return;
+    }
+    char name[64];
+    snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
+    services_launched(id, name);
+}
+
 static int load_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)res;
@@ -3315,6 +3353,7 @@ static int load_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     job_progress(j, 50, "job.sending", a->id);
     if (send_guarded(path, fam[0] ? fam : NULL, a->force, j, err, cap) != 0)
         return -1;
+    note_launch(a->id);
     i18n_arg args[] = {{"name", a->id}};
     i18n_notify("notify.payload_sent", args, 1);
     return 0;
@@ -3330,6 +3369,7 @@ static int send_path_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     job_progress(j, 50, "job.sending", name);
     if (send_guarded(path, kernel_family(name), a->force, j, err, cap) != 0)
         return -1;
+    note_launch(name);
     i18n_arg args[] = {{"name", name}};
     i18n_notify("notify.payload_sent", args, 1);
     return 0;
@@ -4202,6 +4242,7 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
         }
         if (family)
             kload_mark(family);
+        note_launch(base);
         log_msg("autoload: started %s", virt);
         launched++;
         sleep_ms(500);

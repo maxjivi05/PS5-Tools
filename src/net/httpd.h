@@ -52,6 +52,7 @@ int http_write(http_ctx *c, const void *data, size_t len);
 int httpd_start(int port, const http_route *routes, int nroutes, const http_asset *assets, int nassets);
 int httpd_start_local(int port, const http_route *routes, int nroutes, const http_asset *assets, int nassets);
 void httpd_stop(void);
+int http_tunnel(http_ctx *c, int upstream);
 void http_send(http_ctx *c, int status, const char *mime, const void *data, size_t len, const char *extra_headers);
 void http_json(http_ctx *c, int status, const sbuf *body);
 void http_error(http_ctx *c, int status, const char *key);
