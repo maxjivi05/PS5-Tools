@@ -174,4 +174,5 @@
     <string name="app_update_retry">Reintentar</string>
     <string name="app_update_later">Más tarde</string>
     <string name="app_update_check">Buscar actualizaciones de la app</string>
+    <string name="tab_port">Puerto %1$d</string>
 </resources>

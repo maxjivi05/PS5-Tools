@@ -173,4 +173,5 @@
     <string name="app_update_retry">Erneut versuchen</string>
     <string name="app_update_later">Später</string>
     <string name="app_update_check">Nach App-Updates suchen</string>
+    <string name="tab_port">Port %1$d</string>
 </resources>

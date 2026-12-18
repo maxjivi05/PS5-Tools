@@ -22,11 +22,14 @@ import dev.ps5tools.remote.data.RoutePlanner
 import dev.ps5tools.remote.data.SavedConsole
 import dev.ps5tools.remote.data.Versions
 import dev.ps5tools.remote.tailnet.NodeState
+import dev.ps5tools.remote.tailnet.ServiceTunnel
 import dev.ps5tools.remote.tailnet.TailnetCodes
 import dev.ps5tools.remote.tailnet.TailnetManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-class ConsoleTab(val id: String, val name: String = "", val port: Int = 0, val path: String = "/") {
+class ConsoleTab(val id: String, val name: String = "", val port: Int = 0, val path: String = "/", val direct: Boolean = true) {
     override fun equals(other: Any?): Boolean = other is ConsoleTab && other.id == id
     override fun hashCode(): Int = id.hashCode()
 
@@ -50,7 +53,7 @@ class ConsoleTab(val id: String, val name: String = "", val port: Int = 0, val p
 
         fun of(service: DiscoverService): ConsoleTab {
             val path = service.path.takeIf { it.startsWith("/") } ?: "/"
-            return ConsoleTab(service.id, service.name, service.port, path)
+            return ConsoleTab(service.id, service.name, service.port, path, service.tailnet)
         }
     }
 }
@@ -100,6 +103,8 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
     private var updating: Job? = null
     private var pinnedPort = 0
     private val servicePorts = mutableMapOf<Int, Int>()
+    private val tunnels = mutableMapOf<Int, ServiceTunnel>()
+    private var watching: Job? = null
     private var peerIp: String? = null
     private var info: DiscoverInfo? = null
     private var cleared = false
@@ -222,7 +227,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
                 val url = if (route.kind == RouteKind.LAN) {
                     "http://${route.host}:${tab.port}${tab.path}"
                 } else {
-                    val lp = withContext(NonCancellable) { pinService(tab.port) }
+                    val lp = withContext(NonCancellable) { if (tab.direct) pinService(tab.port) else tunnelTo(tab.port, route) }
                     if (lp > 0) "http://${RoutePlanner.LOOPBACK}:$lp${tab.path}" else null
                 }
                 _ui.update {
@@ -242,7 +247,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
     private suspend fun pinService(port: Int): Int {
         val ip = peerIp ?: return TailnetCodes.E_STATE
         val held = servicePorts[port] ?: 0
-        return pinPort(ip, port, held, held) { servicePorts[port] = it }
+        return pinPort(ip, port, if (held > 0) held else port, held) { servicePorts[port] = it }
     }
 
     private fun resolve() {
@@ -267,7 +272,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
             val bundled = bundle.await()?.version
             val outdated = bundled != null && discovered.isPs5Tools && Versions.newer(bundled, discovered.version)
             val wanted = _ui.value.tab
-            val services = discovered.webServices.filter { route.kind != RouteKind.TAILNET || it.tailnet }.map(ConsoleTab::of)
+            val services = tabsFor(discovered, route)
             val tab = services.firstOrNull { it == wanted } ?: ConsoleTab.PS5TOOLS
             _ui.update {
                 it.copy(
@@ -278,7 +283,46 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
                 )
             }
             showTab(tab, route)
+            watch(route)
         }
+    }
+
+    private fun tabsFor(found: DiscoverInfo, route: Route): List<ConsoleTab> =
+        found.webServices.filter { route.kind != RouteKind.TAILNET || it.tailnet || found.tunnel }.map(ConsoleTab::of)
+
+    private fun watch(route: Route) {
+        watching?.cancel()
+        watching = viewModelScope.launch {
+            while (true) {
+                delay(SERVICES_REFRESH_MS)
+                val current = _ui.value
+                if (current.route != route || current.phase == Phase.RESOLVING) continue
+                val found = ConsoleProbe.discover(route.host, route.port, if (route.kind == RouteKind.LAN) LAN_TIMEOUT_MS else TAILNET_TIMEOUT_MS)
+                    ?: continue
+                info = found
+                val services = tabsFor(found, route)
+                if (services.map { Triple(it.id, it.port, it.name) } != current.services.map { Triple(it.id, it.port, it.name) }) {
+                    _ui.update { it.copy(services = services) }
+                }
+            }
+        }
+    }
+
+    private suspend fun tunnelTo(port: Int, route: Route): Int {
+        tunnels[port]?.let { return it.localPort }
+        val opened = withContext(Dispatchers.IO) { ServiceTunnel.open(route.port, port, route.baseUrl) } ?: return TailnetCodes.E_IO
+        if (cleared) {
+            opened.close()
+            return TailnetCodes.E_STATE
+        }
+        tunnels[port] = opened
+        return opened.localPort
+    }
+
+    private fun closeTunnels() {
+        val open = tunnels.values.toList()
+        tunnels.clear()
+        open.forEach { it.close() }
     }
 
     private suspend fun whyUnreachable(console: SavedConsole): Pair<Int, Fix?> {
@@ -322,6 +366,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         val ip = console.tailnetIp ?: peer?.ip ?: return null
         val kind = RoutePlanner.choose(console.copy(lanIp = null, tailnetIp = ip), false, status.state == NodeState.RUNNING, peer?.online)
         if (kind != RouteKind.TAILNET) return null
+        if (peerIp != null && peerIp != ip) closeTunnels()
         if (peerIp != null && peerIp != ip && servicePorts.isNotEmpty()) {
             val old = servicePorts.values.toList()
             servicePorts.clear()
@@ -355,6 +400,8 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
 
     override fun onCleared() {
         cleared = true
+        watching?.cancel()
+        closeTunnels()
         val ports = (listOf(pinnedPort) + servicePorts.values).filter { it > 0 }
         pinnedPort = 0
         servicePorts.clear()
@@ -367,5 +414,6 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         const val TAILNET_TIMEOUT_MS = 8_000
         const val NODE_WAIT_MS = 15_000L
         const val LOGIN_WAIT_MS = 5 * 60_000L
+        const val SERVICES_REFRESH_MS = 20_000L
     }
 }

@@ -287,7 +287,7 @@ private fun tabLabel(tab: ConsoleTab): String = when (tab.id) {
     ConsoleTab.PS5TOOLS.id -> stringResource(R.string.tab_ps5tools)
     ORBIT_SERVICE -> stringResource(R.string.tab_orbit)
     PLDMGR_SERVICE -> stringResource(R.string.tab_pldmgr)
-    else -> tab.name.substringBefore(" (").ifBlank { tab.id }
+    else -> tab.name.substringBefore(" (").ifBlank { stringResource(R.string.tab_port, tab.port) }
 }
 
 private fun tabIcon(tab: ConsoleTab): ImageVector = when (tab.id) {

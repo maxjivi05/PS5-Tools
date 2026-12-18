@@ -174,4 +174,5 @@
     <string name="app_update_retry">Réessayer</string>
     <string name="app_update_later">Plus tard</string>
     <string name="app_update_check">Rechercher les mises à jour de l’app</string>
+    <string name="tab_port">Port %1$d</string>
 </resources>

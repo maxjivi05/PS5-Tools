@@ -235,4 +235,5 @@
     <string name="app_update_retry">Retry</string>
     <string name="app_update_later">Later</string>
     <string name="app_update_check">Check for app updates</string>
+    <string name="tab_port">Port %1$d</string>
 </resources>
