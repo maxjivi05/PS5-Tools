@@ -120,8 +120,8 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
         coroutineScope {
             launch { app.network.changes.collect { scan() } }
             while (true) {
-                delay(LIVE_MS)
                 refreshKnown()
+                delay(LIVE_MS)
             }
         }
     }
@@ -164,9 +164,9 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
                     if (row.busy || ip in probed) row else row.copy(console = LanConsole(ip, name = row.console.name))
                 }
             }
+            checkRest()
             _scan.value = NetworkScan(scanned = true)
             scannedAt = System.currentTimeMillis()
-            checkRest()
         }
     }
 

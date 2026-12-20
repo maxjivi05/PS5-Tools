@@ -154,6 +154,7 @@ private fun ConsoleBar(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit) 
                                         selected = ui.tab == tab,
                                         onClick = { vm.selectTab(tab) },
                                         modifier = Modifier.height(BAR_HEIGHT),
+                                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                         text = { Text(tabLabel(tab), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     )
                                 }
