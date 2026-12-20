@@ -697,6 +697,7 @@
   "jobtype.payloads_boot_autoload": "Autoload nach dem Jailbreak",
   "payloads.tile_saving": "Auf der PS5 abschließen: Der Browser wurde geöffnet, um PS5-Tools für die Nutzung nach einem Neustart zu speichern.",
   "credit.role.launcher": "Offline-Jailbreak in der Startbildschirm-App (enthalten)",
+  "credit.role.launcher14": "Experimenteller Offline-Jailbreak für Firmware 14.00 und 14.10 in der Startbildschirm-App (enthalten)",
   "credit.role.webkit": "WebKit-Exploit und Relapse-Laufzeit (enthalten)",
   "credit.role.kexp": "Kernel-Übergabe, die den ELF-Loader startet (enthalten)",
   "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs",
