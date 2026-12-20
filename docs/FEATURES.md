@@ -45,6 +45,8 @@
   existing file is backed up first.
 - Each payload card has an **Autoload** switch that adds it to, or removes it from, the autoload list your console uses.
   Kernel payloads such as kstuff go first, and switching to another kstuff build swaps it in place.
+- **Keep console awake** (Settings) stops rest mode during transfers by default. Choose **Always** to never let the
+  console sleep, or **Off**.
 
 ## Games
 
@@ -78,6 +80,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
 - Orbit Store downloads show up as notifications with progress.
+- Puts a paired console into rest mode at home, and wakes it again.
 
 ## Everywhere
 

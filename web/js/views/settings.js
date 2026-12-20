@@ -22,7 +22,7 @@ App.register({
       { value: "0", label: t("common.off") },
       { value: "1", label: t("settings.keep_awake_jobs") },
       { value: "2", label: t("settings.keep_awake_always") }
-    ], String(c.keep_awake === undefined ? 2 : c.keep_awake));
+    ], String(c.keep_awake === undefined ? 1 : c.keep_awake));
     const httpPort = UI.input(String(c.http_port), { type: "number", min: "1024", max: "65535", inputmode: "numeric" });
 
     const store = async (body, node) => {
