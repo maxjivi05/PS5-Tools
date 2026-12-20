@@ -268,7 +268,10 @@ a.btn { text-decoration: none; }
 .row-wrap .row-right { width: 100%; justify-content: flex-start; }
 
 .thumb { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--surface-2); flex: none; }
-.thumb-fallback { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--signal); background: var(--signal-soft); letter-spacing: 0.02em; }
+.thumb-fallback { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--signal); background: var(--signal-soft); letter-spacing: 0.02em; }
+.thumb-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.24s ease; }
+.thumb-fallback.has-art { color: transparent; background: var(--surface-2); }
+.thumb-fallback.has-art .thumb-art { opacity: 1; }
 
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.76em; font-weight: 600; white-space: nowrap; transition: background 0.2s, color 0.2s; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }

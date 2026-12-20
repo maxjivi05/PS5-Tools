@@ -345,24 +345,26 @@ const UI = (() => {
   }
 
   function thumb(title, name) {
-    const src = "/api/icon?title=" + encodeURIComponent(title);
-    const known = thumbs.get(title);
-    if (known === true) return el("img", { class: "thumb", alt: "", src });
     const box = el("span", { class: "thumb thumb-fallback", text: initials(name || title) });
+    const known = thumbs.get(title);
     if (known === false) return box;
-    const img = el("img", { class: "thumb", alt: "", src });
-    img.addEventListener("load", () => {
+    const img = el("img", { class: "thumb-art", alt: "", src: "/api/icon?title=" + encodeURIComponent(title) });
+    const show = () => {
       thumbs.set(title, true);
-      let tries = 30;
-      const swap = () => {
-        if (box.isConnected) box.replaceWith(img);
-        else if (--tries > 0) requestAnimationFrame(swap);
-      };
-      swap();
+      box.classList.add("has-art");
+    };
+    if (known === true) box.classList.add("has-art");
+    img.addEventListener("load", show);
+    img.addEventListener("error", () => {
+      thumbs.set(title, false);
+      box.classList.remove("has-art");
+      img.remove();
     });
-    img.addEventListener("error", () => thumbs.set(title, false));
+    box.appendChild(img);
+    if (img.complete && img.naturalWidth) show();
     return box;
   }
+
 
   function hash(v) {
     const str = typeof v === "string" ? v : JSON.stringify(v);
