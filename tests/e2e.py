@@ -464,6 +464,23 @@ def shared_checks(c, root):
     with urllib.request.urlopen(r, timeout=30) as resp:
         code, raw = resp.status, resp.read()
     check(code == 200 and raw == b"\x89PNG shared", "a save under a shared ID shows its game's icon (%s)" % code)
+    user_meta = os.path.join(root, "user", "appmeta", "PPSA04444")
+    os.makedirs(user_meta)
+    open(os.path.join(user_meta, "icon0.png"), "wb").write(b"\x89PNG ps5 game")
+
+    def icon(title):
+        req = urllib.request.Request(c.base + "/api/icon?title=" + title, headers={"X-PS5T": "1"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+
+    check(icon("PPSA04444") == (200, b"\x89PNG ps5 game"), "a PS5 game's art is found under /user/appmeta")
+    os.unlink(os.path.join(user_meta, "icon0.png"))
+    check(icon("PPSA04444") == (200, b"\x89PNG ps5 game"), "a game's art stays after the game is removed")
+    check(icon("PPSA05555")[0] == 404, "a title with no art anywhere has no icon")
+    check(icon("..%2Fconfig")[0] == 404, "icon names cannot leave the icon store")
     check(not t["PPSA00002"]["running"] and not t["CUSA00001"]["running"], "shared saves idle while their games are closed")
     sandbox = os.path.join(root, "mnt", "sandbox")
     os.makedirs(os.path.join(sandbox, "PPSA27500_000"))

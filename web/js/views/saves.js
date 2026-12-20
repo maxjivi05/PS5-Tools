@@ -141,7 +141,7 @@ async function cloudTitlesDialog(u) {
       UI.clear(host);
       const folders = res.items.filter(i => i.folder);
       if (!folders.length) host.appendChild(UI.empty(t("saves.no_cloud")));
-      folders.forEach(f => host.appendChild(UI.row(f.name, null, UI.button(t("saves.versions"), () => versionsDialog(u, f.name, f.name, res.dest || dest), { small: true, icon: "list" }))));
+      folders.forEach(f => host.appendChild(UI.row(f.name, null, UI.button(t("saves.versions"), () => versionsDialog(u, f.name, f.name, res.dest || dest), { small: true, icon: "list" }), { media: UI.thumb(f.name, f.name), key: f.name })));
       Nav.focusFirst(UI.topDialog());
     } catch (e) {
       UI.clear(host).appendChild(UI.empty(UI.errorText(e)));
