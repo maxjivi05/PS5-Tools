@@ -1508,12 +1508,17 @@ def main():
             check("nav.home" in json.loads(r.read()), "locale served")
         check(c.get("/api/payloads")["restart"] == {"console": True, "self": False}, "restart recommended after update")
         self_new = elf_blob("ps5-tools-9.9.9")
-        GH.extra["ps5tools"] = ("v9.9.9", "ps5-tools.elf", self_new)
+        GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
         srcs = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
         for s in srcs:
             if s["id"] == "ps5-tools":
                 s["repo"] = "test/ps5tools"
         check(c.post("/api/payloads/sources", srcs)[0] == 200, "self source pointed at a test release")
+        c.job("/api/payloads/update", {"id": "ps5-tools"})
+        running = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "VERSION")).read().strip()
+        check(c.source("ps5-tools")["current"]["version"] == "v" + running,
+              "PS5-Tools shows the running version when it is newer than the recorded one %s" % c.source("ps5-tools")["current"])
+        GH.extra["ps5tools"] = ("v9.9.9", "ps5-tools.elf", self_new)
         j = c.job("/api/payloads/update", {"id": "ps5-tools"})
         check(j["state"] == "done" and j["result"]["restart"] == "self", "self update asks for a restart %s" % j)
         app = os.path.join(root, "data", "homebrew", "PS5-Tools", "eboot.elf")

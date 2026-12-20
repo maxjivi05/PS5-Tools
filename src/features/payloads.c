@@ -1083,6 +1083,8 @@ static void state_json(sbuf *b, const pl_source *s, const plat_proc *procs, int 
     sb_json_str(b, s->latest[0] ? notes_for_locked(s->id) : "");
 }
 
+static int version_newer(const char *a, const char *b);
+
 static void source_json(sbuf *b, const pl_source *s, int with_state, const plat_proc *procs, int nproc, const console_info *con,
                         const console_info *all)
 {
@@ -1118,7 +1120,10 @@ static void source_json(sbuf *b, const pl_source *s, int with_state, const plat_
     runtime_json(b, s);
     if (with_state) {
         sb_puts(b, ",\"current\":");
-        version_to_json(b, &s->current);
+        pl_version running = s->current;
+        if (strcmp(s->id, SELF_ID) == 0 && running.file[0] && version_newer(PS5T_VERSION, running.version))
+            snprintf(running.version, sizeof(running.version), "%s%s", running.version[0] == 'v' ? "v" : "", PS5T_VERSION);
+        version_to_json(b, &running);
         sb_puts(b, ",\"previous\":");
         version_to_json(b, &s->previous);
         sb_puts(b, ",\"latest\":");

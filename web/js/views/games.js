@@ -33,7 +33,7 @@ App.register({
       return;
     }
     if (!life.isCurrent()) return;
-    root.appendChild(el("div", { class: "stats" }, scan.storage.map(s => {
+    root.appendChild(UI.stats(scan.storage.map(s => {
       const low = s.total && s.free / s.total < 0.1;
       return el("div", { class: "stat-tile stat-" + (low ? "warn" : "info"), "data-key": s.id }, [
         UI.icon("folder"),
