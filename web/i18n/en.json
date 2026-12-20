@@ -681,6 +681,7 @@
   "launcher.open": "Open",
   "launcher.firmware": "Firmware {v}",
   "launcher.method": "Method",
+  "launcher.experimental": "Experimental",
   "launcher.starting": "Starting PS5-Tools…",
   "launcher.start_failed": "PS5-Tools did not start.",
   "launcher.jailbroken": "Jailbroken. PS5-Tools is not running.",

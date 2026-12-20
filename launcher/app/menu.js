@@ -33,11 +33,12 @@
     methods.forEach(function (m) {
       var o = document.createElement("option");
       o.value = m.id;
-      o.textContent = m.name + " · " + m.min.toFixed(2) + "–" + m.max.toFixed(2);
+      o.textContent = m.name + " · " + m.min.toFixed(2) + "–" + m.max.toFixed(2) + (m.experimental ? " · " + L.t("launcher.experimental") : "");
       pick.appendChild(o);
     });
     $("pick-label").textContent = L.t("launcher.method");
     $("pick").hidden = methods.length < 2;
+    if (methods.length === 1 && methods[0].experimental) $("fw").textContent += " · " + L.t("launcher.experimental");
   }
 
   jb.textContent = L.t("launcher.jailbreak");
@@ -48,7 +49,9 @@
 
   jb.addEventListener("click", function () {
     busy(true);
-    location.href = L.base + "jailbreak.html#" + encodeURIComponent(pick.value || methods[0].id);
+    var id = pick.value || methods[0].id;
+    var chosen = methods.filter(function (m) { return m.id === id; })[0] || methods[0];
+    location.href = L.base + (chosen.page || "jailbreak.html#" + encodeURIComponent(chosen.id));
   });
 
   open.addEventListener("click", function () {

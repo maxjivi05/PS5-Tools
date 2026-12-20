@@ -26,6 +26,7 @@ About.
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
+| PS5 Galberik Userland | MotoSquid (Andrew-dll) | Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled) | MIT | <https://github.com/MotoSquid/PS5-14.00-Debug-Menu> |
 | PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
@@ -50,7 +51,7 @@ About.
 | zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
 
 The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
-without a network. Every other payload is downloaded on the console from the sources you choose. See
+without a network. On firmware 14.00 and 14.10 it uses PS5 Galberik Userland and its stock elfldr v0.28 instead. Every other payload is downloaded on the console from the sources you choose. See
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
 Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)

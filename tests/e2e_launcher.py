@@ -136,6 +136,13 @@ def main():
         check(got == want, "loader started files by path in list order %s" % got)
         check(all(g.endswith("?pipe=0") for g in loader.gets), "loader output not piped %s" % loader.gets)
         check(loader.raw == [], "no raw sends when the loader speaks HTTP")
+        reopen = os.path.join(root, "browser.reopen")
+        for _ in range(50):
+            if os.path.isfile(reopen):
+                break
+            time.sleep(0.1)
+        check(os.path.isfile(reopen) and open(reopen).read() == c.base + "/",
+              "a start after a jailbreak reopens the browser on PS5-Tools")
         rec = json.load(open(os.path.join(root, "data", "ps5-tools", "kernel-loads.json")))
         check(rec["sent"] == ["kstuff"], "kernel load recorded %s" % rec)
 
@@ -170,10 +177,37 @@ def main():
             got, o = manifest_for(ua)
             check(o == ["/app/%s/offsets/%s.js" % (VERSION, fw)], "firmware %s caches only its offsets %s" % (fw, o))
             check(got[1].endswith(" fw " + fw) and got[1].startswith(lines[1]), "firmware %s gets its own manifest version" % fw)
-            check([x for x in got if "/offsets/" not in x and not x.startswith("#")] == [x for x in lines if "/offsets/" not in x and not x.startswith("#")],
+            check([x for x in got if "/offsets/" not in x and not x.startswith("#")] == [x for x in lines if "/offsets/" not in x and "/m14/" not in x and not x.startswith("#")],
                   "firmware %s keeps every other entry" % fw)
         got, o = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/5.50)")
         check(got == lines, "firmware without offsets gets the full manifest")
+        check(all("?" not in x for x in cache), "no cached entry has a query string")
+        conf = json.loads(re.search(r"var C = (\{.*?\});\n", urllib.request.urlopen(lurl + "/app/i18n.js").read().decode()).group(1))
+        meth = {m["id"]: m for m in conf["methods"]}
+        check(meth["relapse"]["max"] == 13.60 and not meth["relapse"].get("experimental"), "Relapse stays the jailbreak up to 13.60 %s" % meth["relapse"])
+        g = meth["galberik"]
+        check(g["min"] == 14.00 and g["max"] == 14.10 and g["experimental"] is True, "14.x method is experimental and 14.00-14.10 only %s" % g)
+        for fw in (3.00, 9.05, 13.00, 13.60, 14.00, 14.10, 14.20):
+            fits = sorted(m["id"] for m in conf["methods"] if m["min"] <= fw <= m["max"])
+            want = ["relapse"] if fw <= 13.60 else (["galberik"] if fw <= 14.10 else [])
+            check(fits == want, "firmware %.2f is offered %s" % (fw, fits))
+        m14 = "/app/%s/m14/" % VERSION
+        for rel in ("index.html", "m14.js", "LICENSE", "src/main.js", "src/core.js", "src/webkit/arw.js", "src/native/boot.js",
+                    "src/poc/payload.probe757.js", "src/poc/payload.probe1410.js", "src/poc/probe757_payload.elf",
+                    "src/firmware/offsets/14.00.js", "src/firmware/calibration/14.10.js"):
+            check(m14 + rel in cache, "manifest lists %s" % (m14 + rel))
+        check(("/app/%s/%s" % (VERSION, g["page"])) in cache, "14.x page is cached")
+        for rel in ("src/main.js", "src/native/boot.js", "src/poc/payload.probe757.js", "src/poc/payload.probe1410.js"):
+            body = urllib.request.urlopen(lurl + m14 + rel).read().decode()
+            check(not re.search(r"\?[vt]=['$`]", body), "%s loads files without cache-busting" % rel)
+        got13, _ = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15")
+        check(not [x for x in got13 if "/m14/" in x], "13.x consoles do not cache the 14.x files")
+        check("/app/%s/payloads/relapse.js" % VERSION in got13, "13.x consoles keep Relapse")
+        got14, o14 = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/14.00) AppleWebKit/605.1.15")
+        check(m14 + "src/poc/payload.probe757.js" in got14 and m14 + "index.html" in got14, "14.00 consoles cache the 14.x files")
+        check(o14 == [m14 + "src/firmware/offsets/14.00.js"], "14.00 caches only its offsets %s" % o14)
+        menu = urllib.request.urlopen(lurl + "/app/menu.js").read().decode()
+        check("chosen.page" in menu and "launcher.experimental" in menu, "menu opens a method's own page and marks experimental ones")
         page = urllib.request.urlopen(lurl + "/probe/page?s=8").read().decode()
         check('manifest="/probe/manifest?s=8"' in page, "probe page carries its manifest")
         pm = urllib.request.urlopen(lurl + "/probe/manifest?s=8").read().decode().splitlines()

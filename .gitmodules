@@ -59,3 +59,6 @@
 [submodule "third_party/ps5-webkit-remote-loader"]
 	path = third_party/ps5-webkit-remote-loader
 	url = https://github.com/itsPLK/ps5-webkit-remote-loader.git
+[submodule "third_party/ps5-galberik"]
+	path = third_party/ps5-galberik
+	url = https://github.com/MotoSquid/PS5-14.00-Debug-Menu.git

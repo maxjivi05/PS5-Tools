@@ -681,6 +681,7 @@
   "launcher.open": "開く",
   "launcher.firmware": "ファームウェア {v}",
   "launcher.method": "方式",
+  "launcher.experimental": "試験運用",
   "launcher.starting": "PS5-Tools を起動中…",
   "launcher.start_failed": "PS5-Tools が起動しませんでした。",
   "launcher.jailbroken": "脱獄済みです。PS5-Tools は起動していません。",
