@@ -380,6 +380,11 @@ static void test_awake(void)
     CHECK(awake_wanted(AWAKE_JOBS, 1));
     CHECK(awake_wanted(AWAKE_ALWAYS, 0));
     CHECK(awake_wanted(AWAKE_ALWAYS, 1));
+    CHECK(!awake_woke(2, 2000));
+    CHECK(!awake_woke(62, 60000));
+    CHECK(!awake_woke(15, 2000));
+    CHECK(awake_woke(600, 2000));
+    CHECK(awake_woke(30, 2000));
 }
 
 static void test_parser_regressions(void)

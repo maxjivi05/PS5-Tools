@@ -194,6 +194,16 @@ void remote_stop(void)
     pthread_mutex_unlock(&g_lock);
 }
 
+void remote_woke(void)
+{
+    pthread_mutex_lock(&g_lock);
+    if (g_ctx && tn_net_down(g_ctx)) {
+        tn_resume(g_ctx);
+        log_msg("remote: resumed after rest mode");
+    }
+    pthread_mutex_unlock(&g_lock);
+}
+
 int remote_logout(void)
 {
     pthread_mutex_lock(&g_lock);
