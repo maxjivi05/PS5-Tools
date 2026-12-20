@@ -518,6 +518,7 @@ select.input { appearance: auto; }
   .stat-tile { min-height: 72px; padding: 12px; gap: 10px; }
   .stat-tile > .icon { width: 34px; height: 34px; padding: 7px; }
   .console .hints, .pad .hints { left: 0; bottom: auto; top: 0; }
+  .console .main, .pad .main { padding-top: 52px; }
 }
 
 @media (max-width: 860px) and (max-aspect-ratio: 1/1) {

@@ -52,9 +52,18 @@ const Accounts = (() => {
   async function recentCard(ctx, limit) {
     let list = [];
     try {
-      list = (await API.get("/api/cloud/recent?limit=" + limit)).recent;
+      list = (await API.get("/api/cloud/recent?limit=" + (limit < 40 ? limit * 4 : limit))).recent;
     } catch (e) {
       list = [];
+    }
+    if (limit < 40) {
+      const seen = {};
+      list = list.filter(r => {
+        const k = r.title + "|" + r.user;
+        if (seen[k]) return false;
+        seen[k] = true;
+        return true;
+      }).slice(0, limit);
     }
     const rows = list.map(r => UI.row(r.name, [r.user, UI.ago(r.when), r.error ? UI.errorText({ key: r.error }) : UI.bytes(r.size)].join(" · "),
       r.error ? UI.badge(t("recent.failed"), "err") : r.live ? UI.badge(t("recent.live"), "info") : null, { media: UI.thumb(r.title, r.name), class: "row-keep", key: r.title + "@" + r.when }));
