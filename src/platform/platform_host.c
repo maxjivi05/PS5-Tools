@@ -97,6 +97,22 @@ int plat_reboot(void)
     return fs_write_atomic(path, "1", 1, 0644);
 }
 
+int plat_power_tick(void)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/power.ticks");
+    char buf[32];
+    long n = 0;
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (fgets(buf, sizeof(buf), f))
+            n = strtol(buf, NULL, 10);
+        fclose(f);
+    }
+    int len = snprintf(buf, sizeof(buf), "%ld", n + 1);
+    return fs_write_atomic(path, buf, (size_t)len, 0644);
+}
+
 int plat_uninstall_app(const char *title_id)
 {
     if (!is_title_id(title_id))

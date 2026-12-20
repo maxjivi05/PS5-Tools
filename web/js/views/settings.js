@@ -18,6 +18,11 @@ App.register({
     const port = UI.input(String(c.elfldr_port), { type: "number", min: "1", max: "65535", inputmode: "numeric" });
     const googleFields = !c.gdrive_builtin;
     const ghClient = UI.input(c.github_client_id || "", { autocapitalize: "off", spellcheck: "false" });
+    const awake = UI.select([
+      { value: "0", label: t("common.off") },
+      { value: "1", label: t("settings.keep_awake_jobs") },
+      { value: "2", label: t("settings.keep_awake_always") }
+    ], String(c.keep_awake === undefined ? 1 : c.keep_awake));
     const httpPort = UI.input(String(c.http_port), { type: "number", min: "1024", max: "65535", inputmode: "numeric" });
 
     const store = async (body, node) => {
@@ -42,6 +47,13 @@ App.register({
           UI.toast(UI.errorText(e), "error");
         });
     });
+    awake.addEventListener("change", () => API.post("/api/config", { keep_awake: Number(awake.value) }).then(() => {
+      UI.toast(t("common.saved"), "ok");
+      return App.reload();
+    }).catch(e => {
+      awake.value = String(c.keep_awake);
+      UI.toast(UI.errorText(e), "error");
+    }));
     ps4.addEventListener("change", () => API.post("/api/config", { include_ps4: ps4.checked }).then(() => {
       UI.toast(t("common.saved"), "ok");
       return App.reload();
@@ -50,7 +62,7 @@ App.register({
       UI.toast(UI.errorText(e), "error");
     }));
 
-    const general = UI.card(t("settings.general"), [UI.field(t("settings.language"), lang), UI.field(t("settings.http_port"), httpPort)], {
+    const general = UI.card(t("settings.general"), [UI.field(t("settings.language"), lang), UI.field(t("settings.keep_awake"), awake), UI.field(t("settings.http_port"), httpPort)], {
       icon: "settings",
       actions: UI.menu([saveItem(() => ({ http_port: Number(httpPort.value) || 8090 }), httpPort)], ctx, { small: true })
     });

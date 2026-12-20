@@ -7,6 +7,7 @@
 #include "features/services.h"
 #include "features/backup.h"
 #include "features/live.h"
+#include "features/awake.h"
 #include "features/payloads.h"
 #include "features/remote.h"
 #include "features/savedata.h"
@@ -90,6 +91,7 @@ int main(int argc, char **argv)
     plat_boot_mark("http");
     jobs_start();
     live_start();
+    awake_start();
     plat_boot_mark("jobs");
     payloads_init();
     payloads_set_restart_hook(api_restart_self);

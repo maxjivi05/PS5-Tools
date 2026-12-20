@@ -33,6 +33,7 @@ int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
 int sceUserServiceInitialize(void *);
 int sceUserServiceGetUserName(int, char *, size_t);
 int sceSystemServiceRequestReboot(void);
+int sceSystemServicePowerTick(void);
 int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppUnInstall(const char *);
 int sceAppInstUtilAppInstallAll(void *);
@@ -141,6 +142,11 @@ int plat_reboot(void)
         return 0;
     int (*fn)(void) = (int (*)(void))dyn_sym("libSceSystemService.sprx", NULL, "sceSystemStateMgrReboot");
     return fn ? fn() : -1;
+}
+
+int plat_power_tick(void)
+{
+    return sceSystemServicePowerTick();
 }
 
 int plat_launcher_port(void)
