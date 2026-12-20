@@ -206,7 +206,13 @@ a.btn { text-decoration: none; }
 .stat-value { font-size: 1.4em; font-weight: 700; letter-spacing: -0.01em; }
 .stat-label { color: var(--muted); font-size: 0.85em; }
 
-.stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); margin-bottom: var(--gap); }
+.stats { display: grid; gap: 12px; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); margin-bottom: var(--gap); }
+@media (max-width: 1240px) {
+  .stats.stats-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .stats.stats-5 > * { grid-column: span 2; }
+  .stats.stats-5 > :nth-child(n+4) { grid-column: span 3; }
+  .stats.stats-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .stat-tile { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; min-height: 80px; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.3s var(--spring); }
 .stat-tile:hover { border-color: var(--line-2); background: var(--surface-2); }
 .stat-tile:active { transform: scale(0.97); transition-duration: 0.08s; }
@@ -517,7 +523,9 @@ select.input { appearance: auto; }
   .page-head h1 { font-size: 1.3em; }
   .page { padding: 4px 16px 32px; }
   .grid-2 { grid-template-columns: 1fr; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats, .stats.stats-5, .stats.stats-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats.stats-5 > *, .stats.stats-5 > :nth-child(n+4) { grid-column: auto; }
+  .stats.stats-1 > *, .stats.stats-3 > :last-child, .stats.stats-5 > :last-child { grid-column: 1 / -1; }
   .stat-tile { min-height: 72px; padding: 12px; gap: 10px; }
   .stat-tile > .icon { width: 34px; height: 34px; padding: 7px; }
   .console .hints, .pad .hints { left: 0; bottom: auto; top: 0; }
@@ -539,7 +547,6 @@ select.input { appearance: auto; }
   .page-head { min-height: 0; padding: 10px 20px 6px; }
   .page-head h1 { font-size: 1.15em; }
   .page { padding: 4px 20px 32px; }
-  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 400px) {

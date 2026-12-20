@@ -30,24 +30,25 @@ App.register({
     if (app && typeof app.hasRemotePlay === "function" && app.hasRemotePlay()) {
       root.appendChild(el("div", { class: "play-hero" }, UI.button(t("home.remote_play"), () => app.remotePlay(), { icon: "gamepad", variant: "primary" })));
     }
-    root.appendChild(el("div", { class: "stats" }, [
+    const tiles = [
       stat("chip", ctx.elfldr ? t("status.online") : t("status.offline"), t("home.elfldr"), ctx.elfldr ? "ok" : "err", () => App.show("payloads")),
       stat("cloud", ctx.ready ? (cloud.enabled ? t("saves.every", { n: cloud.interval_min }) : t("common.off")) : t("status.not_configured"), t("saves.auto"),
         ctx.ready ? "ok" : "warn", () => App.show("saves")),
       stat("download", updates.length ? String(updates.length) : t("payloads.up_to_date"), t("home.updates"), updates.length ? "warn" : "ok", () => App.show("payloads")),
       stat("server", t("home.servers_n", { n: running }), t("nav.servers"), running ? "ok" : "info", () => App.show("servers")),
       storage && storage.total ? stat("folder", UI.bytes(storage.free), t("home.free_space"), storage.free / storage.total < 0.1 ? "warn" : "info", () => App.show("files")) : null
-    ]));
+    ].filter(Boolean);
+    root.appendChild(UI.stats(tiles));
 
-    const quick = installed.filter(s => s.loadable).map(s => ({
-      key: "home.load_named", args: { name: s.name }, icon: "play", action: () => Flows.loadPayload(s.id, s.name), when: c => c.elfldr
-    }));
+    const quick = [];
     quick.push({ key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0,
       action: () => updateAll(updates) });
     quick.push({ key: "home.relapse_setup", icon: "rocket", when: () => installed.length > 0, action: () => Flows.relapseSetup() });
     const payloadBody = installed.length
-      ? installed.map(s => UI.row(s.name, t("payloads.installed_version", { v: s.current.version }),
-        updates.includes(s) ? UI.badge(t("payloads.update_available"), "warn") : UI.badge(t("payloads.up_to_date"), "ok"), { key: s.id }))
+      ? installed.map(s => UI.row(s.name, t("payloads.installed_version", { v: s.current.version }), [
+        updates.includes(s) ? UI.badge(t("payloads.update_available"), "warn") : UI.badge(t("payloads.up_to_date"), "ok"),
+        s.loadable && ctx.elfldr ? UI.iconButton("play", t("home.load_named", { name: s.name }), () => Flows.loadPayload(s.id, s.name)) : null
+      ].filter(Boolean), { key: s.id, class: "row-keep" }))
       : UI.empty(t("home.no_payloads"), "chip");
     const payloadCard = UI.card(t("home.payloads"), payloadBody, { icon: "chip", actions: UI.menu(quick, ctx, { small: true }) });
 
@@ -84,6 +85,6 @@ App.register({
       el("dt", { text: t("home.running") }), el("dd", { text: ctx.running.length ? UI.list(ctx.runningNames || ctx.running) : t("home.none") })
     ]), { icon: "info" });
 
-    root.appendChild(el("div", { class: "grid" }, [recent, backupCard, payloadCard, toolsCard, system]));
+    root.appendChild(el("div", { class: "grid flow" }, [recent, backupCard, payloadCard, toolsCard, system]));
   }
 });

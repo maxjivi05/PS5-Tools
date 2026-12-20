@@ -166,6 +166,13 @@ const UI = (() => {
     return i;
   }
 
+  function stats(tiles) {
+    const list = tiles.filter(Boolean);
+    const box = el("div", { class: "stats stats-" + list.length }, list);
+    box.style.setProperty("--n", String(list.length));
+    return box;
+  }
+
   function row(main, sub, right, opts) {
     const o = opts || {};
     const key = o.key || main;
@@ -382,5 +389,5 @@ const UI = (() => {
     return items.join(", ");
   }
 
-  return { el, clear, icon, button, iconButton, menu, card, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
+  return { el, clear, icon, button, iconButton, menu, card, stats, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
 })();
