@@ -49,6 +49,20 @@
     "role": "credit.role.phone_signin"
   },
   {
+    "name": "kstuff-ng",
+    "author": "EchoStretch",
+    "url": "https://github.com/EchoStretch/kstuff-ng",
+    "license": "credit.license_unstated",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "kstuff-ng-p2k",
+    "author": "Pharaoh2k",
+    "url": "https://github.com/Pharaoh2k/kstuff-ng-p2k",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
+  },
+  {
     "name": "kstuff-lite",
     "author": "EchoStretch",
     "url": "https://github.com/EchoStretch/kstuff-lite",

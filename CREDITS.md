@@ -17,6 +17,8 @@ About.
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
 | kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
 | kstuff-lite (dr builds) | drakmor | Default download source | Not stated | <https://github.com/drakmor/kstuff-lite> |
+| kstuff-ng | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-ng> |
+| kstuff-ng-p2k | Pharaoh2k | Default download source | GPL-3.0 | <https://github.com/Pharaoh2k/kstuff-ng-p2k> |
 | libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
 | libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
 | lwIP | lwIP contributors | TCP for remote access | BSD-3-Clause | <https://savannah.nongnu.org/projects/lwip/> |

@@ -317,6 +317,11 @@ static int build_defaults(pl_source *list)
         str_copy(s->member, sizeof(s->member), "kstuff*.elf");
         str_copy(s->group, sizeof(s->group), "kstuff");
     }
+    s = add_default(list, &n, "kstuff-ng-p2k", "Kstuff NG p2k (Pharaoh2k)", "github", "Pharaoh2k/kstuff-ng-p2k", "kstuff-ng-p2k*.elf", 0);
+    if (s) {
+        str_copy(s->member, sizeof(s->member), "kstuff*.elf");
+        str_copy(s->group, sizeof(s->group), "kstuff");
+    }
     s = add_default(list, &n, "kstuff", "kstuff-lite (EchoStretch)", "github", "EchoStretch/kstuff-lite", "kstuff*", 0);
     if (s) {
         str_copy(s->member, sizeof(s->member), "kstuff*.elf");
