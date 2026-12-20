@@ -357,16 +357,28 @@ static void recent_add(const plat_user *u, const save_title *t, const char *dest
 
 void backup_recent_json(sbuf *b, int limit)
 {
+    recent_item *items = calloc(MAX_RECENT, sizeof(recent_item));
+    if (!items) {
+        sb_puts(b, "{\"recent\":[]}");
+        return;
+    }
     pthread_mutex_lock(&g_lock);
     recent_load_locked();
+    int n = g_nrecent < limit ? g_nrecent : limit;
+    if (n > MAX_RECENT)
+        n = MAX_RECENT;
+    memcpy(items, g_recent, sizeof(recent_item) * (size_t)n);
+    pthread_mutex_unlock(&g_lock);
     sb_puts(b, "{\"recent\":[");
-    for (int i = 0; i < g_nrecent && i < limit; i++) {
+    for (int i = 0; i < n; i++) {
+        if (strcmp(items[i].name, items[i].title) == 0)
+            titles_name(items[i].title, items[i].name, sizeof(items[i].name));
         if (i)
             sb_putc(b, ',');
-        recent_item_json(b, &g_recent[i]);
+        recent_item_json(b, &items[i]);
     }
     sb_puts(b, "]}");
-    pthread_mutex_unlock(&g_lock);
+    free(items);
 }
 
 typedef struct {

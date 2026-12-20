@@ -480,6 +480,8 @@ def shared_checks(c, root):
     os.unlink(os.path.join(user_meta, "icon0.png"))
     check(icon("PPSA04444") == (200, b"\x89PNG ps5 game"), "a game's art stays after the game is removed")
     check(icon("PPSA05555")[0] == 404, "a title with no art anywhere has no icon")
+    named = [r["name"] for r in c.get("/api/cloud/recent?limit=40")["recent"] if r["title"] == "CUSA00001"]
+    check(named and all(n == "Old PS4 Game" for n in named), "a backup saved under its ID shows the game's name %s" % named)
     check(icon("..%2Fconfig")[0] == 404, "icon names cannot leave the icon store")
     check(not t["PPSA00002"]["running"] and not t["CUSA00001"]["running"], "shared saves idle while their games are closed")
     sandbox = os.path.join(root, "mnt", "sandbox")
@@ -809,6 +811,10 @@ def main():
     with open(os.path.join(root, "data", "ps5-tools", "config.json"), "w") as f:
         json.dump({"http_port": port, "gdrive_client_id": "test-id", "gdrive_client_secret": "test-secret",
                    "elfldr_port": elf.server_address[1], "keep_versions": 2, "language": "en"}, f)
+    os.makedirs(os.path.join(root, "data", "ps5-tools", "state"))
+    with open(os.path.join(root, "data", "ps5-tools", "state", "recent.json"), "w") as f:
+        json.dump([{"user_hex": "1eb71bbd", "user": "old", "title": "CUSA00001", "name": "CUSA00001", "file": "old.tar.gz",
+                    "error": "", "dest": "", "size": 1, "live": False, "when": 1}], f)
     with open(os.path.join(root, "data", "ps5-tools", "payloads.json"), "w") as f:
         json.dump([{"id": "kstuff", "name": "kstuff", "type": "github", "repo": "test/kstuff", "asset": "kstuff*.elf"},
                    {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*"},
