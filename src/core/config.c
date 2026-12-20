@@ -48,7 +48,7 @@ void config_defaults(ps5t_config *c)
     str_copy(c->remote_hostname, sizeof(c->remote_hostname), "ps5-tools");
     str_copy(c->remote_control_url, sizeof(c->remote_control_url), "https://controlplane.tailscale.com");
     c->autoload_sync = 1;
-    c->keep_awake = 1;
+    c->keep_awake = 2;
     c->autoload_count = 2;
     str_copy(c->autoload[0].id, sizeof(c->autoload[0].id), "kstuff");
     c->autoload[0].delay_ms = 3000;

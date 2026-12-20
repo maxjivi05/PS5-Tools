@@ -1320,10 +1320,10 @@ def main():
         check(j["state"] == "done" and j["result"]["autoload_synced"] is False, "update without sync %s" % j)
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() != new, "autoloader copy untouched when sync is off")
         c.post("/api/config", {"autoload_sync": True})
-        check(c.get("/api/config")["keep_awake"] == 1, "keep awake defaults to during transfers")
-        check(c.post("/api/config", {"keep_awake": 2})[1]["keep_awake"] == 2, "keep awake can be set to always")
+        check(c.get("/api/config")["keep_awake"] == 2, "keep awake defaults to always")
+        check(c.post("/api/config", {"keep_awake": 1})[1]["keep_awake"] == 1, "keep awake can be set to during transfers")
         check(c.post("/api/config", {"keep_awake": 9})[1]["keep_awake"] == 2, "keep awake is clamped")
-        c.post("/api/config", {"keep_awake": 1})
+        c.post("/api/config", {"keep_awake": 2})
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})
