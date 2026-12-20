@@ -24,6 +24,7 @@
     <string name="state_backoff">まもなく再試行します…</string>
     <string name="state_signed_out">サインアウト済み</string>
     <string name="route_lan">ローカルネットワーク</string>
+    <string name="reconnecting">再接続中…</string>
     <string name="connection_lost">接続が切れました。</string>
     <string name="retry">再試行</string>
     <string name="error_offline">PS5-Toolsに接続できません。</string>

@@ -35,6 +35,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -74,6 +75,8 @@ import dev.ps5tools.remote.ui.PlayViewModel
 import dev.ps5tools.remote.ui.RemoteTheme
 import dev.ps5tools.remote.ui.SetupScreen
 import java.io.File
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -209,12 +212,14 @@ private fun AppNavigation(
         return
     }
     val request by openRequests.collectAsStateWithLifecycle()
+    val orbitOpens = remember { MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
     LaunchedEffect(request) {
         val id = request ?: return@LaunchedEffect
         nav.navigate("console/$id?tab=$TAB_ORBIT") {
             popUpTo("consoles")
             launchSingleTop = true
         }
+        orbitOpens.tryEmit(id)
         onOpened()
     }
     NavHost(
@@ -254,6 +259,7 @@ private fun AppNavigation(
             val id = entry.arguments?.getString("id").orEmpty()
             val tab = if (entry.arguments?.getString("tab") == TAB_ORBIT) ConsoleTab.ORBIT else ConsoleTab.PS5TOOLS
             val vm = appViewModel(key = "console-$id") { ConsoleViewModel(it, id, tab) }
+            LaunchedEffect(vm) { orbitOpens.collect { if (it == id) vm.selectTab(ConsoleTab.ORBIT) } }
             ConsoleScreen(vm = vm, onBack = { nav.popFrom(entry) }, onPlay = { nav.navigate("play/$it") { launchSingleTop = true } })
         }
         composable("play/{id}") { entry ->
@@ -262,7 +268,7 @@ private fun AppNavigation(
             PlayScreen(vm = vm, onBack = { nav.popFrom(entry) })
         }
         composable("about") { entry ->
-            val checkUpdates by updater.enabled.collectAsStateWithLifecycle(true)
+            val checkUpdates by updater.enabled.collectAsStateWithLifecycle(null)
             AboutScreen(onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled)
         }
     }

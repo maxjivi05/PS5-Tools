@@ -40,7 +40,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -70,18 +71,48 @@ import dev.ps5tools.remote.data.InstallStep
 import dev.ps5tools.remote.data.LanState
 import dev.ps5tools.remote.data.PayloadManager
 
-private val CardShape = RoundedCornerShape(20.dp)
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val outer = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-    val color = MaterialTheme.colorScheme.surfaceContainerHigh
-    if (onClick != null) {
-        val interaction = remember { MutableInteractionSource() }
-        Surface(onClick = onClick, modifier = outer.pressScale(interaction), shape = CardShape, color = color, interactionSource = interaction, content = content)
-    } else {
-        Surface(modifier = outer, shape = CardShape, color = color, content = content)
-    }
+fun RowCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    alpha: () -> Float = { 1f },
+    scale: () -> Float = { 1f },
+    content: @Composable () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.large
+    val interaction = remember { MutableInteractionSource() }
+    val clickable = onClick != null || onLongClick != null
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .pressScale(interaction)
+            .graphicsLayer {
+                this.alpha = alpha()
+                val s = scale()
+                scaleX = s
+                scaleY = s
+            }
+            .clip(shape)
+            .then(
+                if (clickable) {
+                    Modifier.combinedClickable(
+                        interactionSource = interaction,
+                        indication = ripple(),
+                        role = Role.Button,
+                        onClick = { onClick?.invoke() },
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    )
 }
 
 fun installStepLabel(step: InstallStep): Int = when (step) {
@@ -110,18 +141,16 @@ fun networkRowDetail(row: NetworkRow, bundled: String?): String {
 
 private enum class RowAction { NONE, INSTALL, UPDATE, OPEN, PROGRESS, WAKE }
 
-private val ReachLocal = Color(0xFF3DDC97)
-private val ReachInternet = Color(0xFF7CB6FF)
-private val ReachSetup = Color(0xFFFFC857)
-private val ReachRest = Color(0xFFB79CFF)
-
 @Composable
-private fun reachColor(reach: Reach): Color = when (reach) {
-    Reach.LOCAL -> ReachLocal
-    Reach.INTERNET -> ReachInternet
-    Reach.SETUP -> ReachSetup
-    Reach.REST -> ReachRest
-    Reach.CHECKING, Reach.OFFLINE -> MaterialTheme.colorScheme.outline
+private fun reachColor(reach: Reach): Color {
+    val status = LocalStatusColors.current
+    return when (reach) {
+        Reach.LOCAL -> status.local
+        Reach.INTERNET -> status.internet
+        Reach.SETUP -> status.setup
+        Reach.REST -> status.rest
+        Reach.CHECKING, Reach.OFFLINE -> MaterialTheme.colorScheme.outline
+    }
 }
 
 private fun reachLabel(reach: Reach): Int = when (reach) {
@@ -139,7 +168,6 @@ fun NetworkConsoleRow(row: NetworkRow, bundled: String?, modifier: Modifier, onI
     ConsoleCard(HomeEntry("lan-" + row.console.ip, row.console.label, reach, row = row), bundled, modifier, onOpen = onOpen, onInstall = onInstall)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConsoleCard(
     entry: HomeEntry,
@@ -175,39 +203,23 @@ fun ConsoleCard(
     }
     val dim by animateFloatAsState(if (entry.reach == Reach.OFFLINE && action != RowAction.WAKE) 0.6f else 1f, tween(320), label = "dim")
     val lift by animateFloatAsState(if (opening) 1f else 0f, Motion.Pop, label = "lift")
-    val interaction = remember { MutableInteractionSource() }
     val tap = when (action) {
         RowAction.OPEN -> onOpen
         RowAction.INSTALL, RowAction.UPDATE -> install
         RowAction.WAKE -> onWake
         else -> null
     }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .pressScale(interaction)
-            .graphicsLayer {
-                alpha = dim
-                val s = 1f + 0.015f * lift
-                scaleX = s
-                scaleY = s
+    RowCard(
+        modifier = modifier,
+        onClick = tap,
+        onLongClick = onLongPress?.let { lp ->
+            {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                lp()
             }
-            .clip(CardShape)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = ripple(),
-                enabled = tap != null || onLongPress != null,
-                onClick = { tap?.invoke() },
-                onLongClick = onLongPress?.let { lp ->
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        lp()
-                    }
-                },
-            ),
-        shape = CardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        },
+        alpha = { dim },
+        scale = { 1f + 0.015f * lift },
     ) {
         Column(Modifier.animateContentSize(spring(dampingRatio = 0.86f, stiffness = 380f))) {
             Row(
@@ -281,7 +293,7 @@ fun ConsoleCard(
                 val progress by animateFloatAsState(installFraction(row?.step, row?.phase ?: InstallPhase.RUNNING), Motion.Settle, label = "row-progress")
                 LinearProgressIndicator(
                     progress = { progress },
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).clip(RoundedCornerShape(50)),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp).clip(CircleShape),
                 )
             }
         }
@@ -291,17 +303,17 @@ fun ConsoleCard(
 @Composable
 private fun ReachBadge(reach: Reach, opening: Boolean) {
     val color by animateColorAsState(reachColor(reach), tween(400), label = "reach")
-    val motion = rememberAnimationsOn()
-    val loop = rememberInfiniteTransition(label = "badge")
-    val pulse = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_200, easing = LinearEasing)), label = "pulse")
-    val spin = loop.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin")
     val ring by animateFloatAsState(if (opening) 1f else 0f, tween(260, easing = Motion.Ease), label = "ring")
     val live = reach == Reach.LOCAL || reach == Reach.INTERNET || reach == Reach.REST
+    val motion = rememberAnimationsOn() && (live || opening || ring > 0f)
+    val loop = if (motion) rememberInfiniteTransition(label = "badge") else null
+    val pulse = loop?.animateFloat(0f, 1f, infiniteRepeatable(tween(2_200, easing = LinearEasing)), label = "pulse")
+    val spin = loop?.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin")
     val container = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            if (live && motion && ring < 1f) {
+            if (live && pulse != null && ring < 1f) {
                 val p = pulse.value
                 drawCircle(color.copy(alpha = 0.28f * (1f - p) * (1f - ring)), r * (0.7f + 0.3f * p))
             }
@@ -310,7 +322,7 @@ private fun ReachBadge(reach: Reach, opening: Boolean) {
             if (ring > 0f) {
                 val stroke = 3.dp.toPx()
                 val inset = stroke / 2f
-                rotate(if (motion) spin.value else 0f) {
+                rotate(spin?.value ?: 0f) {
                     drawArc(
                         color.copy(alpha = ring),
                         -90f,

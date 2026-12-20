@@ -32,6 +32,7 @@
     <string name="route_tailnet" translatable="false">Tailscale</string>
     <string name="tab_ps5tools" translatable="false">PS5-Tools</string>
     <string name="tab_orbit" translatable="false">Orbit Store</string>
+    <string name="reconnecting">Reconnecting…</string>
     <string name="connection_lost">Connection lost.</string>
     <string name="retry">Retry</string>
     <string name="error_offline">PS5-Tools is not reachable.</string>
@@ -145,7 +146,6 @@
     <string name="install_error_space">Not enough space on the console</string>
     <string name="install_error_busy">PS5-Tools is busy, try again shortly</string>
     <string name="install_error_bundle">This build has no console payload</string>
-    <string name="percent_value" translatable="false">%1$d%%</string>
     <string name="install_done">Installed</string>
     <string name="menu_more">More options</string>
     <string name="menu_setup">Setup guide</string>

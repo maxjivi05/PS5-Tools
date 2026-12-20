@@ -54,17 +54,18 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.InstallStep
+import java.text.NumberFormat
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -82,10 +83,16 @@ object Motion {
     val Settle = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 120f)
 }
 
-fun Modifier.rise(index: Int = 0): Modifier = composed {
-    val progress = remember { Animatable(0f) }
+class RiseMemory {
+    private val seen = HashSet<Any>()
+
+    fun first(key: Any): Boolean = seen.add(key)
+}
+
+fun Modifier.rise(index: Int = 0, key: Any? = null, memory: RiseMemory? = null): Modifier = composed {
+    val progress = remember { Animatable(if (key == null || memory == null || memory.first(key)) 0f else 1f) }
     LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(Motion.RISE_MS, delayMillis = index * Motion.STAGGER_MS, easing = Motion.Ease))
+        if (progress.value < 1f) progress.animateTo(1f, tween(Motion.RISE_MS, delayMillis = index * Motion.STAGGER_MS, easing = Motion.Ease))
     }
     val shift = with(LocalDensity.current) { 24.dp.toPx() }
     graphicsLayer {
@@ -243,7 +250,8 @@ fun InstallRing(step: InstallStep?, phase: InstallPhase, size: Dp, modifier: Mod
     val motion = rememberAnimationsOn()
     val loop = rememberInfiniteTransition(label = "ring-spin")
     val spinAnim = loop.animateFloat(0f, 360f, infiniteRepeatable(tween(1_400, easing = LinearEasing)), label = "spin")
-    val percent = (progress * 100f).roundToInt()
+    val locale = LocalConfiguration.current.locales[0]
+    val percentFormat = remember(locale) { NumberFormat.getPercentInstance(locale) }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(
             Modifier.fillMaxSize().graphicsLayer {
@@ -289,7 +297,7 @@ fun InstallRing(step: InstallStep?, phase: InstallPhase, size: Dp, modifier: Mod
         }
         if (label && phase == InstallPhase.RUNNING) {
             Text(
-                stringResource(R.string.percent_value, percent),
+                percentFormat.format((progress * 100f).roundToInt() / 100.0),
                 style = MaterialTheme.typography.headlineMedium,
                 color = scheme.onSurface,
                 textAlign = TextAlign.Center,
