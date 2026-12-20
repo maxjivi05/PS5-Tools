@@ -1,14 +1,21 @@
 "use strict";
 
+let aboutCredits = null;
+
 App.register({
   id: "about",
-  liveMs: 10000,
   more: true,
   key: "nav.about",
   icon: "info",
+  topics: [],
+  skeleton: { grid: [4, 8] },
   async render(root, ctx, life) {
     const el = UI.el;
-    const credits = await fetch("/credits.json", { cache: "no-cache" }).then(r => r.json());
+    if (!aboutCredits) aboutCredits = fetch("/credits.json", { cache: "no-cache" }).then(r => r.json()).catch(e => {
+      aboutCredits = null;
+      throw e;
+    });
+    const credits = (await aboutCredits).slice();
     if (!life.isCurrent()) return;
     credits.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
     const lic = c => (c.license.startsWith("credit.") ? t(c.license) : c.license);

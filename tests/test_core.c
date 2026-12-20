@@ -6,6 +6,7 @@
 #include "../src/core/vfs.h"
 #include "../src/net/https.h"
 #include "../src/net/dnsfb.h"
+#include "../src/features/awake.h"
 
 #include <errno.h>
 #include <math.h>
@@ -371,6 +372,16 @@ int https_do(const https_req *rq, https_resp *rs)
     return -1;
 }
 
+static void test_awake(void)
+{
+    CHECK(!awake_wanted(AWAKE_OFF, 0));
+    CHECK(!awake_wanted(AWAKE_OFF, 1));
+    CHECK(!awake_wanted(AWAKE_JOBS, 0));
+    CHECK(awake_wanted(AWAKE_JOBS, 1));
+    CHECK(awake_wanted(AWAKE_ALWAYS, 0));
+    CHECK(awake_wanted(AWAKE_ALWAYS, 1));
+}
+
 static void test_parser_regressions(void)
 {
     CHECK(json_parse("[1e999]", 7) == NULL);
@@ -612,6 +623,7 @@ int main(void)
     test_sha256();
     test_json();
     test_parser_regressions();
+    test_awake();
     test_util();
     test_tar(tmp);
     test_tar_base256(tmp);

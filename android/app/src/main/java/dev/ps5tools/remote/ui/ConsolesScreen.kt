@@ -51,6 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,7 +76,6 @@ import androidx.compose.ui.graphics.Color
 import dev.ps5tools.remote.tailnet.NodeStatus
 import kotlinx.coroutines.delay
 
-private const val OPEN_DELAY_MS = 320L
 private const val NAV_SETTLE_MS = 600L
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,6 +115,12 @@ fun ConsolesScreen(
     }
     LaunchedEffect(vm) { vm.opens.collect(onOpen) }
     LaunchedEffect(vm) { vm.scanIfStale() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.live() } }
+    val checking = !scan.scanned
+    val entries = remember(consoles, rows, status, probes, resting, checking) {
+        HomeList.build(consoles, rows, if (status.state == NodeState.RUNNING) status.peers else emptyList(), probes, resting, checking)
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
@@ -159,14 +167,9 @@ fun ConsolesScreen(
             )
         },
     ) { padding ->
-        val checking = !scan.scanned
-        val entries = remember(consoles, rows, status, probes, resting, checking) {
-            HomeList.build(consoles, rows, if (status.state == NodeState.RUNNING) status.peers else emptyList(), probes, resting, checking)
-        }
         var opening by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(opening) {
             val key = opening ?: return@LaunchedEffect
-            delay(OPEN_DELAY_MS)
             val entry = entries.firstOrNull { it.key == key }
             when {
                 entry?.saved != null -> onOpen(entry.saved.id)
@@ -226,7 +229,7 @@ fun ConsolesScreen(
                 ConsoleCard(
                     entry = entry,
                     bundled = bundled,
-                    modifier = Modifier.animateItem().rise(index),
+                    modifier = Modifier.animateItem().rise(index, entry.key, vm.risen),
                     opening = opening == entry.key,
                     onOpen = { if (opening == null) opening = entry.key },
                     onInstall = { entry.row?.let { vm.install(it.console.ip) } },
@@ -255,9 +258,7 @@ fun ConsolesScreen(
 
     LinkHost(link, onDismiss = vm::dismissLink)
 
-    val optionsEntry = remember(optionsKey, consoles, rows, resting) {
-        optionsKey?.let { key -> HomeList.build(consoles, rows, status.peers, probes, resting, !scan.scanned).firstOrNull { it.key == key } }
-    }
+    val optionsEntry = optionsKey?.let { key -> entries.firstOrNull { it.key == key } }
     optionsEntry?.let { entry ->
         ConsoleOptionsSheet(
             entry = entry,
@@ -379,7 +380,7 @@ private fun ConsoleOptionsSheet(entry: HomeEntry, onDismiss: () -> Unit, onPair:
 }
 
 @Composable
-private fun SectionHeader(title: String, action: @Composable () -> Unit) {
+fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,

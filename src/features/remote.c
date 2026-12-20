@@ -1,5 +1,6 @@
 #include "remote.h"
 #include "payloads.h"
+#include "services.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/util.h"
@@ -248,7 +249,7 @@ int remote_orbit_available(void)
     return port_open(REMOTE_ORBIT_PORT);
 }
 
-static void peers_json(sbuf *b)
+static void peers_json(sbuf *b, int stable)
 {
     static tn_peer_status peers[REMOTE_PEERS_MAX];
     tn_status st;
@@ -265,17 +266,19 @@ static void peers_json(sbuf *b)
             sb_json_str(b, peers[i].name);
             sb_puts(b, ",\"ip\":");
             sb_json_str(b, ip);
-            sb_printf(b, ",\"online\":%s,\"connected\":%s,\"path\":\"%s\",\"last_seen_ms\":%lld}", peers[i].online ? "true" : "false",
+            sb_printf(b, ",\"online\":%s,\"connected\":%s,\"path\":\"%s\"", peers[i].online ? "true" : "false",
                       peers[i].handshake ? "true" : "false",
-                      peers[i].path == TN_PATH_DIRECT ? "direct" : peers[i].path == TN_PATH_DERP ? "relay" : "none",
-                      (long long)peers[i].last_rx_ms);
+                      peers[i].path == TN_PATH_DIRECT ? "direct" : peers[i].path == TN_PATH_DERP ? "relay" : "none");
+            if (!stable)
+                sb_printf(b, ",\"last_seen_ms\":%lld", (long long)peers[i].last_rx_ms);
+            sb_putc(b, '}');
         }
         sb_putc(b, ']');
     }
     pthread_mutex_unlock(&g_lock);
 }
 
-void remote_status_json(sbuf *b)
+static void status_json(sbuf *b, int stable)
 {
     ps5t_config cfg;
     config_get(&cfg);
@@ -299,8 +302,18 @@ void remote_status_json(sbuf *b)
     sb_json_str(b, cfg.remote_hostname);
     sb_puts(b, ",\"control_url\":");
     sb_json_str(b, cfg.remote_control_url);
-    peers_json(b);
+    peers_json(b, stable);
     sb_putc(b, '}');
+}
+
+void remote_status_json(sbuf *b)
+{
+    status_json(b, 0);
+}
+
+void remote_state_json(sbuf *b)
+{
+    status_json(b, 1);
 }
 
 void remote_discover_json(sbuf *b, const char *version)
@@ -318,21 +331,19 @@ void remote_discover_json(sbuf *b, const char *version)
     sb_json_str(b, cfg.remote_hostname);
     tn_serve served[TN_SERVE_MAX];
     int nserved = serve_list(&cfg, served);
-    sb_printf(b, ",\"http_port\":%d,\"services\":[{\"id\":\"orbit\",\"name\":\"Orbit Store\",\"port\":%d,\"path\":\"/\",\"available\":%s,\"tailnet\":%s}",
+    sb_printf(b, ",\"http_port\":%d,\"tunnel\":true,\"services\":[{\"id\":\"orbit\",\"name\":\"Orbit Store\",\"port\":%d,\"path\":\"/\",\"available\":%s,\"tailnet\":%s}",
               cfg.http_port, REMOTE_ORBIT_PORT, port_open(REMOTE_ORBIT_PORT) ? "true" : "false",
               serve_has(served, nserved, 6, REMOTE_ORBIT_PORT) ? "true" : "false");
-    pl_web web[REMOTE_WEB_MAX];
-    int nweb = payloads_web(web, REMOTE_WEB_MAX);
+    svc_web web[SERVICES_MAX];
+    int nweb = services_web(web, SERVICES_MAX);
     for (int i = 0; i < nweb; i++) {
-        if (web[i].port == cfg.http_port || web[i].port == REMOTE_ORBIT_PORT)
-            continue;
         sb_puts(b, ",{\"id\":");
         sb_json_str(b, web[i].id);
         sb_puts(b, ",\"name\":");
         sb_json_str(b, web[i].name);
         sb_printf(b, ",\"port\":%d,\"path\":", web[i].port);
         sb_json_str(b, web[i].path);
-        sb_printf(b, ",\"available\":%s,\"tailnet\":%s}", port_open(web[i].port) ? "true" : "false",
+        sb_printf(b, ",\"available\":%s,\"tailnet\":%s}", web[i].available ? "true" : "false",
                   serve_has(served, nserved, 6, web[i].port) ? "true" : "false");
     }
     sb_putc(b, ']');

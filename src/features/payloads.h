@@ -13,9 +13,11 @@ typedef struct {
 
 int payloads_init(void);
 int payloads_web(pl_web *out, int max);
+int payloads_ports(int *out, int max);
 void payloads_stop(void);
 void payloads_json(sbuf *out);
 int payloads_set_sources(const jval *arr, char *err, size_t cap);
+int payloads_patch_source(const jval *o, char *err, size_t cap);
 int payloads_check_submit(void);
 int payloads_update_submit(const char *id, const char *version);
 int payloads_versions_submit(const char *id);

@@ -1,5 +1,6 @@
 #include "api.h"
 #include "core/auth.h"
+#include "core/changes.h"
 #include "core/config.h"
 #include "core/jobs.h"
 #include "core/json.h"
@@ -12,12 +13,17 @@
 #include "features/payloads.h"
 #include "features/savedata.h"
 #include "features/tile.h"
+#include "features/services.h"
 #include "core/fspolicy.h"
 #include "features/remote.h"
 #include "platform/platform.h"
 #include "toolbox/toolbox.h"
 
+#include <arpa/inet.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -125,6 +131,14 @@ static void h_status(http_ctx *c)
         if (i)
             sb_putc(&b, ',');
         sb_json_str(&b, running[i]);
+    }
+    sb_puts(&b, "],\"running_names\":[");
+    for (int i = 0; i < nr; i++) {
+        char name[128];
+        titles_name(running[i], name, sizeof(name));
+        if (i)
+            sb_putc(&b, ',');
+        sb_json_str(&b, name);
     }
     sb_puts(&b, "],\"cloud\":");
     cloud_status_json(&b);
@@ -371,6 +385,50 @@ static void h_payloads_sources(http_ctx *c)
         h_payloads(c);
 }
 
+static void h_payloads_source(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int rc = payloads_patch_source(o, err, sizeof(err));
+    json_free(o);
+    if (rc != 0)
+        http_error(c, strcmp(err, "error.not_found") == 0 ? 404 : strcmp(err, "error.save_failed") == 0 ? 500 : 400, err);
+    else
+        h_payloads(c);
+}
+
+static void h_changes(http_ctx *c)
+{
+    char v[24] = "", boot[24] = "", w[16] = "";
+    http_query(c, "since", v, sizeof(v));
+    http_query(c, "boot", boot, sizeof(boot));
+    http_query(c, "wait", w, sizeof(w));
+    uint64_t since = strtoull(v, NULL, 10);
+    long ms = w[0] ? strtol(w, NULL, 10) : CHANGES_WAIT_MS;
+    if (ms < 0 || ms > CHANGES_WAIT_MS)
+        ms = CHANGES_WAIT_MS;
+    int same = !boot[0] || strcmp(boot, changes_boot()) == 0;
+    int waited = 0;
+    if (since && same && ms > 0 && since <= changes_seq() && changes_enter()) {
+        waited = 1;
+        changes_wait(since, ms, c->fd);
+        changes_leave();
+    }
+    sbuf b;
+    sb_init(&b);
+    int jobs = 0;
+    changes_topics_json(&b, same ? since : 0, &jobs);
+    sb_printf(&b, ",\"waited\":%s", waited ? "true" : "false");
+    if (jobs) {
+        sb_puts(&b, ",\"jobs\":");
+        jobs_to_json(&b, 0);
+    }
+    sb_putc(&b, '}');
+    send_sbuf(c, &b);
+}
+
 static int g_power;
 
 int api_power_action(void)
@@ -537,6 +595,7 @@ static void h_github_token(http_ctx *c)
 static void h_github_unlink(http_ctx *c)
 {
     github_unlink();
+    changes_bump(CH_GITHUB);
     reply_ok(c);
 }
 
@@ -619,6 +678,7 @@ static void h_auth_account(http_ctx *c)
         return;
     }
     toolbox_reload();
+    changes_bump(CH_AUTH);
     char tok[AUTH_TOKEN_LEN + 1];
     auth_session_create(tok);
     session_cookie(c, tok, 7 * 24 * 3600);
@@ -645,6 +705,7 @@ static void h_auth_clear(http_ctx *c)
     json_free(off);
     auth_clear();
     toolbox_reload();
+    changes_bump(CH_AUTH);
     reply_ok(c);
 }
 
@@ -825,6 +886,7 @@ static const http_route g_routes[] = {
     {"GET", "/api/config", h_config_get},
     {"POST", "/api/config", h_config_set},
     {"GET", "/api/jobs", h_jobs},
+    {"GET", "/api/changes", h_changes},
     {"POST", "/api/jobs/cancel", h_job_cancel},
     {"POST", "/api/saves/scan", h_saves_scan},
     {"GET", "/api/cloud/status", h_cloud_status},
@@ -841,6 +903,7 @@ static const http_route g_routes[] = {
     {"POST", "/api/backup/destinations/test", h_dests_test},
     {"GET", "/api/payloads", h_payloads},
     {"POST", "/api/payloads/sources", h_payloads_sources},
+    {"POST", "/api/payloads/source", h_payloads_source},
     {"POST", "/api/payloads/check", h_payloads_check},
     {"POST", "/api/payloads/update", h_payloads_update},
     {"POST", "/api/payloads/versions", h_payloads_versions},
@@ -906,7 +969,53 @@ const http_route *api_routes(int *n)
     return g_routes;
 }
 
+static int tunnel_connect(int port)
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    struct timeval tv = {3, 0};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        close(fd);
+        return -1;
+    }
+    struct timeval none = {0, 0};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &none, sizeof(none));
+    return fd;
+}
+
+static void h_tunnel(http_ctx *c)
+{
+    char v[16];
+    int port = http_query(c, "port", v, sizeof(v)) == 0 ? atoi(v) : 0;
+    if (!c->has_csrf_header) {
+        http_error(c, 403, "error.forbidden");
+        return;
+    }
+    if (port <= 0 || port > 65535 || !services_tunnel_allowed(port)) {
+        http_error(c, 404, "error.not_found");
+        return;
+    }
+    int up = tunnel_connect(port);
+    if (up < 0) {
+        http_error(c, 502, "error.server_unreachable");
+        return;
+    }
+    int rc = http_tunnel(c, up);
+    if (rc == -1)
+        http_error(c, 503, "error.busy");
+    if (rc != 0)
+        close(up);
+}
+
 static const http_route g_streams[] = {
+    {"GET", "/api/tunnel", h_tunnel},
     {"GET", "/api/fs/download", h_fs_download},
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},

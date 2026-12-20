@@ -299,5 +299,12 @@
     "url": "https://github.com/mahi-dev/ps5-save-uid-migrator",
     "license": "MIT",
     "role": "credit.role.save_user_id"
+  },
+  {
+    "name": "PS5 Galberik Userland",
+    "author": "MotoSquid (Andrew-dll)",
+    "url": "https://github.com/MotoSquid/PS5-14.00-Debug-Menu",
+    "license": "MIT",
+    "role": "credit.role.launcher14"
   }
 ]

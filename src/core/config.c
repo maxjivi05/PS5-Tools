@@ -1,4 +1,5 @@
 #include "config.h"
+#include "changes.h"
 #include "log.h"
 
 #include <pthread.h>
@@ -47,6 +48,7 @@ void config_defaults(ps5t_config *c)
     str_copy(c->remote_hostname, sizeof(c->remote_hostname), "ps5-tools");
     str_copy(c->remote_control_url, sizeof(c->remote_control_url), "https://controlplane.tailscale.com");
     c->autoload_sync = 1;
+    c->keep_awake = 2;
     c->autoload_count = 2;
     str_copy(c->autoload[0].id, sizeof(c->autoload[0].id), "kstuff");
     c->autoload[0].delay_ms = 3000;
@@ -98,6 +100,8 @@ static int apply(ps5t_config *c, const jval *o, char *err, size_t cap)
         c->auto_update = v->b;
     if ((v = json_get(o, "autoload_sync")) && v->t == J_BOOL)
         c->autoload_sync = v->b;
+    if ((v = json_get(o, "keep_awake")) && v->t == J_NUM)
+        c->keep_awake = (int)json_clamp(v->n, 0, 2);
     if ((v = json_get(o, "update_interval_h")) && v->t == J_NUM)
         c->update_interval_h = (int)json_clamp(v->n, 1, 168);
     if ((v = json_get(o, "remote_enabled")) && v->t == J_BOOL)
@@ -172,10 +176,10 @@ void config_to_json(const ps5t_config *c, sbuf *b)
     sb_json_str(b, c->remote_control_url);
     sb_puts(b, ",\"elfldr_host\":");
     sb_json_str(b, c->elfldr_host);
-    sb_printf(b, ",\"elfldr_port\":%d,\"ftp_enabled\":%s,\"ftp_port\":%d,\"ssh_enabled\":%s,\"ssh_port\":%d,\"web_auth\":%s,\"auto_update\":%s,\"autoload_sync\":%s,\"update_interval_h\":%d,\"autoload\":[",
+    sb_printf(b, ",\"elfldr_port\":%d,\"ftp_enabled\":%s,\"ftp_port\":%d,\"ssh_enabled\":%s,\"ssh_port\":%d,\"web_auth\":%s,\"auto_update\":%s,\"autoload_sync\":%s,\"update_interval_h\":%d,\"keep_awake\":%d,\"autoload\":[",
               c->elfldr_port, c->ftp_enabled ? "true" : "false", c->ftp_port, c->ssh_enabled ? "true" : "false", c->ssh_port,
               c->web_auth ? "true" : "false", c->auto_update ? "true" : "false", c->autoload_sync ? "true" : "false",
-              c->update_interval_h);
+              c->update_interval_h, c->keep_awake);
     for (int i = 0; i < c->autoload_count; i++) {
         if (i)
             sb_putc(b, ',');
@@ -228,6 +232,7 @@ int config_save(void)
     config_path(path, sizeof(path), "config.json");
     int rc = b.oom ? -1 : fs_write_atomic(path, b.p, b.len, 0600);
     sb_free(&b);
+    changes_bump(CH_CONFIG);
     return rc;
 }
 

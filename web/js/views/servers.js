@@ -2,8 +2,9 @@
 
 App.register({
   id: "servers",
-  liveMs: 10000,
   more: true,
+  topics: ["toolbox", "remote", "auth", "config"],
+  skeleton: { grid: [3, 5, 5, 3, 4] },
   key: "nav.servers",
   icon: "server",
   async render(root, ctx, life) {
@@ -15,7 +16,7 @@ App.register({
     if (!life.isCurrent()) return;
     const acct = ctx.account || {};
     const host = location.hostname || "PS5";
-    const rerender = () => App.reload({ keepFocus: true });
+    const rerender = () => App.reload();
 
     const accountCard = UI.card(t("account.title"), acct.set
       ? el("dl", { class: "kv" }, [el("dt", { text: t("account.username") }), el("dd", { text: acct.user })])
@@ -41,6 +42,7 @@ App.register({
         body[enabledKey] = on.checked;
         body[portKey] = Number(port.value) || ctx.config[portKey];
         ctx.config = await API.post("/api/config", body);
+        UI.clean(port);
         UI.toast(t("common.saved"), "ok");
         rerender();
       };
@@ -60,9 +62,9 @@ App.register({
       return UI.card(t(TITLE[kind]), [
         el("label", { class: "field field-inline" }, [el("span", { text: t(ENABLE[kind]) }), on]),
         acct.set ? null : el("p", { class: "muted", text: t("servers.needs_account") }),
-        el("dl", { class: "kv", style: "margin:6px 0 14px" }, kv),
+        el("dl", { class: "kv kv-gap" }, kv),
         el("div", { class: "split" }, [el("div", { class: "grow" }, UI.field(t("servers.port"), port))])
-      ], { icon, badge: state, actions: UI.menu([{ key: "common.save", icon: "edit", action: save }], ctx, { small: true }) });
+      ], { icon, key: kind, badge: state, actions: UI.menu([{ key: "common.save", icon: "check", action: save }], ctx, { small: true }) });
     };
 
     const webAuth = UI.toggle(ctx.config.web_auth, { "aria-label": t("servers.web_login"), disabled: !acct.set });
@@ -94,6 +96,7 @@ App.register({
     const remoteName = UI.input(ctx.config.remote_hostname || "", { autocapitalize: "off", spellcheck: "false", maxlength: "63" });
     const saveRemote = async () => {
       ctx.config = await API.post("/api/config", { remote_enabled: remoteOn.checked, remote_hostname: remoteName.value.trim() || "ps5-tools" });
+      UI.clean(remoteName);
       UI.toast(t("common.saved"), "ok");
       if (remoteOn.checked) {
         const st = await API.get("/api/remote").catch(() => ({}));
@@ -119,13 +122,13 @@ App.register({
     }
     const remoteCard = UI.card(t("remote.title"), [
       el("label", { class: "field field-inline" }, [el("span", { text: t("remote.enable") }), remoteOn]),
-      rkv.length ? el("dl", { class: "kv", style: "margin:6px 0 14px" }, rkv) : null,
+      rkv.length ? el("dl", { class: "kv kv-gap" }, rkv) : null,
       UI.field(t("remote.name"), remoteName)
     ], {
       icon: "globe",
       badge: remoteBadge,
       actions: UI.menu([
-        { key: "common.save", icon: "edit", action: () => saveRemote().catch(e => UI.toast(UI.errorText(e), "error")) },
+        { key: "common.save", icon: "check", action: () => saveRemote().catch(e => UI.toast(UI.errorText(e), "error")) },
         { key: "remote.sign_in", icon: "key", when: () => ctx.config.remote_enabled && rs.state !== "running", action: () => Flows.remoteSignIn().then(rerender) },
         { key: "remote.sign_out", icon: "logout", variant: "danger", when: () => ctx.config.remote_enabled && rs.state === "running", action: async () => {
           if (!(await UI.confirm(t("remote.sign_out"), t("remote.sign_out_message"), "remote.sign_out", "danger"))) return;

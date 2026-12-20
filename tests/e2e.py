@@ -464,6 +464,25 @@ def shared_checks(c, root):
     with urllib.request.urlopen(r, timeout=30) as resp:
         code, raw = resp.status, resp.read()
     check(code == 200 and raw == b"\x89PNG shared", "a save under a shared ID shows its game's icon (%s)" % code)
+    user_meta = os.path.join(root, "user", "appmeta", "PPSA04444")
+    os.makedirs(user_meta)
+    open(os.path.join(user_meta, "icon0.png"), "wb").write(b"\x89PNG ps5 game")
+
+    def icon(title):
+        req = urllib.request.Request(c.base + "/api/icon?title=" + title, headers={"X-PS5T": "1"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+
+    check(icon("PPSA04444") == (200, b"\x89PNG ps5 game"), "a PS5 game's art is found under /user/appmeta")
+    os.unlink(os.path.join(user_meta, "icon0.png"))
+    check(icon("PPSA04444") == (200, b"\x89PNG ps5 game"), "a game's art stays after the game is removed")
+    check(icon("PPSA05555")[0] == 404, "a title with no art anywhere has no icon")
+    named = [r["name"] for r in c.get("/api/cloud/recent?limit=40")["recent"] if r["title"] == "CUSA00001"]
+    check(named and all(n == "Old PS4 Game" for n in named), "a backup saved under its ID shows the game's name %s" % named)
+    check(icon("..%2Fconfig")[0] == 404, "icon names cannot leave the icon store")
     check(not t["PPSA00002"]["running"] and not t["CUSA00001"]["running"], "shared saves idle while their games are closed")
     sandbox = os.path.join(root, "mnt", "sandbox")
     os.makedirs(os.path.join(sandbox, "PPSA27500_000"))
@@ -792,6 +811,10 @@ def main():
     with open(os.path.join(root, "data", "ps5-tools", "config.json"), "w") as f:
         json.dump({"http_port": port, "gdrive_client_id": "test-id", "gdrive_client_secret": "test-secret",
                    "elfldr_port": elf.server_address[1], "keep_versions": 2, "language": "en"}, f)
+    os.makedirs(os.path.join(root, "data", "ps5-tools", "state"))
+    with open(os.path.join(root, "data", "ps5-tools", "state", "recent.json"), "w") as f:
+        json.dump([{"user_hex": "1eb71bbd", "user": "old", "title": "CUSA00001", "name": "CUSA00001", "file": "old.tar.gz",
+                    "error": "", "dest": "", "size": 1, "live": False, "when": 1}], f)
     with open(os.path.join(root, "data", "ps5-tools", "payloads.json"), "w") as f:
         json.dump([{"id": "kstuff", "name": "kstuff", "type": "github", "repo": "test/kstuff", "asset": "kstuff*.elf"},
                    {"id": "kstuff-b", "name": "kstuff b", "type": "github", "repo": "test/kstuff-b", "asset": "kstuff*"},
@@ -1320,6 +1343,10 @@ def main():
         check(j["state"] == "done" and j["result"]["autoload_synced"] is False, "update without sync %s" % j)
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() != new, "autoloader copy untouched when sync is off")
         c.post("/api/config", {"autoload_sync": True})
+        check(c.get("/api/config")["keep_awake"] == 2, "keep awake defaults to always")
+        check(c.post("/api/config", {"keep_awake": 1})[1]["keep_awake"] == 1, "keep awake can be set to during transfers")
+        check(c.post("/api/config", {"keep_awake": 9})[1]["keep_awake"] == 2, "keep awake is clamped")
+        c.post("/api/config", {"keep_awake": 2})
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})

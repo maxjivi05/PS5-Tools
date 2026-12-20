@@ -1,8 +1,9 @@
 "use strict";
 
 const API = (() => {
-  async function request(method, path, body) {
+  async function request(method, path, body, signal) {
     const opts = { method, headers: { "X-PS5T": "1" }, cache: "no-store" };
+    if (signal) opts.signal = signal;
     if (body !== undefined) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
@@ -34,49 +35,138 @@ const API = (() => {
   const get = path => request("GET", path);
   const post = (path, body) => request("POST", path, body === undefined ? {} : body);
   const del = path => request("DELETE", path);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const DONE = ["done", "failed", "cancelled"];
+  const FALLBACK_MS = 5000;
+  const HOLD_MS = 40000;
 
-  const listeners = new Set();
+  const jobFns = new Set();
+  const topicFns = new Set();
+  const stateFns = new Set();
   const watched = new Map();
-  let timer = null;
+  const feed = { seq: 0, boot: "", topics: {}, up: true, started: false };
 
   function onJobs(fn) {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
+    jobFns.add(fn);
+    return () => jobFns.delete(fn);
   }
 
-  async function poll() {
-    timer = null;
-    let jobs = [];
+  function onTopics(fn) {
+    topicFns.add(fn);
+    return () => topicFns.delete(fn);
+  }
+
+  function onState(fn) {
+    stateFns.add(fn);
+    return () => stateFns.delete(fn);
+  }
+
+  function finish(id, w, j) {
+    if (watched.get(id) !== w) return;
+    watched.delete(id);
+    clearInterval(w.timer);
+    if (j.result !== undefined) {
+      w.resolve(j);
+      return;
+    }
+    get("/api/jobs?id=" + id).then(full => w.resolve(full || j), () => w.resolve(j));
+  }
+
+  function deliver(jobs) {
+    jobFns.forEach(fn => fn(jobs));
+    for (const [id, w] of Array.from(watched)) {
+      const j = jobs.find(x => x.id === id);
+      if (j && DONE.includes(j.state)) finish(id, w, j);
+      else if (j && w.onProgress) w.onProgress(j);
+    }
+  }
+
+  function setUp(up) {
+    if (feed.up === up) return;
+    feed.up = up;
+    stateFns.forEach(fn => fn(up));
+  }
+
+  function emit(moved, why) {
+    if (moved.size) topicFns.forEach(fn => fn(moved, why));
+  }
+
+  function take(r) {
+    if (feed.boot && r.boot !== feed.boot) {
+      feed.boot = r.boot;
+      feed.seq = r.seq;
+      feed.topics = r.topics || {};
+      for (const [id, w] of Array.from(watched)) finish(id, w, { id, state: "failed", error: "error.unknown", result: null });
+      if (r.jobs) deliver(r.jobs);
+      emit(new Set(["*"]), "boot");
+      return;
+    }
+    const first = !feed.boot;
+    const since = feed.seq;
+    const topics = r.topics || {};
+    const moved = new Set(first ? [] : Object.keys(topics).filter(k => topics[k] > since));
+    feed.boot = r.boot;
+    feed.seq = r.seq;
+    feed.topics = topics;
+    if (r.jobs) deliver(r.jobs);
+    emit(moved, "change");
+  }
+
+  async function pull() {
+    const q = "/api/changes?since=" + feed.seq + (feed.boot ? "&boot=" + feed.boot : "");
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const kill = ctl ? setTimeout(() => ctl.abort(), HOLD_MS) : 0;
     try {
-      jobs = await get("/api/jobs");
+      return await request("GET", q, undefined, ctl ? ctl.signal : undefined);
     } catch (e) {
-      jobs = null;
+      e.aborted = !!(ctl && ctl.signal.aborted);
+      throw e;
+    } finally {
+      clearTimeout(kill);
     }
-    if (jobs) {
-      listeners.forEach(fn => fn(jobs));
-      for (const [id, w] of watched) {
-        const j = jobs.find(x => x.id === id);
-        if (j && ["done", "failed", "cancelled"].includes(j.state)) {
-          watched.delete(id);
-          get("/api/jobs?id=" + id).then(full => w.resolve(full || j), () => w.resolve(j));
-        } else if (j && w.onProgress) {
-          w.onProgress(j);
-        }
-      }
-    }
-    const active = jobs && jobs.some(j => j.state === "running" || j.state === "queued");
-    if (watched.size || active || listeners.size) schedule(watched.size || active ? 800 : 4000);
   }
 
-  function schedule(ms) {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(poll, ms);
+  async function loop() {
+    let fails = 0;
+    for (;;) {
+      let r;
+      const before = feed.seq;
+      try {
+        r = await pull();
+      } catch (e) {
+        if (e.aborted) continue;
+        fails++;
+        if (e.key === "error.offline") setUp(false);
+        await sleep(Math.min(5000, 1000 * fails));
+        continue;
+      }
+      fails = 0;
+      setUp(true);
+      take(r);
+      if (!r.waited && r.seq === before) await sleep(3000);
+    }
+  }
+
+  function start() {
+    if (feed.started) return;
+    feed.started = true;
+    loop();
+  }
+
+  function topic(name) {
+    return feed.topics[name] || 0;
   }
 
   function watch(id, onProgress) {
     return new Promise(resolve => {
-      watched.set(id, { resolve, onProgress });
-      schedule(300);
+      const w = { resolve, onProgress, timer: 0 };
+      watched.set(id, w);
+      w.timer = setInterval(() => {
+        get("/api/jobs?id=" + id).then(j => {
+          if (j && DONE.includes(j.state)) finish(id, w, j);
+          else if (j && w.onProgress && !feed.started) w.onProgress(j);
+        }, () => null);
+      }, feed.started ? FALLBACK_MS : 800);
     });
   }
 
@@ -88,8 +178,9 @@ const API = (() => {
   }
 
   function upload(dir, file, overwrite, onProgress) {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest();
+    let x = null;
+    const p = new Promise((resolve, reject) => {
+      x = new XMLHttpRequest();
       const q = "dir=" + encodeURIComponent(dir) + "&name=" + encodeURIComponent(file.name) + (overwrite ? "&overwrite=1" : "");
       x.open("PUT", "/api/fs/upload?" + q);
       x.setRequestHeader("X-PS5T", "1");
@@ -108,9 +199,14 @@ const API = (() => {
         else reject(new ApiError((data && data.error) || "error.upload_failed"));
       };
       x.onerror = () => reject(new ApiError("error.upload_failed"));
+      x.onabort = () => reject(new ApiError("error.cancelled"));
       x.send(file);
     });
+    p.abort = () => {
+      if (x) x.abort();
+    };
+    return p;
   }
 
-  return { get, post, del, runJob, watch, onJobs, upload, poll: () => schedule(0), ApiError };
+  return { get, post, del, runJob, watch, onJobs, onTopics, onState, start, topic, upload, ApiError };
 })();

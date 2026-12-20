@@ -1,6 +1,7 @@
 #include "files.h"
 #include "payloads.h"
 #include "../core/arc.h"
+#include "../core/changes.h"
 #include "../core/fspolicy.h"
 #include "../core/jobs.h"
 #include "../core/json.h"
@@ -82,6 +83,12 @@ static void reply_ok(http_ctx *c)
     sb_free(&b);
 }
 
+static void fs_changed(http_ctx *c)
+{
+    changes_bump(CH_FS);
+    reply_ok(c);
+}
+
 static void reply_job(http_ctx *c, int id)
 {
     if (id == -2) {
@@ -115,7 +122,7 @@ static void errno_error(http_ctx *c, int e)
         http_error(c, 500, "error.io");
 }
 
-static void place(sbuf *b, int *n, const char *path, const char *key)
+static void place(sbuf *b, int *n, const char *path, const char *key, int space)
 {
     char real[PS5T_PATH_MAX];
     if (vfs_real(path, real, sizeof(real)) != 0 || !fs_is_dir(real) || !fsp_drive_mounted(path))
@@ -126,31 +133,36 @@ static void place(sbuf *b, int *n, const char *path, const char *key)
     sb_json_str(b, path);
     sb_puts(b, ",\"key\":");
     sb_json_str(b, key);
-    int64_t avail = fs_avail_bytes(real), total = fs_total_bytes(real);
+    int64_t avail = space ? fs_avail_bytes(real) : -1, total = space ? fs_total_bytes(real) : -1;
     if (avail >= 0 && total >= 0)
         sb_printf(b, ",\"free\":%lld,\"total\":%lld", (long long)avail, (long long)total);
     sb_putc(b, '}');
+}
+
+void files_places_json(sbuf *b, int space)
+{
+    int n = 0;
+    sb_puts(b, "{\"places\":[");
+    place(b, &n, "/data", "places.data", space);
+    place(b, &n, "/user/home", "places.users", space);
+    place(b, &n, "/data/homebrew", "places.homebrew", space);
+    place(b, &n, "/data/ps5_autoloader", "places.autoloader", space);
+    place(b, &n, "/user/download", "places.downloads", space);
+    place(b, &n, "/mnt/ext0", "places.extended", space);
+    for (int i = 0; i < 8; i++) {
+        char p[24];
+        snprintf(p, sizeof(p), "/mnt/usb%d", i);
+        place(b, &n, p, "places.usb", space);
+    }
+    place(b, &n, "/", "places.root", space);
+    sb_puts(b, "]}");
 }
 
 void h_fs_places(http_ctx *c)
 {
     sbuf b;
     sb_init(&b);
-    int n = 0;
-    sb_puts(&b, "{\"places\":[");
-    place(&b, &n, "/data", "places.data");
-    place(&b, &n, "/user/home", "places.users");
-    place(&b, &n, "/data/homebrew", "places.homebrew");
-    place(&b, &n, "/data/ps5_autoloader", "places.autoloader");
-    place(&b, &n, "/user/download", "places.downloads");
-    place(&b, &n, "/mnt/ext0", "places.extended");
-    for (int i = 0; i < 8; i++) {
-        char p[24];
-        snprintf(p, sizeof(p), "/mnt/usb%d", i);
-        place(&b, &n, p, "places.usb");
-    }
-    place(&b, &n, "/", "places.root");
-    sb_puts(&b, "]}");
+    files_places_json(&b, 1);
     http_json(c, 200, &b);
     sb_free(&b);
 }
@@ -323,7 +335,7 @@ void h_fs_write(http_ctx *c)
     if (rc != 0)
         errno_error(c, len > FS_TEXT_MAX ? EFBIG : e);
     else
-        reply_ok(c);
+        fs_changed(c);
 }
 
 void h_fs_mkdir(http_ctx *c)
@@ -341,7 +353,7 @@ void h_fs_mkdir(http_ctx *c)
     if (mkdir(p.real, 0777) != 0)
         errno_error(c, errno);
     else
-        reply_ok(c);
+        fs_changed(c);
 }
 
 void h_fs_rename(http_ctx *c)
@@ -366,7 +378,7 @@ void h_fs_rename(http_ctx *c)
     if (fs_rename(a.real, b.real) != 0)
         errno_error(c, errno);
     else
-        reply_ok(c);
+        fs_changed(c);
 }
 
 typedef struct {
@@ -935,6 +947,7 @@ void h_fs_upload(http_ctx *c)
     }
     sbuf b;
     sb_init(&b);
+    changes_bump(CH_FS);
     sb_puts(&b, "{\"ok\":true,\"path\":");
     sb_json_str(&b, norm);
     sb_printf(&b, ",\"size\":%llu}", (unsigned long long)c->content_length);

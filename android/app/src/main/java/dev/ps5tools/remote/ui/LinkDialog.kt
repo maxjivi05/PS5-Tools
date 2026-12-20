@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,8 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ps5tools.remote.R
-
-private val LinkSuccess = Color(0xFF3DDC97)
 
 private fun stageLabel(stage: LinkStage): Int = when (stage) {
     LinkStage.PAIRING -> R.string.link_pairing
@@ -107,7 +104,7 @@ private fun LinkDialog(state: LinkState, visible: Boolean, onGone: () -> Unit, o
             }
         }
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.graphicsLayer {
                 val s = 0.9f + 0.1f * enter.value
@@ -129,7 +126,7 @@ private fun LinkDialog(state: LinkState, visible: Boolean, onGone: () -> Unit, o
                         style = MaterialTheme.typography.titleSmall,
                         color = when (state.stage) {
                             LinkStage.FAILED -> MaterialTheme.colorScheme.error
-                            LinkStage.PAIRED, LinkStage.CONNECTED -> LinkSuccess
+                            LinkStage.PAIRED, LinkStage.CONNECTED -> LocalStatusColors.current.local
                             else -> MaterialTheme.colorScheme.primary
                         },
                     )
@@ -160,7 +157,7 @@ fun LinkAnimation(stage: LinkStage, modifier: Modifier = Modifier) {
     val accent by animateColorAsState(
         when {
             failed -> scheme.error
-            done -> LinkSuccess
+            done -> LocalStatusColors.current.local
             else -> scheme.primary
         },
         tween(400),

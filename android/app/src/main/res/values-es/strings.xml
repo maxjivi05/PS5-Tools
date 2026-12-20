@@ -24,6 +24,7 @@
     <string name="state_backoff">Reintentando en breve…</string>
     <string name="state_signed_out">Sesión cerrada</string>
     <string name="route_lan">Red local</string>
+    <string name="reconnecting">Reconectando…</string>
     <string name="connection_lost">Se perdió la conexión.</string>
     <string name="retry">Reintentar</string>
     <string name="error_offline">No se puede acceder a PS5-Tools.</string>
@@ -174,4 +175,5 @@
     <string name="app_update_retry">Reintentar</string>
     <string name="app_update_later">Más tarde</string>
     <string name="app_update_check">Buscar actualizaciones de la app</string>
+    <string name="tab_port">Puerto %1$d</string>
 </resources>

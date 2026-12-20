@@ -24,6 +24,7 @@
     <string name="state_backoff">Nouvel essai bientôt…</string>
     <string name="state_signed_out">Déconnecté</string>
     <string name="route_lan">Réseau local</string>
+    <string name="reconnecting">Reconnexion…</string>
     <string name="connection_lost">Connexion perdue.</string>
     <string name="retry">Réessayer</string>
     <string name="error_offline">PS5-Tools est inaccessible.</string>
@@ -174,4 +175,5 @@
     <string name="app_update_retry">Réessayer</string>
     <string name="app_update_later">Plus tard</string>
     <string name="app_update_check">Rechercher les mises à jour de l’app</string>
+    <string name="tab_port">Port %1$d</string>
 </resources>

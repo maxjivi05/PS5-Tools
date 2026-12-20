@@ -9,11 +9,54 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
+GALBERIK = os.path.join(ROOT, "third_party", "ps5-galberik", "document", "en", "ps5")
+GALBERIK_FILES = (
+    "src/main.js", "src/core.js", "src/userland.js", "src/firmware/impl.js",
+    "src/firmware/offsets/14.00.js", "src/firmware/offsets/14.10.js",
+    "src/firmware/calibration/14.00.js", "src/firmware/calibration/14.10.js",
+    "src/webkit/arw.js", "src/native/arena.js", "src/native/boot.js", "src/native/call.js", "src/native/rop.js",
+    "src/poc/payload.probe757.js", "src/poc/payload.probe1410.js", "src/poc/probe757_payload.elf",
+)
+GALBERIK_REWRITES = {
+    "src/main.js": [
+        (r"src\.includes\('\?'\) \? src : `\$\{src\}\?v=\$\{CACHE_TAG\}`", "src", 1),
+        (r"\?v=\$\{CACHE_TAG\}`", "`", 1),
+        (r"\?v=' \+ Date\.now\(\)\)", "')", 8),
+        (r"\?v=\$\{Date\.now\(\)\}`\)", "`)", 2),
+    ],
+    "src/native/boot.js": [(r"\?v=\$\{Date\.now\(\)\}_\$\{attempt\}`", "`", 1)],
+    "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
+    "src/poc/payload.probe1410.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
+}
 WOBKOT_FILES = ("LICENSE.txt", "src/misc.js", "src/userland.js", "src/kernel.js", "src/ps5/impl.js", "src/ps5/relapse.js")
 RETIRED = ("firmware.js", "rop.js", "webkit.js", "socket_test.js", "lua-vm.js", "utils/mem.js", "utils/syscalls.js")
 METHODS = [
     {"id": "relapse", "name": "Relapse", "min": 3.00, "max": 13.60, "payload": "payloads/relapse.js"},
+    {"id": "galberik", "name": "Galberik", "min": 14.00, "max": 14.10, "experimental": True, "page": "m14/index.html"},
 ]
+
+
+def copy_galberik(dst):
+    if not os.path.isfile(os.path.join(GALBERIK, "src", "main.js")):
+        raise SystemExit("gen_launcher: run git submodule update --init third_party/ps5-galberik")
+    for rel in GALBERIK_FILES:
+        out = os.path.join(dst, rel)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        rules = GALBERIK_REWRITES.get(rel)
+        if not rules:
+            shutil.copyfile(os.path.join(GALBERIK, rel), out)
+            continue
+        with open(os.path.join(GALBERIK, rel), encoding="utf-8") as fh:
+            text = fh.read()
+        for pattern, repl, want in rules:
+            text, n = re.subn(pattern, lambda m: repl, text)
+            if n != want:
+                raise SystemExit("gen_launcher: %s: expected %d of %s, found %d" % (rel, want, pattern, n))
+        if re.search(r"\?[vt]=['$`]", text) or "CACHE_TAG}" in text:
+            raise SystemExit("gen_launcher: %s still has a cache-busting query" % rel)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    copy(os.path.join(ROOT, "third_party", "ps5-galberik", "LICENSE"), os.path.join(dst, "LICENSE"))
 
 
 def copy_tree(src, dst):
@@ -104,7 +147,11 @@ def main():
     for rel in WOBKOT_FILES:
         copy(os.path.join(LOADER, "vendor", "wobkot", rel), os.path.join(ver_dir, "vendor", "wobkot", rel))
     for m in METHODS:
-        copy(os.path.join(LOADER, m["payload"]), os.path.join(ver_dir, m["payload"]))
+        if "payload" in m:
+            copy(os.path.join(LOADER, m["payload"]), os.path.join(ver_dir, m["payload"]))
+    copy_galberik(os.path.join(ver_dir, "m14"))
+    copy(os.path.join(src, "m14.html"), os.path.join(ver_dir, "m14", "index.html"))
+    copy(os.path.join(src, "m14.js"), os.path.join(ver_dir, "m14", "m14.js"))
     copy(os.path.join(src, "launch.js"), os.path.join(ver_dir, "payloads", "launch.js"))
     copy(os.path.join(src, "jailbreak.html"), os.path.join(ver_dir, "jailbreak.html"))
     copy(os.path.join(src, "jailbreak.js"), os.path.join(ver_dir, "jailbreak.js"))

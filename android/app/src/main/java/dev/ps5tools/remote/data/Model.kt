@@ -33,6 +33,7 @@ data class DiscoverInfo(
     val version: String = "",
     val name: String = "",
     @SerialName("http_port") val httpPort: Int = DEFAULT_HTTP_PORT,
+    val tunnel: Boolean = false,
     val services: List<DiscoverService> = emptyList(),
     val remote: DiscoverRemote? = null,
 ) {

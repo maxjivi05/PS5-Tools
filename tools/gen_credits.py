@@ -27,7 +27,8 @@ def render():
     lines += [
         "",
         "The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak",
-        "without a network. Every other payload is downloaded on the console from the sources you choose. See",
+        "without a network. On firmware 14.00 and 14.10 it uses PS5 Galberik Userland and its stock elfldr v0.28 instead.",
+        "Every other payload is downloaded on the console from the sources you choose. See",
         "[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.",
         "",
         "Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)",

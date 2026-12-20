@@ -52,6 +52,8 @@ class App : Application() {
         private set
     lateinit var updater: AppUpdater
         private set
+    lateinit var network: NetworkWatch
+        private set
 
     private val _remote = MutableStateFlow<Boolean?>(null)
     val remote: StateFlow<Boolean?> = _remote.asStateFlow()
@@ -73,16 +75,11 @@ class App : Application() {
         keepAlive = combine(_remote, present, orbit.active, orbit.activeConsole) { remote, here, downloads, console ->
             KeepAlive(tunnel = remote == true && (here || downloads > 0), downloads = downloads, downloadsConsole = console)
         }.stateIn(scope, SharingStarted.Eagerly, KeepAlive(tunnel = false, downloads = 0))
-        val network = NetworkWatch(this, tailnet)
+        network = NetworkWatch(this, tailnet)
+        network.start()
         scope.launch {
             keepAlive.map { it.tunnel }.distinctUntilChanged().collect { on ->
-                if (on) {
-                    tailnet.startAsync()
-                    network.start()
-                } else {
-                    network.stop()
-                    tailnet.stopAsync()
-                }
+                if (on) tailnet.startAsync() else tailnet.stopAsync()
             }
         }
         PeerScanner(scope, tailnet, store).start()

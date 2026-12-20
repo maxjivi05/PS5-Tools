@@ -16,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_CONN 16
+#define MAX_CONN 32
 #define MAX_HEADER 8192
 #define MAX_BODY (1 << 20)
 #define HEADER_DEADLINE_MS 20000
@@ -425,6 +425,103 @@ static int parse_request(http_ctx *c, char *buf, size_t have, size_t *body_off, 
     return 0;
 }
 
+#define TUNNEL_MAX 64
+#define TUNNEL_BUF 16384
+#define TUNNEL_IDLE_MS (15 * 60 * 1000)
+
+static atomic_int g_tunnels;
+
+typedef struct {
+    int a;
+    int b;
+} tunnel_pair;
+
+static void *tunnel_thread(void *arg)
+{
+    tunnel_pair t = *(tunnel_pair *)arg;
+    free(arg);
+    char *buf = malloc(TUNNEL_BUF);
+    int open_a = 1, open_b = 1;
+    int64_t last = now_mono_ms();
+    while (buf && (open_a || open_b)) {
+        struct pollfd p[2] = {{t.a, open_a ? POLLIN : 0, 0}, {t.b, open_b ? POLLIN : 0, 0}};
+        int r = poll(p, 2, 1000);
+        if (r < 0 && errno != EINTR)
+            break;
+        if (r <= 0) {
+            if (now_mono_ms() - last > TUNNEL_IDLE_MS)
+                break;
+            continue;
+        }
+        last = now_mono_ms();
+        int failed = 0;
+        for (int i = 0; i < 2 && !failed; i++) {
+            if (!(p[i].revents & (POLLIN | POLLHUP | POLLERR)))
+                continue;
+            int from = i ? t.b : t.a, to = i ? t.a : t.b;
+            ssize_t n = recv(from, buf, TUNNEL_BUF, 0);
+            if (n <= 0) {
+                shutdown(to, SHUT_WR);
+                if (i)
+                    open_b = 0;
+                else
+                    open_a = 0;
+                continue;
+            }
+            for (ssize_t off = 0; off < n;) {
+                ssize_t w = send(to, buf + off, (size_t)(n - off), MSG_NOSIGNAL);
+                if (w <= 0) {
+                    failed = 1;
+                    break;
+                }
+                off += w;
+            }
+        }
+        if (failed)
+            break;
+    }
+    free(buf);
+    close(t.a);
+    close(t.b);
+    atomic_fetch_sub(&g_tunnels, 1);
+    return NULL;
+}
+
+int http_tunnel(http_ctx *c, int upstream)
+{
+    if (atomic_fetch_add(&g_tunnels, 1) >= TUNNEL_MAX) {
+        atomic_fetch_sub(&g_tunnels, 1);
+        return -1;
+    }
+    tunnel_pair *t = malloc(sizeof(*t));
+    static const char head[] = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: ps5t-tunnel\r\nConnection: Upgrade\r\n\r\n";
+    if (!t || send(c->fd, head, sizeof(head) - 1, MSG_NOSIGNAL) != (ssize_t)(sizeof(head) - 1)) {
+        free(t);
+        atomic_fetch_sub(&g_tunnels, 1);
+        return -1;
+    }
+    c->status = 101;
+    struct timeval none = {0, 0};
+    setsockopt(c->fd, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
+    setsockopt(c->fd, SOL_SOCKET, SO_SNDTIMEO, &none, sizeof(none));
+    t->a = c->fd;
+    t->b = upstream;
+    pthread_t th;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 64 * 1024);
+    int rc = pthread_create(&th, &at, tunnel_thread, t);
+    pthread_attr_destroy(&at);
+    if (rc != 0) {
+        free(t);
+        atomic_fetch_sub(&g_tunnels, 1);
+        return -2;
+    }
+    c->fd = -1;
+    return 0;
+}
+
 static void *conn_thread(void *arg)
 {
     http_conn *hc = arg;
@@ -500,11 +597,13 @@ static void *conn_thread(void *arg)
         http_error(&c, 400, "error.bad_request");
     }
     free(buf);
-    if (site->log_failures && (c.status != 200 || c.send_failed))
+    if (site->log_failures && ((c.status != 200 && c.status != 101) || c.send_failed))
         log_msg("httpd: port %d %s %s -> %d%s", site->log_failures, c.method[0] ? c.method : "-", c.path[0] ? c.path : "-", c.status,
                 c.send_failed ? " (send failed)" : "");
-    shutdown(fd, SHUT_WR);
-    close(fd);
+    if (c.fd >= 0) {
+        shutdown(fd, SHUT_WR);
+        close(fd);
+    }
     atomic_fetch_sub(active, 1);
     atomic_fetch_sub(&g_active, 1);
     return NULL;

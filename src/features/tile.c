@@ -97,6 +97,15 @@ static int offsets_line(const char *line, size_t len, const char **name, size_t 
     return 0;
 }
 
+static int line_has(const char *line, size_t len, const char *tag)
+{
+    size_t tl = strlen(tag);
+    for (size_t i = 0; i + tl <= len; i++)
+        if (memcmp(line + i, tag, tl) == 0)
+            return 1;
+    return 0;
+}
+
 void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out)
 {
     char want[40] = "";
@@ -113,6 +122,7 @@ void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out
             i += ll + (nl ? 1 : 0);
         }
     }
+    int legacy = known && atoi(fw) < 14;
     int line_no = 0;
     for (size_t i = 0; i < len;) {
         const char *nl = memchr(m + i, '\n', len - i);
@@ -120,6 +130,8 @@ void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out
         const char *name;
         size_t nlen;
         int keep = !known || !offsets_line(m + i, ll, &name, &nlen) || (nlen == strlen(want) && memcmp(name, want, nlen) == 0);
+        if (keep && known && legacy && line_has(m + i, ll, "/m14/"))
+            keep = 0;
         if (keep) {
             sb_putn(out, m + i, ll);
             if (known && line_no == 1)

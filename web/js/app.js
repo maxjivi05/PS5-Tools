@@ -40,6 +40,11 @@ const App = (() => {
     "fs.compress": "jobtype.fs_compress"
   };
 
+  const PASSIVE_JOBS = new Set(["games.scan", "saves.scan", "cloud.list", "payloads.versions", "payloads.check"]);
+  const CTX_TOPICS = ["config", "cloud", "github", "toolbox", "auth", "saves", "payloads"];
+  const LIVE_DEBOUNCE = 150;
+  const LIVE_RETRY = 400;
+
   function register(view) {
     views.push(view);
   }
@@ -51,6 +56,7 @@ const App = (() => {
     ctx.console = !!status.console;
     ctx.elfldr = !!status.elfldr;
     ctx.running = status.running || [];
+    ctx.runningNames = status.running_names || ctx.running;
     ctx.linked = !!(status.cloud && status.cloud.linked);
     ctx.configured = !!(status.cloud && status.cloud.configured);
     ctx.ready = Dests.usable(ctx).length > 0;
@@ -66,10 +72,19 @@ const App = (() => {
     return views.filter(v => !v.when || v.when(ctx));
   }
 
-  function renderFoot() {
-    const foot = UI.clear(document.getElementById("side-foot"));
+  function locked() {
     const acct = ctx.account || {};
-    if (!(ctx.config && ctx.config.web_auth && acct.set)) return;
+    return !!(ctx.config && ctx.config.web_auth && acct.set);
+  }
+
+  function renderFoot() {
+    const foot = document.getElementById("side-foot");
+    const acct = ctx.account || {};
+    const sig = locked() ? acct.user + "|" + I18N.lang : "";
+    if (foot.dataset.sig === sig) return;
+    foot.dataset.sig = sig;
+    UI.clear(foot);
+    if (!sig) return;
     foot.appendChild(UI.el("div", { class: "who" }, [UI.icon("lock"), UI.el("span", { text: acct.user })]));
     foot.appendChild(UI.button(t("login.logout"), logout, { icon: "logout", variant: "ghost", small: true }));
   }
@@ -109,7 +124,14 @@ const App = (() => {
           close(null);
           show(v.id);
         }
-      }, [UI.icon(v.icon), UI.el("span", { text: t(v.key) })])))
+      }, [UI.icon(v.icon), UI.el("span", { text: t(v.key) })])).concat(locked() ? [UI.el("button", {
+        type: "button",
+        class: "more-item more-out",
+        onclick: () => {
+          close(null);
+          logout();
+        }
+      }, [UI.icon("logout"), UI.el("span", { text: t("login.logout") })])] : []))
     });
   }
 
@@ -125,16 +147,62 @@ const App = (() => {
   let opening = 0;
 
   async function show(id, opts) {
-    if (opts && opts.live) return draw(id, opts);
     opening++;
     try {
-      return await draw(id, opts);
+      return await draw(id, opts || {});
     } finally {
       opening--;
     }
   }
 
-  async function draw(id, opts) {
+  function failCard(e) {
+    return UI.card(t("error.title"), UI.el("p", { text: UI.errorText(e) }), {
+      icon: "info",
+      key: "error",
+      actions: UI.menu([{ key: "common.retry", icon: "refresh", variant: "primary", action: () => reload() }], ctx)
+    });
+  }
+
+  async function renderView(view, token) {
+    const page = UI.el("div", { class: "page" });
+    const actions = UI.el("div", { class: "menu-host" });
+    try {
+      await view.render(page, ctx, {
+        isCurrent: () => token === renderToken,
+        actions: node => {
+          if (token === renderToken && node) actions.appendChild(node);
+        }
+      });
+    } catch (e) {
+      if (token === renderToken) page.appendChild(failCard(e));
+    }
+    return { page, actions: Array.from(actions.childNodes) };
+  }
+
+  function livePage() {
+    const host = document.getElementById("view");
+    return Array.from(host.children).find(n => !n.classList.contains("page-leave")) || null;
+  }
+
+  function apply(view, fresh) {
+    const host = document.getElementById("view");
+    const pa = document.getElementById("page-actions");
+    const old = livePage();
+    if (!old) {
+      host.replaceChildren(fresh.page);
+      pa.replaceChildren(...fresh.actions);
+      kept.set(view.id, { page: fresh.page, actions: fresh.actions, stale: false });
+      return;
+    }
+    const st = Motion.patch(old, fresh.page);
+    const box = UI.el("div");
+    fresh.actions.forEach(n => box.appendChild(n));
+    const sa = Motion.patch(pa, box);
+    kept.set(view.id, { page: old, actions: Array.from(pa.childNodes), stale: false });
+    if (st.held || sa.held) holdOn();
+  }
+
+  async function draw(id, o) {
     const list = visibleViews();
     const view = list.find(v => v.id === id) || list[0];
     const switching = currentId !== view.id;
@@ -147,173 +215,234 @@ const App = (() => {
     if (location.hash !== "#" + view.id) history.replaceState(null, "", "#" + view.id);
     const token = ++renderToken;
     const host = document.getElementById("view");
-    const page = UI.el("div", { class: "page" });
-    const actions = UI.el("div", { class: "menu-host" });
-    const retitle = () => Motion.retitle(document.getElementById("page-title"), t(view.key));
-    if (!switching) retitle();
-    document.title = t(view.key) + " · " + t("app.name");
     const pa = document.getElementById("page-actions");
-    const cached = switching ? kept.get(view.id) : null;
-    let shownAt = 0;
+    const retitle = () => Motion.retitle(document.getElementById("page-title"), t(view.key));
+    document.title = t(view.key) + " · " + t("app.name");
+    if (!switching) {
+      retitle();
+      const fresh = await renderView(view, token);
+      if (token === renderToken) apply(view, fresh);
+      return;
+    }
+    const cached = kept.get(view.id);
     if (cached) {
       retitle();
       pa.replaceChildren(...cached.actions);
       Motion.swap(host, cached.page, dir);
-      shownAt = performance.now();
+      if (!cached.stale) return;
+      const shownAt = performance.now();
+      const fresh = await renderView(view, token);
+      if (token !== renderToken) return;
+      await settle(shownAt);
+      if (token !== renderToken) return;
+      apply(view, fresh);
+      return;
     }
     let skeletonShown = false;
-    const skel = switching && !cached ? setTimeout(() => {
+    const skel = setTimeout(() => {
       if (token !== renderToken) return;
       skeletonShown = true;
       retitle();
-      Motion.swap(host, Motion.skeleton(), dir);
-    }, 140) : null;
-    try {
-      await view.render(page, ctx, {
-        isCurrent: () => token === renderToken,
-        actions: node => {
-          if (token === renderToken && node) actions.appendChild(node);
-        }
-      });
-    } catch (e) {
-      if (token === renderToken) page.appendChild(UI.card(t("error.title"), UI.el("p", { text: UI.errorText(e) })));
-    }
+      Motion.swap(host, Motion.skeleton(typeof view.skeleton === "function" ? view.skeleton(ctx) : view.skeleton), dir);
+    }, 140);
+    const fresh = await renderView(view, token);
     clearTimeout(skel);
     if (token !== renderToken) return;
-    if (cached) {
-      await settle(shownAt);
-      if (token !== renderToken) return;
-    }
     retitle();
-    const fresh = Array.from(actions.childNodes);
-    if (opts && opts.live) {
-      swapLive(host, page, pa, fresh);
-      kept.set(view.id, { page: host.firstElementChild, actions: Array.from(pa.childNodes) });
-      return;
-    }
-    kept.set(view.id, { page, actions: fresh });
-    const focusWasInside = host.contains(document.activeElement);
-    pa.replaceChildren(...fresh);
-    if (cached) {
-      const y = window.scrollY;
-      host.replaceChildren(page);
-      window.scrollTo(0, y);
-      if (focusWasInside && !(opts && opts.keepFocus)) Nav.focusFirst(page);
-      return;
-    }
-    if (switching) {
-      pa.classList.remove("actions-in");
-      void pa.offsetWidth;
-      pa.classList.add("actions-in");
-    }
-    Motion.swap(host, page, skeletonShown ? 0 : dir);
-    if (skeletonShown) page.classList.add("page-fade");
-    if (switching) Motion.countUp(page);
-    if (!(opts && opts.keepFocus)) Nav.focusFirst(page);
+    kept.set(view.id, { page: fresh.page, actions: fresh.actions, stale: false });
+    pa.replaceChildren(...fresh.actions);
+    pa.classList.remove("actions-in");
+    void pa.offsetWidth;
+    pa.classList.add("actions-in");
+    Motion.swap(host, fresh.page, skeletonShown ? 0 : dir);
+    if (skeletonShown) fresh.page.classList.add("page-fade");
+    Motion.countUp(fresh.page);
+    if (!o.keepFocus) Nav.focusFirst(fresh.page);
   }
 
-  const FOCUSABLE = "button, input, select, textarea, a[href], [data-nav]";
-
-  function swapLive(host, page, pa, fresh) {
-    const old = host.firstElementChild;
-    const sameActions = pa.childNodes.length === fresh.length && fresh.every((n, i) => n.outerHTML === pa.childNodes[i].outerHTML);
-    if (old && old.innerHTML === page.innerHTML && sameActions) return;
-    const active = document.activeElement;
-    const inPage = old && old.contains(active);
-    const index = inPage ? Array.from(old.querySelectorAll(FOCUSABLE)).indexOf(active) : -1;
-    const y = window.scrollY;
-    page.className = old ? old.className.replace(/\bpage-fade\b/, "").trim() : page.className;
-    host.replaceChildren(page);
-    if (!sameActions) pa.replaceChildren(...fresh);
-    window.scrollTo(0, y);
-    if (index >= 0) {
-      const target = page.querySelectorAll(FOCUSABLE)[index];
-      if (target) target.focus({ preventScroll: true });
-    }
-  }
-
-  const PASSIVE_JOBS = new Set(["games.scan", "saves.scan", "cloud.list", "payloads.versions", "payloads.check"]);
-  const LIVE_MS = 5000;
-  let liveSig = "";
-  let liveRunning = false;
-  let liveForce = false;
-  let liveAt = 0;
   let offline = false;
-  let activeJobs = new Map();
-  let shownLang = null;
-
-  function signature() {
-    return JSON.stringify([Object.assign({}, ctx.status, { busy: 0 }), ctx.config]);
-  }
+  let shownPref = null;
+  const queue = new Set();
+  let liveTimer = 0;
+  let liveBusy = false;
+  let liveAgain = false;
+  let holdTimer = 0;
+  let waiters = [];
 
   function interacting() {
     if (UI.topDialog()) return true;
     const host = document.getElementById("view");
     const a = document.activeElement;
-    if (a && host.contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]")) return true;
+    if (a && host.contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable], select[data-open]")) return true;
     return !!document.querySelector('[aria-expanded="true"]');
   }
 
-  async function live(force) {
-    if (force) liveForce = true;
-    if (liveRunning || opening || document.hidden || !currentId) return;
-    liveRunning = true;
-    try {
-      try {
-        await refresh();
-      } catch (e) {
-        offline = true;
+  function hits(view, moved) {
+    return moved.has("*") || (view.topics || []).some(x => moved.has(x));
+  }
+
+  function schedule(ms) {
+    if (!liveTimer) liveTimer = setTimeout(runLive, ms);
+  }
+
+  function want(topics) {
+    topics.forEach(x => queue.add(x));
+    schedule(LIVE_DEBOUNCE);
+  }
+
+  function holdOn() {
+    if (holdTimer) return;
+    const check = () => {
+      holdTimer = 0;
+      const page = livePage();
+      if (page && page.querySelector(".busy, [data-live-keep], [data-dirty], select[data-open]")) {
+        holdTimer = setTimeout(check, 600);
         return;
       }
-      const sig = signature();
-      const view = visibleViews().find(v => v.id === currentId);
-      const due = !!(view && view.liveMs && performance.now() - liveAt >= view.liveMs);
-      if (!(liveForce || offline || due || sig !== liveSig)) return;
-      if (interacting() || opening) return;
-      liveForce = false;
-      offline = false;
-      liveSig = sig;
-      liveAt = performance.now();
-      const lang = ctx.config && ctx.config.language;
-      if (lang && lang !== shownLang) {
-        await loadText(lang).catch(() => null);
-        shownLang = lang;
-        document.getElementById("brand-name").textContent = t("app.name");
-        renderHints();
+      want(["~"]);
+    };
+    holdTimer = setTimeout(check, 600);
+  }
+
+  function flush() {
+    const w = waiters;
+    waiters = [];
+    w.forEach(r => r());
+  }
+
+  async function runLive() {
+    liveTimer = 0;
+    if (!currentId || !queue.size) {
+      flush();
+      return;
+    }
+    if (liveBusy) {
+      liveAgain = true;
+      return;
+    }
+    if (opening || document.hidden || interacting()) {
+      flush();
+      if (!document.hidden) schedule(LIVE_RETRY);
+      return;
+    }
+    const moved = new Set(queue);
+    queue.clear();
+    liveBusy = true;
+    try {
+      if (moved.has("*") || moved.has("!") || CTX_TOPICS.some(x => moved.has(x))) {
+        try {
+          await refresh();
+        } catch (e) {
+          moved.forEach(x => queue.add(x));
+          return;
+        }
+        if (await syncLanguage()) moved.add("~");
+        renderTabs();
+        renderFoot();
       }
-      await show(currentId, { keepFocus: true, live: true });
+      kept.forEach((k, id) => {
+        const v = views.find(x => x.id === id);
+        if (id !== currentId && v && hits(v, moved)) k.stale = true;
+      });
+      const view = visibleViews().find(v => v.id === currentId);
+      if (!view) {
+        await show("home");
+        return;
+      }
+      if (!(moved.has("~") || hits(view, moved))) return;
+      const mine = kept.get(view.id);
+      if (mine) mine.stale = true;
+      const token = ++renderToken;
+      const fresh = await renderView(view, token);
+      if (token !== renderToken) return;
+      if (interacting()) {
+        queue.add("~");
+        schedule(LIVE_RETRY);
+        return;
+      }
+      apply(view, fresh);
     } finally {
-      liveRunning = false;
+      liveBusy = false;
+      flush();
+      if (liveAgain || queue.size) {
+        liveAgain = false;
+        schedule(LIVE_DEBOUNCE);
+      }
     }
   }
 
-  function watchJobs(jobs) {
-    const now = new Map(jobs.filter(j => j.state === "running" || j.state === "queued").map(j => [j.id, j.type]));
-    let finished = false;
-    activeJobs.forEach((type, id) => {
-      if (!now.has(id) && !PASSIVE_JOBS.has(type)) finished = true;
+  async function syncLanguage() {
+    const pref = (ctx.config && ctx.config.language) || "auto";
+    if (pref === shownPref) return false;
+    await applyLanguage(pref);
+    return true;
+  }
+
+  async function applyLanguage(pref) {
+    await loadText(pref).catch(() => null);
+    shownPref = pref;
+    document.getElementById("brand-name").textContent = t("app.name");
+    renderHints();
+    renderTabs();
+    renderFoot();
+    const view = visibleViews().find(v => v.id === currentId);
+    if (view) {
+      document.title = t(view.key) + " · " + t("app.name");
+      Motion.retitle(document.getElementById("page-title"), t(view.key));
+    }
+    jobbar.id = 0;
+    renderJobbar(lastJobs);
+    const bar = document.getElementById("offline-bar");
+    if (bar) bar.lastChild.textContent = t("error.offline");
+  }
+
+  function reload() {
+    return new Promise(resolve => {
+      waiters.push(resolve);
+      queue.add("~");
+      queue.add("!");
+      schedule(0);
     });
-    activeJobs = now;
-    if (finished) live(true);
+  }
+
+  function setOffline(off) {
+    if (off === offline) return;
+    offline = off;
+    document.documentElement.classList.toggle("offline", off);
+    let bar = document.getElementById("offline-bar");
+    if (off && !bar && !window.PS5ToolsApp) {
+      bar = UI.el("div", { id: "offline-bar", class: "offline-bar", role: "status" }, [UI.icon("globe"), UI.el("span", { text: t("error.offline") })]);
+      document.body.appendChild(bar);
+    } else if (!off && bar) {
+      bar.classList.add("out");
+      setTimeout(() => bar.remove(), Motion.reduced() ? 0 : 220);
+    }
+  }
+
+  async function onTopics(moved, why) {
+    if (why === "boot") {
+      let st = null;
+      try {
+        st = await API.get("/api/status");
+      } catch (e) {
+        st = null;
+      }
+      if (st && ctx.status && st.version !== ctx.status.version) {
+        location.reload();
+        return;
+      }
+    }
+    want(moved);
   }
 
   function startLive() {
-    shownLang = ctx.config && ctx.config.language;
-    liveSig = signature();
-    liveAt = performance.now();
-    API.onJobs(watchJobs);
-    setInterval(() => live(false), LIVE_MS);
+    shownPref = (ctx.config && ctx.config.language) || "auto";
+    API.onTopics(onTopics);
+    API.onState(up => setOffline(!up));
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) live(true);
+      if (!document.hidden && queue.size) schedule(0);
     });
-  }
-
-  function repaintAfterJailbreak() {
-    const q = new URLSearchParams(location.search);
-    if (!q.has("jb")) return;
-    q.delete("jb");
-    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
-    setTimeout(() => location.reload(), 1200);
+    API.start();
   }
 
   async function loadText(pref) {
@@ -327,11 +456,6 @@ const App = (() => {
     }
   }
 
-  async function reload(opts) {
-    await refresh().catch(() => null);
-    await show(currentId, opts);
-  }
-
   function step(delta) {
     const list = visibleViews();
     const i = Math.max(0, list.findIndex(v => v.id === currentId));
@@ -342,26 +466,108 @@ const App = (() => {
     });
   }
 
+  const jobbar = { id: 0, title: null, msg: null, prog: null, list: null, cancel: null };
+  let lastJobs = [];
+  let jobsBox = null;
+
+  function jobText(j) {
+    return { label: t(JOB_LABELS[j.type] || "jobtype.generic"), msg: I18N.has(j.msg) ? t(j.msg, { detail: j.detail }) : "" };
+  }
+
+  function cancelJob(id) {
+    return API.post("/api/jobs/cancel", { id });
+  }
+
+  function jobRow(j) {
+    const tx = jobText(j);
+    const p = UI.progress(j.pct);
+    const row = UI.row(tx.label, tx.msg || " ", UI.button(t("common.cancel"), () => cancelJob(j.id), { small: true, variant: "ghost", icon: "x" }), { key: "job-" + j.id, class: "job-row" });
+    row.querySelector(".row-main").appendChild(p);
+    row._p = p;
+    return row;
+  }
+
+  function drawJobsBox(active) {
+    if (!jobsBox) return;
+    if (!active.length) {
+      const top = UI.topDialog();
+      if (top && top.contains(jobsBox)) UI.closeTopDialog();
+      return;
+    }
+    Motion.flip(jobsBox, () => {
+      const rows = new Map(Array.from(jobsBox.children).map(n => [n.dataset.key, n]));
+      const want = active.map(j => {
+        const r = rows.get("job-" + j.id) || jobRow(j);
+        const tx = jobText(j);
+        r.querySelector(".row-title").textContent = tx.label;
+        r.querySelector(".row-sub").textContent = tx.msg || " ";
+        if (r._p) r._p.set(j.pct);
+        return r;
+      });
+      Array.from(jobsBox.children).forEach(n => {
+        if (!want.includes(n)) n.remove();
+      });
+      want.forEach((r, i) => {
+        if (jobsBox.children[i] !== r) jobsBox.insertBefore(r, jobsBox.children[i] || null);
+      });
+    });
+  }
+
+  function showJobs() {
+    jobsBox = UI.el("div", { class: "stack jobs-list" });
+    drawJobsBox(lastJobs);
+    UI.dialog({ title: t("jobs.title"), body: jobsBox, wide: true, onClose: () => { jobsBox = null; } });
+  }
+
   function renderJobbar(jobs) {
     const bar = document.getElementById("jobbar");
-    const active = jobs.filter(j => j.state === "running" || j.state === "queued");
+    const active = jobs.filter(j => (j.state === "running" || j.state === "queued") && !PASSIVE_JOBS.has(j.type));
+    lastJobs = active;
+    drawJobsBox(active);
+    const root = document.documentElement;
     if (!active.length) {
-      bar.hidden = true;
-      UI.clear(bar);
+      root.classList.remove("has-jobbar");
+      if (bar.hidden || bar.classList.contains("out")) return;
+      const had = bar.contains(document.activeElement);
+      bar.classList.add("out");
+      setTimeout(() => {
+        if (!bar.classList.contains("out")) return;
+        bar.hidden = true;
+        bar.classList.remove("out");
+        UI.clear(bar);
+        jobbar.id = 0;
+        if (had) Nav.focusFirst();
+      }, Motion.reduced() ? 0 : 200);
       return;
     }
     const j = active[active.length - 1];
-    bar.hidden = false;
-    UI.clear(bar);
-    const label = t(JOB_LABELS[j.type] || "jobtype.generic");
-    const msg = I18N.has(j.msg) ? t(j.msg, { detail: j.detail }) : "";
-    const p = UI.progress(j.pct);
-    bar.appendChild(UI.el("div", { class: "stack grow", style: "flex:1;gap:4px" }, [
-      UI.el("div", { text: active.length > 1 ? t("jobs.count", { label, n: active.length }) : label }),
-      msg ? UI.el("div", { class: "muted", text: msg }) : null,
-      p
-    ]));
-    bar.appendChild(UI.button(t("common.cancel"), () => API.post("/api/jobs/cancel", { id: j.id }), { small: true, variant: "ghost", icon: "x" }));
+    bar.classList.remove("out");
+    if (jobbar.id !== j.id || bar.hidden) {
+      const focus = bar.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+      jobbar.id = j.id;
+      jobbar.title = UI.el("div", { class: "jobbar-title" });
+      jobbar.msg = UI.el("div", { class: "muted jobbar-msg" });
+      jobbar.prog = UI.progress(j.pct);
+      jobbar.list = UI.iconButton("list", t("jobs.title"), showJobs, { variant: "ghost" });
+      jobbar.list.dataset.k = "list";
+      jobbar.cancel = UI.button(t("common.cancel"), () => cancelJob(j.id), { small: true, variant: "ghost", icon: "x" });
+      jobbar.cancel.dataset.k = "cancel";
+      UI.clear(bar).append(UI.el("div", { class: "jobbar-main" }, [jobbar.title, jobbar.msg, jobbar.prog]), jobbar.list, jobbar.cancel);
+      bar.hidden = false;
+      if (focus) {
+        const back = focus === "list" && active.length > 1 ? jobbar.list : jobbar.cancel;
+        back.focus({ preventScroll: true });
+      }
+    }
+    const tx = jobText(j);
+    const title = active.length > 1 ? t("jobs.count", { label: tx.label, n: active.length - 1 }) : tx.label;
+    if (jobbar.title.textContent !== title) jobbar.title.textContent = title;
+    if (jobbar.msg.textContent !== tx.msg) jobbar.msg.textContent = tx.msg;
+    jobbar.msg.hidden = !tx.msg;
+    jobbar.prog.set(j.pct);
+    jobbar.list.hidden = active.length < 2;
+    root.classList.add("has-jobbar");
+    root.style.setProperty("--jobbar-h", bar.offsetHeight + "px");
   }
 
   function renderHints() {
@@ -427,26 +633,39 @@ const App = (() => {
     if (pref !== "auto") await loadText(pref);
     document.getElementById("brand-name").textContent = t("app.name");
     renderHints();
-    Nav.init({ back: () => {
-      const tab = document.querySelector('.tab[aria-selected="true"]');
-      if (tab) tab.focus();
-    }, prevTab: () => step(-1), nextTab: () => step(1) });
+    Nav.init({ back: () => back(), prevTab: () => step(-1), nextTab: () => step(1) });
     API.onJobs(renderJobbar);
-    API.poll();
     const hash = location.hash.replace("#", "");
     await show(hash || "home");
-    repaintAfterJailbreak();
     startLive();
     window.addEventListener("hashchange", () => show(location.hash.replace("#", "")));
-    window.__ps5tBack = () => {
-      if (UI.closeTopDialog()) return true;
-      if (currentId && currentId !== "home") {
-        show("home");
-        return true;
-      }
-      return false;
-    };
+    window.__ps5tBack = () => back();
   }
 
-  return { register, start, show, reload, refresh, logout, ctx, JOB_LABELS };
+  function back() {
+    if (UI.closeTopDialog()) return true;
+    const a = document.activeElement;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT")) {
+      a.blur();
+      return true;
+    }
+    const view = visibleViews().find(v => v.id === currentId);
+    if (view && typeof view.back === "function" && view.back()) return true;
+    const tab = document.querySelector('.tab[aria-selected="true"]');
+    const pointer = document.documentElement.classList.contains("pointer-mode");
+    if (tab && !pointer && document.activeElement !== tab && tab.offsetParent !== null) {
+      tab.focus();
+      return true;
+    }
+    if (currentId && currentId !== "home") {
+      show("home").then(() => {
+        const t0 = document.querySelector('.tab[aria-selected="true"]');
+        if (t0 && !pointer) t0.focus();
+      });
+      return true;
+    }
+    return false;
+  }
+
+  return { register, start, show, reload, refresh, logout, back, applyLanguage, ctx, JOB_LABELS };
 })();

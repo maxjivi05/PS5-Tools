@@ -3,6 +3,7 @@ package dev.ps5tools.remote.ui
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -13,6 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,7 +22,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -50,6 +51,10 @@ fun WebViewHost(
     url: String,
     onLoadFailed: () -> Unit,
     modifier: Modifier = Modifier,
+    reload: Int = 0,
+    visible: Boolean = true,
+    onPainted: (Boolean) -> Unit = {},
+    onLink: (String?, Int) -> Boolean = { _, _ -> false },
     storageKey: String? = null,
     onStorage: (String?) -> Unit = {},
     phoneSignIn: Boolean = false,
@@ -64,6 +69,8 @@ fun WebViewHost(
     var canGoBack by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var painted by remember { mutableStateOf(false) }
+    var broken by remember { mutableStateOf(false) }
+    val link by rememberUpdatedState(onLink)
     val background = MaterialTheme.colorScheme.surface.toArgb()
     val signInRef = remember { arrayOfNulls<() -> Unit>(1) }
     val loaded = remember { arrayOfNulls<String>(1) }
@@ -120,6 +127,18 @@ fun WebViewHost(
     playRef[0] = onRemotePlay
     deviceRef[0] = if (phoneSignIn) { url, code -> openDeviceLogin(context, url, code) } else null
     val clearOnFinish = remember { booleanArrayOf(false) }
+    val loadedNonce = remember { intArrayOf(reload) }
+    val painter by rememberUpdatedState(onPainted)
+    LaunchedEffect(painted, broken) { painter(painted && !broken) }
+    LaunchedEffect(background) { webView.setBackgroundColor(background) }
+    val dark = isSystemInDarkTheme()
+    val shownDark = remember { booleanArrayOf(dark) }
+    LaunchedEffect(dark) {
+        if (shownDark[0] != dark) {
+            shownDark[0] = dark
+            if (loaded[0] != null && !broken) webView.reload()
+        }
+    }
 
     webView.webViewClient = remember {
         object : WebViewClient() {
@@ -127,6 +146,7 @@ fun WebViewHost(
                 val target = request.url
                 val home = loaded[0]?.let(Uri::parse)
                 if (home != null && target.host == home.host && target.port == home.port) return false
+                if (link(target.host, if (target.port == -1) ConsoleState.DEFAULT_PORT else target.port)) return true
                 openInBrowser(view.context, target.toString())
                 return true
             }
@@ -150,8 +170,9 @@ fun WebViewHost(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
-                    painted = true
-                    if (isActive) failed()
+                    broken = true
+                    view.stopLoading()
+                    failed()
                 }
             }
         }
@@ -191,7 +212,7 @@ fun WebViewHost(
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> webView.onResume()
+                Lifecycle.Event.ON_RESUME -> if (isActive) webView.onResume()
                 Lifecycle.Event.ON_PAUSE -> webView.onPause()
                 else -> {}
             }
@@ -204,25 +225,31 @@ fun WebViewHost(
         }
     }
 
-    val reveal by animateFloatAsState(if (painted) 1f else 0f, tween(Motion.PAGE_MS, easing = Motion.Ease), label = "reveal")
+    LaunchedEffect(active) {
+        if (!active) webView.onPause() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) webView.onResume()
+    }
+
+    val reveal = animateFloatAsState(if (painted && !broken) 1f else 0f, tween(Motion.PAGE_MS, easing = Motion.Ease), label = "reveal")
     Box(modifier) {
         AndroidView(
             factory = { webView },
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal },
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal.value },
             update = { view ->
-                if (loaded[0] != url) {
+                view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                if (loaded[0] != url || loadedNonce[0] != reload) {
+                    val retry = loaded[0] == url
                     clearOnFinish[0] = loaded[0] != null
                     loaded[0] = url
+                    loadedNonce[0] = reload
                     progress = 0
+                    if (retry || broken) painted = false
+                    broken = false
                     view.loadUrl(url)
                 }
             },
         )
-        AnimatedVisibility(visible = !painted, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
-            CircularProgressIndicator()
-        }
         AnimatedVisibility(
-            visible = painted && progress in 0 until 100,
+            visible = painted && !broken && progress in 0 until 100,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),

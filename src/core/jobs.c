@@ -1,4 +1,5 @@
 #include "jobs.h"
+#include "changes.h"
 #include "log.h"
 
 #include <pthread.h>
@@ -24,6 +25,7 @@ struct job {
     volatile int cancel;
     int64_t created;
     int64_t finished;
+    int64_t bumped_ms;
     job_fn fn;
     void *arg;
     void (*free_arg)(void *);
@@ -41,6 +43,7 @@ static pthread_cond_t g_exit_cond;
 static int g_exit_cond_ok;
 
 #define JOBS_STOP_WAIT_MS 15000
+#define JOBS_PROGRESS_MS 200
 
 static job *find_slot(void)
 {
@@ -76,6 +79,7 @@ static void *worker(void *arg)
             continue;
         }
         j->state = j->cancel ? JS_CANCELLED : JS_RUNNING;
+        changes_bump_quiet(CH_JOBS);
         if (j->state == JS_CANCELLED) {
             if (j->free_arg)
                 j->free_arg(j->arg);
@@ -108,6 +112,8 @@ static void *worker(void *arg)
         str_copy(j->err_key, sizeof(j->err_key), rc == 0 ? "" : (err[0] ? err : "error.unknown"));
         if (rc != 0 && !j->cancel)
             log_msg("job %d (%s) failed: %s", j->id, j->type, j->err_key);
+        changes_bump(CH_JOBS);
+        changes_job_done(j->type);
     }
     g_exited[lane] = 1;
     if (g_exit_cond_ok)
@@ -216,6 +222,7 @@ int jobs_submit_key(const char *type, const char *key, int lane, job_fn fn, void
     int id = j->id;
     pthread_cond_broadcast(&g_cond);
     pthread_mutex_unlock(&g_lock);
+    changes_bump_quiet(CH_JOBS);
     return id;
 }
 
@@ -237,6 +244,8 @@ int jobs_cancel(int id)
         }
     }
     pthread_mutex_unlock(&g_lock);
+    if (rc == 0)
+        changes_bump_quiet(CH_JOBS);
     return rc;
 }
 
@@ -324,7 +333,13 @@ void job_progress(job *j, int pct, const char *msg_key, const char *detail)
         str_copy(j->msg_key, sizeof(j->msg_key), msg_key);
     if (detail)
         str_copy(j->detail, sizeof(j->detail), detail);
+    int64_t now = now_mono_ms();
+    int due = now - j->bumped_ms >= JOBS_PROGRESS_MS;
+    if (due)
+        j->bumped_ms = now;
     pthread_mutex_unlock(&g_lock);
+    if (due)
+        changes_bump_quiet(CH_JOBS);
 }
 
 int job_cancelled(const job *j)

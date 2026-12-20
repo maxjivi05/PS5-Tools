@@ -41,9 +41,11 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
     private val _loginUrls = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val loginUrls: SharedFlow<String> = _loginUrls.asSharedFlow()
 
+    private val _generation = MutableStateFlow(0)
+    val generation: StateFlow<Int> = _generation.asStateFlow()
+
     private val refreshes = Channel<Unit>(Channel.CONFLATED)
     private var running = false
-    private var generation = 0
     private var orbitPeer: Int? = null
     private var remotePlayMapped = false
     private val pinned = HashMap<Int, Int>()
@@ -97,7 +99,7 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
         _status.value = NodeStatus(state = NodeState.CONNECTING)
         val r = TailnetNative.nativeStart(stateDir.absolutePath, hostname(), CONTROL_URL, null, sink)
         running = r == TailnetCodes.OK
-        if (running) generation++
+        if (running) _generation.value++
         if (!running) {
             _error.value = r
             _status.value = NodeStatus()
@@ -159,17 +161,17 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
         refreshes.trySend(Unit)
     }
 
-    suspend fun mapTcp(peerIp: String, port: Int, preferredLocal: Int = 0, pin: Boolean = false): Int = withContext(native) {
-        mapLocked(peerIp, port, preferredLocal, pin)
+    suspend fun mapTcp(peerIp: String, port: Int): Int = withContext(native) {
+        mapLocked(peerIp, port, 0, pin = false)
     }
 
-    suspend fun lease(peerIp: String, port: Int): Lease? = withContext(native) {
-        val lp = mapLocked(peerIp, port, 0, pin = true)
-        if (lp > 0) Lease(lp, generation) else null
+    suspend fun lease(peerIp: String, port: Int, preferredLocal: Int = 0): Lease? = withContext(native) {
+        val lp = mapLocked(peerIp, port, preferredLocal, pin = true)
+        if (lp > 0) Lease(lp, _generation.value) else null
     }
 
     suspend fun release(lease: Lease) = withContext(native) {
-        if (lease.generation == generation) releaseLocked(lease.port)
+        if (lease.generation == _generation.value) releaseLocked(lease.port)
     }
 
     private fun mapLocked(peerIp: String, port: Int, preferredLocal: Int, pin: Boolean): Int {
@@ -186,8 +188,6 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
             TailnetNative.nativeUnmap(TailnetCodes.PROTO_TCP, localPort)
         }
     }
-
-    suspend fun release(localPort: Int) = withContext(native) { releaseLocked(localPort) }
 
     private fun releaseLocked(localPort: Int) {
         val n = pinned[localPort] ?: return

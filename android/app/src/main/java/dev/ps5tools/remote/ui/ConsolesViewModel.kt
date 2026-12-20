@@ -114,6 +114,24 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
     private var scanJob: Job? = null
     private var scannedAt = 0L
     private var quietUntil = 0L
+    val risen = RiseMemory()
+
+    suspend fun live() {
+        coroutineScope {
+            launch { app.network.changes.collect { scan() } }
+            while (true) {
+                refreshKnown()
+                delay(LIVE_MS)
+            }
+        }
+    }
+
+    private suspend fun refreshKnown() {
+        if (scanJob?.isActive == true || linkJob?.isActive == true) return
+        if (_rows.value.values.any { it.busy } || System.currentTimeMillis() < quietUntil) return
+        if (_bundled.value == null) _bundled.value = bundle.await()?.version
+        checkRest(everyone = true)
+    }
 
     fun scanIfStale() {
         if (System.currentTimeMillis() - scannedAt > STALE_MS) scan()
@@ -146,9 +164,9 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
                     if (row.busy || ip in probed) row else row.copy(console = LanConsole(ip, name = row.console.name))
                 }
             }
+            checkRest()
             _scan.value = NetworkScan(scanned = true)
             scannedAt = System.currentTimeMillis()
-            checkRest()
         }
     }
 
@@ -158,10 +176,11 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
     val link: StateFlow<LinkState?> = _link.asStateFlow()
     private var linkJob: Job? = null
 
-    private suspend fun checkRest() {
+    private suspend fun checkRest(everyone: Boolean = false) {
         val running = _rows.value.values.mapNotNull { r -> r.console.ip.takeIf { r.console.info != null } }.toSet()
-        val candidates = consoles.value.filter { it.lanIp != null && it.lanIp !in running }
+        val candidates = consoles.value.filter { it.lanIp != null && (everyone || it.lanIp !in running) }
         val version = _bundled.value
+        val gone = ConcurrentHashMap.newKeySet<String>()
         val rest = coroutineScope {
             candidates.map { c ->
                 async {
@@ -171,11 +190,15 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
                         LanConsole.probed(ip, false, info, version)?.let(::put)
                         null
                     } else {
+                        gone += ip
                         c.id.takeIf { RemotePlay.power(RemotePlay.probe(ip)) == Power.REST }
                     }
                 }
             }.awaitAll()
         }.filterNotNull().toSet()
+        if (everyone && gone.isNotEmpty()) {
+            _rows.update { m -> m.filter { (ip, row) -> ip !in gone || row.busy || row.console.info == null } }
+        }
         _resting.value = rest
     }
 
@@ -380,6 +403,7 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
         }
 
         const val STALE_MS = 60_000L
+        const val LIVE_MS = 10_000L
         val ROW_ORDER: Comparator<NetworkRow> = compareBy<NetworkRow>(
             { r ->
                 when (r.console.shownState) {

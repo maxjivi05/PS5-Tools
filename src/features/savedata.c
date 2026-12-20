@@ -1,4 +1,5 @@
 #include "savedata.h"
+#include "../core/config.h"
 #include "../core/json.h"
 #include "../core/log.h"
 #include "../core/sha256.h"
@@ -1132,22 +1133,59 @@ void titles_name(const char *title, char *out, size_t cap)
         name_from_appmeta(app, out, cap);
 }
 
-int titles_icon_path(const char *title, char *out, size_t cap)
+static int icon_installed(const char *id, char *out, size_t cap)
 {
-    if (is_title_id(title)) {
-        ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", title);
+    static const char *const places[] = {
+        "/user/appmeta/%s/icon0.png",
+        "/system_data/priv/appmeta/%s/icon0.png",
+        "/user/app/%s/sce_sys/icon0.png",
+    };
+    for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
+        ps5t_path(out, cap, places[i], id);
         if (fs_is_file(out))
             return 0;
-        char app[16];
-        if (save_owner_app(title, app, sizeof(app)) == 0) {
-            ps5t_path(out, cap, "/system_data/priv/appmeta/%s/icon0.png", app);
-            if (fs_is_file(out))
-                return 0;
-        }
     }
-    if (!saves_homebrew_name_ok(title))
+    return -1;
+}
+
+static void icon_cache_path(const char *title, char *out, size_t cap)
+{
+    char name[SAVE_TITLE_MAX + 16];
+    snprintf(name, sizeof(name), "icons/%s.png", title);
+    config_path(out, cap, name);
+}
+
+static int icon_remember(const char *title, const char *src, char *out, size_t cap)
+{
+    char cached[PS5T_PATH_MAX];
+    icon_cache_path(title, cached, sizeof(cached));
+    if (!fs_is_file(cached)) {
+        char dir[PS5T_PATH_MAX];
+        config_path(dir, sizeof(dir), "icons");
+        if (fs_mkdirs(dir, 0755) == 0)
+            fs_copy(src, cached, 0644);
+    }
+    str_copy(out, cap, src);
+    return 0;
+}
+
+int titles_icon_path(const char *title, char *out, size_t cap)
+{
+    char found[PS5T_PATH_MAX];
+    if (is_title_id(title)) {
+        if (icon_installed(title, found, sizeof(found)) == 0)
+            return icon_remember(title, found, out, cap);
+        char app[16];
+        if (save_owner_app(title, app, sizeof(app)) == 0 && icon_installed(app, found, sizeof(found)) == 0)
+            return icon_remember(title, found, out, cap);
+    } else if (saves_homebrew_name_ok(title)) {
+        ps5t_path(found, sizeof(found), "/data/homebrew/%s/sce_sys/icon0.png", title);
+        if (fs_is_file(found))
+            return icon_remember(title, found, out, cap);
+    } else {
         return -1;
-    ps5t_path(out, cap, "/data/homebrew/%s/sce_sys/icon0.png", title);
+    }
+    icon_cache_path(title, out, cap);
     return fs_is_file(out) ? 0 : -1;
 }
 

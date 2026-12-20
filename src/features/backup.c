@@ -2,6 +2,7 @@
 #include "savedata.h"
 #include "../cloud/cloud.h"
 #include "../cloud/dests.h"
+#include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/i18n.h"
 #include "../core/jobs.h"
@@ -53,11 +54,19 @@ static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
 static pthread_t g_sched;
 static int g_sched_running;
 static int64_t g_next_due;
+static int64_t g_next_due_wall;
 static int64_t g_last_run;
 static char g_last_error[64];
 static char g_pending[MAX_PENDING][32];
 static int g_npending;
 static link_state g_link = LINK_STATE_INIT;
+
+static void due_in_locked(int64_t secs)
+{
+    g_next_due = now_mono() + secs;
+    g_next_due_wall = now_unix() + secs;
+    changes_bump(CH_CLOUD);
+}
 
 static const cloud_provider *dest_provider(const cloud_dest *d, char *err, size_t cap)
 {
@@ -167,11 +176,15 @@ static void pending_set(const char *hex, const char *title, int add)
             idx = i;
     if (add && idx < 0 && g_npending < MAX_PENDING)
         str_copy(g_pending[g_npending++], sizeof(g_pending[0]), key);
+    int before = g_npending;
     if (!add && idx >= 0) {
         g_npending--;
         memmove(g_pending[idx], g_pending[idx + 1], sizeof(g_pending[0]) * (size_t)(g_npending - idx));
     }
+    int moved = before != g_npending || (add && idx < 0);
     pthread_mutex_unlock(&g_lock);
+    if (moved)
+        changes_bump(CH_CLOUD);
 }
 
 static void pending_prune(const char *hex, const save_title *titles, int nt)
@@ -339,20 +352,33 @@ static void recent_add(const plat_user *u, const save_title *t, const char *dest
         fs_write_atomic(path, b.p, b.len, 0644);
     sb_free(&b);
     pthread_mutex_unlock(&g_lock);
+    changes_bump(CH_CLOUD);
 }
 
 void backup_recent_json(sbuf *b, int limit)
 {
+    recent_item *items = calloc(MAX_RECENT, sizeof(recent_item));
+    if (!items) {
+        sb_puts(b, "{\"recent\":[]}");
+        return;
+    }
     pthread_mutex_lock(&g_lock);
     recent_load_locked();
+    int n = g_nrecent < limit ? g_nrecent : limit;
+    if (n > MAX_RECENT)
+        n = MAX_RECENT;
+    memcpy(items, g_recent, sizeof(recent_item) * (size_t)n);
+    pthread_mutex_unlock(&g_lock);
     sb_puts(b, "{\"recent\":[");
-    for (int i = 0; i < g_nrecent && i < limit; i++) {
+    for (int i = 0; i < n; i++) {
+        if (strcmp(items[i].name, items[i].title) == 0)
+            titles_name(items[i].title, items[i].name, sizeof(items[i].name));
         if (i)
             sb_putc(b, ',');
-        recent_item_json(b, &g_recent[i]);
+        recent_item_json(b, &items[i]);
     }
     sb_puts(b, "]}");
-    pthread_mutex_unlock(&g_lock);
+    free(items);
 }
 
 typedef struct {
@@ -582,6 +608,7 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     g_last_run = now_unix();
     str_copy(g_last_error, sizeof(g_last_error), last_err);
     pthread_mutex_unlock(&g_lock);
+    changes_bump(CH_CLOUD);
     char num[16];
     snprintf(num, sizeof(num), "%d", nup);
     i18n_arg args[] = {{"n", num}};
@@ -776,7 +803,7 @@ static void linked_now(void)
 {
     dests_use_gdrive();
     pthread_mutex_lock(&g_lock);
-    g_next_due = now_mono() + 60;
+    due_in_locked(60);
     pthread_mutex_unlock(&g_lock);
     i18n_notify("notify.linked", NULL, 0);
 }
@@ -1099,7 +1126,7 @@ void cloud_status_json(sbuf *b)
     sb_printf(b, ",\"configured\":%s,\"linked\":%s,\"relink\":%s,\"enabled\":%s,\"interval_min\":%d,\"keep_versions\":%d",
               configured ? "true" : "false", linked ? "true" : "false", relink ? "true" : "false",
               c.backup_enabled ? "true" : "false", c.backup_interval_min, c.keep_versions);
-    sb_printf(b, ",\"next_due\":%lld,\"last_run\":%lld,\"last_error\":", (long long)(c.backup_enabled ? now_unix() + (g_next_due - now_mono()) : 0),
+    sb_printf(b, ",\"next_due\":%lld,\"last_run\":%lld,\"last_error\":", (long long)(c.backup_enabled ? g_next_due_wall : 0),
               (long long)last);
     sb_json_str(b, g_last_error);
     sb_printf(b, ",\"pending\":%d,\"link\":", g_npending);
@@ -1139,7 +1166,7 @@ static void *sched_thread(void *arg)
 {
     (void)arg;
     pthread_mutex_lock(&g_lock);
-    g_next_due = now_mono() + 120;
+    due_in_locked(120);
     while (g_sched_running) {
         cond_wait_ms(&g_cond, &g_lock, 30000);
         if (!g_sched_running)
@@ -1154,7 +1181,7 @@ static void *sched_thread(void *arg)
         int due = ready && now >= g_next_due;
         int interval = c.backup_interval_min;
         if (due)
-            g_next_due = now + (int64_t)interval * 60;
+            due_in_locked((int64_t)interval * 60);
         pthread_mutex_unlock(&g_lock);
         int catch_up = ready && !due && pending_ready();
         if ((due || catch_up) && !jobs_active("backup"))

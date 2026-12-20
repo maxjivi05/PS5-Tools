@@ -97,6 +97,29 @@ int plat_reboot(void)
     return fs_write_atomic(path, "1", 1, 0644);
 }
 
+int plat_browser_reopen(const char *url)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/browser.reopen");
+    return fs_write_atomic(path, url, strlen(url), 0644);
+}
+
+int plat_power_tick(void)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/power.ticks");
+    char buf[32];
+    long n = 0;
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (fgets(buf, sizeof(buf), f))
+            n = strtol(buf, NULL, 10);
+        fclose(f);
+    }
+    int len = snprintf(buf, sizeof(buf), "%ld", n + 1);
+    return fs_write_atomic(path, buf, (size_t)len, 0644);
+}
+
 int plat_uninstall_app(const char *title_id)
 {
     if (!is_title_id(title_id))
@@ -186,6 +209,28 @@ int plat_proc_list(plat_proc *out, int max)
     int n = fs_read_all(path, &text, &len, 1 << 20) == 0 ? proc_parse_list(text, out, max) : 0;
     free(text);
     pthread_mutex_unlock(&g_proc_lock);
+    return n;
+}
+
+int plat_listen_ports(uint16_t *out, int max)
+{
+    if (!out || max <= 0)
+        return -1;
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/listeners.list");
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 1 << 20) != 0)
+        return 0;
+    int n = 0;
+    for (const char *p = text; p && *p && n < max;) {
+        int port = atoi(p);
+        if (port > 0 && port <= 65535)
+            out[n++] = (uint16_t)port;
+        p = strchr(p, '\n');
+        p = p ? p + 1 : NULL;
+    }
+    free(text);
     return n;
 }
 
