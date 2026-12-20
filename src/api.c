@@ -462,6 +462,31 @@ static void power_later(http_ctx *c, int reboot)
     reply_ok(c);
 }
 
+static void *rest_thread(void *arg)
+{
+    (void)arg;
+    sleep_ms(800);
+    int rc = plat_rest();
+    log_msg("system: rest mode requested (%d)", rc);
+    __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+static void h_system_rest(http_ctx *c)
+{
+    int none = 0;
+    if (jobs_active(NULL) || !__atomic_compare_exchange_n(&g_power, &none, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+        http_error(c, 409, "error.tasks_running");
+        return;
+    }
+    if (thread_spawn(NULL, PS5T_STACK_SMALL, rest_thread, NULL) != 0) {
+        __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+        http_error(c, 500, "error.out_of_memory");
+        return;
+    }
+    reply_ok(c);
+}
+
 static void h_system_reboot(http_ctx *c)
 {
     if (jobs_active(NULL))
@@ -924,6 +949,7 @@ static const http_route g_routes[] = {
     {"POST", "/api/auth/clear", h_auth_clear},
     {"GET", "/api/toolbox", h_toolbox},
     {"POST", "/api/system/reboot", h_system_reboot},
+    {"POST", "/api/system/rest", h_system_rest},
     {"POST", "/api/system/restart", h_system_restart},
     {"POST", "/api/remoteplay/pin", h_rp_pin},
     {"GET", "/api/remoteplay/confirm", h_rp_confirm},

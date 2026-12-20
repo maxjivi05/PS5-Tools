@@ -104,6 +104,13 @@ int plat_browser_reopen(const char *url)
     return fs_write_atomic(path, url, strlen(url), 0644);
 }
 
+int plat_rest(void)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/rest.marker");
+    return fs_write_atomic(path, "1", 1, 0644);
+}
+
 int plat_power_tick(void)
 {
     char path[PS5T_PATH_MAX];

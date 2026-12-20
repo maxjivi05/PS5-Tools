@@ -97,6 +97,9 @@ object RemotePlay {
         return PairResult.Paired(RpKeys(result.registKey, result.rpKey, result.mac))
     }
 
+    suspend fun rest(host: String, port: Int): Boolean =
+        Http.request("POST", host, port, "/api/system/rest", API_MS, MAX_BODY, HEADERS, "{}".toByteArray())?.code == 200
+
     suspend fun wake(host: String, keys: RpKeys): Boolean = withContext(Dispatchers.IO) {
         RpNative.nativeWake(host, keys.registKey) == 0
     }

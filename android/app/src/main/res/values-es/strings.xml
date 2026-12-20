@@ -124,6 +124,8 @@
     <string name="reach_internet">Internet</string>
     <string name="reach_setup">Configurar</string>
     <string name="reach_rest">Modo de reposo</string>
+    <string name="rest_mode">Modo de reposo</string>
+    <string name="rest_busy">PS5-Tools está ocupado con una transferencia. Vuelve a intentarlo cuando termine.</string>
     <string name="wake">Activar</string>
     <string name="link_pairing">Vinculando…</string>
     <string name="link_paired">Vinculada</string>

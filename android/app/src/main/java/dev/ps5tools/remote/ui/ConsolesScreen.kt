@@ -265,6 +265,7 @@ fun ConsolesScreen(
             onDismiss = { optionsKey = null },
             onPair = { vm.pair(entry) },
             onWake = { entry.saved?.let(vm::wake) },
+            onRest = { entry.saved?.let(vm::rest) },
             onPlay = { entry.saved?.let { onPlay(it.id) } },
             onRemove = { entry.saved?.let { removingId = it.id } },
         )
@@ -350,18 +351,20 @@ private fun RemoteAccessCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConsoleOptionsSheet(entry: HomeEntry, onDismiss: () -> Unit, onPair: () -> Unit, onWake: () -> Unit, onPlay: () -> Unit, onRemove: () -> Unit) {
+private fun ConsoleOptionsSheet(entry: HomeEntry, onDismiss: () -> Unit, onPair: () -> Unit, onWake: () -> Unit, onRest: () -> Unit, onPlay: () -> Unit, onRemove: () -> Unit) {
     val saved = entry.saved
     val canPair = entry.row?.console?.info != null
     val canWake = saved?.rp != null && saved.lanIp != null
     val canPlay = canWake && entry.reach == Reach.LOCAL
+    val canRest = canPlay && entry.row?.console?.info != null
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text(entry.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             val items = listOfNotNull(
                 Triple(R.drawable.ic_gamepad, R.string.remote_play, onPlay).takeIf { canPlay },
                 Triple(R.drawable.ic_link, if (saved?.rp != null) R.string.pair_again else R.string.pair_setup, onPair).takeIf { canPair },
-                Triple(R.drawable.ic_power, R.string.wake, onWake).takeIf { canWake },
+                Triple(R.drawable.ic_power, R.string.wake, onWake).takeIf { canWake && !canRest },
+                Triple(R.drawable.ic_rest, R.string.rest_mode, onRest).takeIf { canRest },
                 Triple(R.drawable.ic_delete, R.string.remove, onRemove).takeIf { saved != null },
             )
             items.forEachIndexed { index, (icon, label, action) ->

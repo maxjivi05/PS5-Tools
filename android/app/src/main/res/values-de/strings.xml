@@ -123,6 +123,8 @@
     <string name="reach_internet">Internet</string>
     <string name="reach_setup">Einrichten</string>
     <string name="reach_rest">Ruhemodus</string>
+    <string name="rest_mode">Ruhemodus</string>
+    <string name="rest_busy">PS5-Tools ist mit einer Übertragung beschäftigt. Versuch es noch einmal, wenn sie fertig ist.</string>
     <string name="wake">Aufwecken</string>
     <string name="link_pairing">Koppeln…</string>
     <string name="link_paired">Gekoppelt</string>

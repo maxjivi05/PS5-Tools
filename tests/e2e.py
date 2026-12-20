@@ -860,7 +860,7 @@ def main():
         check(st["platform"] == "host" and st["cloud"]["configured"] and not st["cloud"]["linked"], "initial status")
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
-        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv", "gdbsrv",
+        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-p2k", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv", "gdbsrv",
                       "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
         saved = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
         roles = {x["id"]: x for x in saved}
@@ -1343,10 +1343,10 @@ def main():
         check(j["state"] == "done" and j["result"]["autoload_synced"] is False, "update without sync %s" % j)
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() != new, "autoloader copy untouched when sync is off")
         c.post("/api/config", {"autoload_sync": True})
-        check(c.get("/api/config")["keep_awake"] == 2, "keep awake defaults to always")
-        check(c.post("/api/config", {"keep_awake": 1})[1]["keep_awake"] == 1, "keep awake can be set to during transfers")
+        check(c.get("/api/config")["keep_awake"] == 1, "keep awake defaults to during transfers")
+        check(c.post("/api/config", {"keep_awake": 2})[1]["keep_awake"] == 2, "keep awake can be set to always")
         check(c.post("/api/config", {"keep_awake": 9})[1]["keep_awake"] == 2, "keep awake is clamped")
-        c.post("/api/config", {"keep_awake": 2})
+        c.post("/api/config", {"keep_awake": 1})
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})
@@ -1638,6 +1638,37 @@ def main():
         check(not c.source("ps5-tools")["current"], "PS5-Tools installed without a recorded version")
         check(c.get("/api/config")["auto_update"] is False and not c.source("ps5-tools")["auto_update"],
               "switching automatic updates off is kept after a restart")
+        rest_marker = os.path.join(root, "rest.marker")
+        check(c.post("/api/system/rest")[0] == 200, "rest mode accepted")
+        check(c.post("/api/system/rest")[0] == 409, "second rest request refused while one is pending")
+        for _ in range(40):
+            if os.path.exists(rest_marker):
+                break
+            time.sleep(0.1)
+        check(os.path.exists(rest_marker) and proc.poll() is None and c.get("/api/status")["ok"],
+              "rest mode is requested and PS5-Tools keeps running")
+        os.remove(rest_marker)
+        check(c.post("/api/system/rest")[0] == 200, "rest mode can be requested again after waking")
+        for _ in range(40):
+            if os.path.exists(rest_marker):
+                break
+            time.sleep(0.1)
+        time.sleep(0.3)
+        check(c.post("/api/system/restart")[0] == 200, "restart before the keep awake migration")
+        proc.wait(timeout=10)
+        cfg = json.load(open(cfgp))
+        cfg["keep_awake"] = 2
+        cfg.pop("keep_awake_chosen", None)
+        json.dump(cfg, open(cfgp, "w"))
+        proc = relaunch()
+        check(c.get("/api/config")["keep_awake"] == 1, "always left over from the old default becomes during transfers")
+        check(c.post("/api/config", {"keep_awake": 2})[0] == 200, "always chosen")
+        check(json.load(open(cfgp)).get("keep_awake_chosen") is True, "a chosen keep awake setting is recorded")
+        check(c.post("/api/system/restart")[0] == 200, "restart after choosing always")
+        proc.wait(timeout=10)
+        proc = relaunch()
+        check(c.get("/api/config")["keep_awake"] == 2, "always chosen by the user is kept after a restart")
+        c.post("/api/config", {"keep_awake": 1})
         c.post("/api/config", {"auto_update": True})
         self_auto(True)
         GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
@@ -1694,6 +1725,7 @@ def main():
             time.sleep(2)
         os.remove(skew)
         check(woke, "after rest mode longer than the update interval, the update check runs soon after waking")
+        check(any("woke from rest mode" in l for l in c.get("/api/log")), "the jump in the wall clock is seen as a wake from rest mode")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

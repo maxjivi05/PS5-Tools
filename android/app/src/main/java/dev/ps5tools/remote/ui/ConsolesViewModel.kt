@@ -230,6 +230,19 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
         }
     }
 
+    fun rest(console: SavedConsole) {
+        val ip = console.lanIp ?: return
+        if (linkJob?.isActive == true) return
+        linkJob = viewModelScope.launch {
+            if (!RemotePlay.rest(ip, console.httpPort)) {
+                _link.value = LinkState(console.name, LinkStage.FAILED, R.string.rest_busy)
+                return@launch
+            }
+            _rows.update { it - ip }
+            _resting.update { it + console.id }
+        }
+    }
+
     fun wake(console: SavedConsole) {
         val ip = console.lanIp ?: return
         val keys = console.rp ?: return
