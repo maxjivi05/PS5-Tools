@@ -15,6 +15,7 @@ import dev.ps5tools.remote.data.Installer
 import dev.ps5tools.remote.data.Orbit
 import dev.ps5tools.remote.data.PairResult
 import dev.ps5tools.remote.data.PayloadBundle
+import dev.ps5tools.remote.data.Power
 import dev.ps5tools.remote.data.RemotePlay
 import dev.ps5tools.remote.data.Route
 import dev.ps5tools.remote.data.RouteKind
@@ -86,6 +87,7 @@ data class ConsoleUi(
     val update: UpdateUi? = null,
     val generation: Int = 0,
     val reconnecting: Boolean = false,
+    val waking: Boolean = false,
 ) {
     val tabs: List<ConsoleTab>
         get() = listOf(ConsoleTab.PS5TOOLS) + services
@@ -117,6 +119,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
     private var fixing: Job? = null
     private val routing = Mutex()
     private var consoleLease: Lease? = null
+    private var wokeAt = 0L
     private val serviceLeases = mutableMapOf<Int, Lease>()
     private val tunnels = mutableMapOf<Pair<Int, Int>, ServiceTunnel>()
     private var peerIp: String? = null
@@ -298,6 +301,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
                 when (now.phase) {
                     Phase.RESOLVING -> continue
                     Phase.UNREACHABLE -> {
+                        wakeIfResting()
                         if (routing.withLock { resolveOnce(keep = false, quiet = true) }) {
                             attempt = 0
                             failures = 0
@@ -321,6 +325,9 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
                         } else {
                             failures++
                             lapsed = true
+                            if (wakeIfResting()) {
+                                failures = ConsoleState.REROUTE_AFTER
+                            }
                             if (ConsoleState.shouldReroute(failures, forced)) {
                                 if (stale || reason == Wake.NETWORK || failures >= ConsoleState.REROUTE_AFTER) _ui.update { it.copy(reconnecting = true) }
                                 if (routing.withLock { resolveOnce(keep = true) }) {
@@ -336,6 +343,34 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun wakeIfResting(): Boolean {
+        val console = store.console(consoleId) ?: return false
+        val ip = console.lanIp ?: return false
+        val keys = console.rp ?: return false
+        val now = System.currentTimeMillis()
+        if (now - wokeAt < WAKE_GAP_MS) return false
+        if (RemotePlay.power(RemotePlay.probe(ip)) != Power.REST) return false
+        wokeAt = now
+        _ui.update { it.copy(waking = true) }
+        try {
+            val wakeUntil = System.currentTimeMillis() + ConsolesViewModel.WAKE_MS
+            var awake = false
+            while (!awake && System.currentTimeMillis() < wakeUntil) {
+                RemotePlay.wake(ip, keys)
+                awake = RemotePlay.awaitAwake(ip, ConsolesViewModel.WAKE_RETRY_MS)
+            }
+            if (!awake) return false
+            val until = System.currentTimeMillis() + ConsolesViewModel.TOOLS_MS
+            while (System.currentTimeMillis() < until) {
+                if (ConsoleProbe.discover(ip, console.httpPort, LAN_TIMEOUT_MS) != null) return true
+                delay(1_000)
+            }
+            return false
+        } finally {
+            _ui.update { it.copy(waking = false) }
         }
     }
 
@@ -583,5 +618,6 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         const val NODE_WAIT_MS = 15_000L
         const val LOGIN_WAIT_MS = 5 * 60_000L
         const val SERVICES_REFRESH_MS = 20_000L
+        const val WAKE_GAP_MS = 90_000L
     }
 }

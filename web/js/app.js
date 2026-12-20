@@ -410,7 +410,7 @@ const App = (() => {
     offline = off;
     document.documentElement.classList.toggle("offline", off);
     let bar = document.getElementById("offline-bar");
-    if (off && !bar) {
+    if (off && !bar && !window.PS5ToolsApp) {
       bar = UI.el("div", { id: "offline-bar", class: "offline-bar", role: "status" }, [UI.icon("globe"), UI.el("span", { text: t("error.offline") })]);
       document.body.appendChild(bar);
     } else if (!off && bar) {

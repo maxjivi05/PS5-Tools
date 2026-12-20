@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -162,7 +164,6 @@ private fun ConsoleBar(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit) 
                         }
                     }
                 }
-                ReconnectMark(ui.reconnecting, compact = false)
                 PlayAction(ui, vm)
                 RouteMark(ui)
                 UpdateAction(ui, vm, compact = false)
@@ -197,7 +198,6 @@ private fun ConsoleRail(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit)
             }
         }
         Spacer(Modifier.weight(1f))
-        ReconnectMark(ui.reconnecting, compact = true)
         PlayAction(ui, vm)
         RouteMark(ui)
         UpdateAction(ui, vm, compact = true)
@@ -205,22 +205,23 @@ private fun ConsoleRail(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit)
 }
 
 @Composable
-private fun ReconnectMark(visible: Boolean, compact: Boolean) {
-    val label = stringResource(R.string.reconnecting)
-    AnimatedVisibility(visible = visible, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+private fun ReconnectMark(visible: Boolean, waking: Boolean, modifier: Modifier) {
+    AnimatedVisibility(visible = visible, modifier = modifier, enter = fadeIn() + slideInVertically { -it }, exit = fadeOut() + slideOutVertically { -it }) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 4.dp).then(if (compact) Modifier.semantics { contentDescription = label } else Modifier),
+            shadowElevation = 6.dp,
         ) {
             Row(
-                Modifier.padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 8.dp else 6.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = LocalContentColor.current)
-                if (!compact) Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.5.dp, color = LocalContentColor.current)
+                SwapText(stringResource(if (waking) R.string.link_waking else R.string.reconnecting)) {
+                    Text(it, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
             }
         }
     }
@@ -295,6 +296,7 @@ private fun ConsoleBody(ui: ConsoleUi, vm: ConsoleViewModel, modifier: Modifier,
         AnimatedVisibility(visible = ui.phase == Phase.UNREACHABLE, enter = fadeIn(tween(220, delayMillis = 60)), exit = fadeOut(tween(120))) {
             Cover { Message(ui.message ?: R.string.error_offline, ui.fix, vm) }
         }
+        ReconnectMark(ui.reconnecting || ui.waking, ui.waking, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
     }
 }
 
