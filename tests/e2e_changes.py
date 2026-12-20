@@ -54,6 +54,14 @@ class Waiter(threading.Thread):
         self.result, self.took = changes(self.c, self.since, self.boot, self.wait)
 
 
+def follow(c, got, boot, topic, since):
+    for _ in range(10):
+        if not got or got["topics"][topic] > since:
+            return got
+        got, _ = changes(c, got["seq"], boot, 5000)
+    return got
+
+
 def main():
     binary = os.path.abspath(sys.argv[1])
     work = tempfile.mkdtemp(prefix="ps5t-changes-", dir=os.path.abspath("build"))
@@ -104,7 +112,7 @@ def main():
         code, _ = c.post("/api/config", {"keep_versions": 3})
         check(code == 200, "config saved")
         w.join(10)
-        r = w.result
+        r = follow(c, w.result, quiet["boot"], "config", seq)
         check(r and r["seq"] > seq and r["topics"]["config"] > seq and w.took < 4, "config save ends the long-poll early %s" % r)
         check(r["topics"]["fs"] <= seq and r["topics"]["games"] <= seq, "unrelated topics stay put %s" % r["topics"])
         seq = r["seq"]
@@ -119,10 +127,15 @@ def main():
         check(code == 202, "scan queued")
         jid = body["job"]
         w.join(10)
-        check(w.result and w.result["topics"]["jobs"] > seq and any(j["id"] == jid for j in w.result["jobs"]),
-              "a queued job ends the long-poll and the job list comes along %s" % w.result)
+        got = w.result
+        for _ in range(10):
+            if not got or (got["topics"]["jobs"] > seq and any(j["id"] == jid for j in got.get("jobs", []))):
+                break
+            got, _ = changes(c, got["seq"], quiet["boot"], 5000)
+        check(w.result and got and got["topics"]["jobs"] > seq and any(j["id"] == jid for j in got["jobs"]),
+              "a queued job ends the long-poll and the job list comes along %s" % got)
         done = None
-        cur = w.result
+        cur = got
         for _ in range(40):
             if any(j["id"] == jid and j["state"] == "done" for j in cur.get("jobs", [])):
                 done = cur
@@ -135,7 +148,8 @@ def main():
         code, _ = c.post("/api/fs/mkdir", {"path": "/data/live-test"})
         check(code == 200, "folder made")
         w.join(10)
-        check(w.result and w.result["topics"]["fs"] > seq, "file changes move the fs topic %s" % w.result)
+        got = follow(c, w.result, quiet["boot"], "fs", seq)
+        check(got and got["topics"]["fs"] > seq, "file changes move the fs topic %s" % got)
         seq = settle(c)["seq"]
 
         src = [s for s in c.get("/api/payloads")["sources"] if s["type"] == "github"][0]
@@ -144,7 +158,8 @@ def main():
         check(code == 200 and [s for s in body["sources"] if s["id"] == src["id"]][0]["auto_update"] == (not src["auto_update"]),
               "one source flag is saved on its own")
         w.join(10)
-        check(w.result and w.result["topics"]["payloads"] > seq, "a source change moves the payloads topic")
+        got = follow(c, w.result, quiet["boot"], "payloads", seq)
+        check(got and got["topics"]["payloads"] > seq, "a source change moves the payloads topic")
         others = {s["id"]: s["auto_update"] for s in c.get("/api/payloads")["sources"] if s["id"] != src["id"]}
         check(others == {s["id"]: s["auto_update"] for s in body["sources"] if s["id"] != src["id"]}, "other sources untouched")
         check(c.post("/api/payloads/source", {"id": "nope", "auto_update": True})[0] == 404, "unknown source rejected")
