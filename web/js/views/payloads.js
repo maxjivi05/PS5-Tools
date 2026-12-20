@@ -148,7 +148,7 @@ function consoleVersion(s) {
 
 function hasUpdate(s) {
   if (!s.latest || s.latest === "url") return false;
-  if (s.current) return s.latest !== s.current.version;
+  if (s.current) return s.id === "ps5-tools" ? cmpVer(s.latest, s.current.version) > 0 : s.latest !== s.current.version;
   if (foreignLoader(s)) return true;
   const v = consoleVersion(s);
   return !!v && cmpVer(s.latest, v) > 0;
