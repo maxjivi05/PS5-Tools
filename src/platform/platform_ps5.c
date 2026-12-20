@@ -165,6 +165,68 @@ int plat_open_browser(const char *url)
     return fn ? fn(url) : -1;
 }
 
+int sceKernelLoadStartModule(const char *, size_t, const void *, uint32_t, const void *, int *);
+int sceUserServiceGetInitialUser(int *);
+int sceUserServiceGetForegroundUser(int *);
+
+#define WEB_PROCESS "SceNKWebProcess"
+#define WEB_CLOSE_WAIT_MS 8000
+
+typedef struct {
+    unsigned int size;
+    uint32_t user;
+} shellui_uri_param;
+
+static int web_process_running(void)
+{
+    plat_proc *procs = calloc(512, sizeof(plat_proc));
+    if (!procs)
+        return -1;
+    int n = plat_proc_list(procs, 512);
+    int found = 0;
+    for (int i = 0; i < n && !found; i++)
+        found = strcmp(procs[i].name, WEB_PROCESS) == 0;
+    free(procs);
+    return n < 0 ? -1 : found;
+}
+
+static int go_home(void)
+{
+    int module = sceKernelLoadStartModule("/system_ex/common_ex/lib/libSceShellUIUtil.sprx", 0, NULL, 0, NULL, NULL);
+    if (module < 0)
+        return -1;
+    int (*init)(void) = (int (*)(void))kernel_dynlib_dlsym(-1, (uint32_t)module, "sceShellUIUtilInitialize");
+    int (*launch)(const char *, shellui_uri_param *) =
+        (int (*)(const char *, shellui_uri_param *))kernel_dynlib_dlsym(-1, (uint32_t)module, "sceShellUIUtilLaunchByUri");
+    if (!init || !launch)
+        return -1;
+    shellui_uri_param param;
+    memset(&param, 0, sizeof(param));
+    param.size = sizeof(param);
+    init();
+    int uid = -1;
+    if (sceUserServiceGetForegroundUser(&uid) != 0 || uid <= 0)
+        sceUserServiceGetInitialUser(&uid);
+    param.user = (uint32_t)uid;
+    return launch("pshomeui:navigateToHome?bootCondition=psButton", &param) == 0 ? 0 : -1;
+}
+
+int plat_browser_reopen(const char *url)
+{
+    if (web_process_running() != 1)
+        return -1;
+    if (go_home() != 0)
+        return -1;
+    int64_t until = now_mono_ms() + WEB_CLOSE_WAIT_MS;
+    while (web_process_running() == 1) {
+        if (now_mono_ms() > until)
+            return -1;
+        sleep_ms(200);
+    }
+    sleep_ms(600);
+    return plat_open_browser(url);
+}
+
 static void appinst_cond_init(void)
 {
     g_appinst_cond_ok = cond_init_mono(&g_appinst_cond) == 0;

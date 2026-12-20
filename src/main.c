@@ -34,6 +34,22 @@ static void on_signal(int sig)
     g_quit = 1;
 }
 
+static void *reopen_browser(void *arg)
+{
+    int port = (int)(intptr_t)arg;
+    char url[64];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/", port);
+    sleep_ms(1500);
+    if (plat_browser_reopen(url) != 0)
+        log_msg("browser: kept the page that ran the jailbreak");
+    return NULL;
+}
+
+static void reopen_browser_soon(int port)
+{
+    thread_spawn(NULL, PS5T_STACK_SMALL, reopen_browser, (void *)(intptr_t)port);
+}
+
 int main(int argc, char **argv)
 {
     int boot_autoload = 0;
@@ -102,8 +118,10 @@ int main(int argc, char **argv)
     toolbox_start();
     plat_boot_mark("toolbox");
     remote_reload();
-    if (boot_autoload)
+    if (boot_autoload) {
         payloads_boot_autoload_submit();
+        reopen_browser_soon(cfg.http_port);
+    }
     plat_boot_mark("ready");
     char port[16];
     snprintf(port, sizeof(port), "%d", cfg.http_port);

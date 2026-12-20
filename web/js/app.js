@@ -445,14 +445,6 @@ const App = (() => {
     API.start();
   }
 
-  function repaintAfterJailbreak() {
-    const q = new URLSearchParams(location.search);
-    if (!q.has("jb")) return;
-    q.delete("jb");
-    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
-    setTimeout(() => location.reload(), 1200);
-  }
-
   async function loadText(pref) {
     for (let i = 0; ; i++) {
       try {
@@ -645,7 +637,6 @@ const App = (() => {
     API.onJobs(renderJobbar);
     const hash = location.hash.replace("#", "");
     await show(hash || "home");
-    repaintAfterJailbreak();
     startLive();
     window.addEventListener("hashchange", () => show(location.hash.replace("#", "")));
     window.__ps5tBack = () => back();

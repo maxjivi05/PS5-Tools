@@ -37,6 +37,7 @@ const char *plat_self_elf(void);
 int plat_reboot(void);
 int plat_power_tick(void);
 int plat_open_browser(const char *url);
+int plat_browser_reopen(const char *url);
 int plat_launcher_port(void);
 int64_t plat_wall_clock(void);
 int plat_uninstall_app(const char *title_id);
