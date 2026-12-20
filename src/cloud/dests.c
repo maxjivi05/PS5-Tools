@@ -1,4 +1,5 @@
 #include "dests.h"
+#include "../core/changes.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -351,6 +352,7 @@ static int store_locked(const cloud_dest *d, int n)
     file_path(path, sizeof(path));
     int rc = b.oom ? -1 : fs_write_atomic(path, b.p, b.len, 0600);
     sb_free(&b);
+    changes_bump(CH_CLOUD);
     return rc;
 }
 

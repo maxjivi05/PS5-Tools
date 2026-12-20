@@ -1,4 +1,5 @@
 #include "config.h"
+#include "changes.h"
 #include "log.h"
 
 #include <pthread.h>
@@ -228,6 +229,7 @@ int config_save(void)
     config_path(path, sizeof(path), "config.json");
     int rc = b.oom ? -1 : fs_write_atomic(path, b.p, b.len, 0600);
     sb_free(&b);
+    changes_bump(CH_CONFIG);
     return rc;
 }
 

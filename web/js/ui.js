@@ -92,17 +92,25 @@ const UI = (() => {
     const o = opts || {};
     const visible = items.filter(it => !it.when || it.when(ctx));
     if (!visible.length) return null;
-    return el("div", { class: "menu" + (o.vertical ? " menu-v" : "") },
+    return el("div", { class: "menu" + (o.vertical ? " menu-v" : "") + (o.squeeze ? " menu-squeeze" : "") },
       visible.map(it => {
         const disabled = it.disabledWhen ? it.disabledWhen(ctx) : false;
-        if (it.compact) return iconButton(it.icon, t(it.key, it.args), () => it.action(ctx), { disabled, variant: it.variant });
-        return button(t(it.key, it.args), () => it.action(ctx), { icon: it.icon, variant: it.variant, small: o.small, disabled });
+        const label = t(it.key, it.args);
+        const b = it.compact ? iconButton(it.icon, label, () => it.action(ctx), { disabled, variant: it.variant })
+          : button(label, () => it.action(ctx), { icon: it.icon, variant: it.variant, small: o.small, disabled });
+        b.dataset.k = it.key;
+        if (o.squeeze && !it.compact) {
+          b.setAttribute("aria-label", label);
+          b.title = label;
+        }
+        return b;
       }));
   }
 
   function card(title, body, opts) {
     const o = opts || {};
-    return el("section", { class: "card" + (o.class ? " " + o.class : "") }, [
+    const key = o.key || title;
+    return el("section", { class: "card" + (o.class ? " " + o.class : ""), "data-key": key || null }, [
       title ? el("header", { class: "card-head" }, [
         o.icon ? icon(o.icon) : null,
         el("h2", { text: title }),
@@ -121,14 +129,34 @@ const UI = (() => {
     return el("label", { class: "field" }, [el("span", { class: "field-label", text: label }), input]);
   }
 
+  function dirty(node) {
+    const host = node && node.closest ? node.closest(".card") : null;
+    if (host) host.dataset.dirty = "1";
+  }
+
+  function clean(node) {
+    const host = node && node.closest ? node.closest(".card") : null;
+    if (host) delete host.dataset.dirty;
+  }
+
   function input(value, attrs) {
-    return el("input", Object.assign({ class: "input", value: value === undefined ? "" : value }, attrs || {}));
+    const n = el("input", Object.assign({ class: "input", value: value === undefined ? "" : value }, attrs || {}));
+    n.addEventListener("input", () => dirty(n));
+    return n;
   }
 
   function select(options, value, attrs) {
     const s = el("select", Object.assign({ class: "input" }, attrs || {}),
       options.map(o => el("option", { value: o.value, text: o.label })));
     s.value = String(value);
+    const open = () => { s.dataset.open = "1"; };
+    const shut = () => { delete s.dataset.open; };
+    s.addEventListener("pointerdown", open);
+    s.addEventListener("keydown", ev => {
+      if (ev.key === "Enter" || ev.key === " ") open();
+    });
+    s.addEventListener("change", shut);
+    s.addEventListener("blur", shut);
     return s;
   }
 
@@ -140,7 +168,8 @@ const UI = (() => {
 
   function row(main, sub, right, opts) {
     const o = opts || {};
-    return el("div", { class: "row" + (o.class ? " " + o.class : "") }, [
+    const key = o.key || main;
+    return el("div", { class: "row" + (o.class ? " " + o.class : ""), "data-key": key || null }, [
       o.media || null,
       el("div", { class: "row-main" }, [el("div", { class: "row-title", text: main }), sub ? el("div", { class: "row-sub", text: sub }) : null]),
       right ? el("div", { class: "row-right" }, right) : null
@@ -305,9 +334,51 @@ const UI = (() => {
     return d.toLocaleString(I18N.lang);
   }
 
-  function empty(message) {
-    return el("p", { class: "empty", text: message });
+  function empty(message, iconName) {
+    return el("div", { class: "empty" + (iconName ? " empty-icon" : "") }, [iconName ? icon(iconName) : null, el("span", { text: message })]);
   }
 
-  return { el, clear, icon, button, iconButton, menu, card, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, closeTopDialog, topDialog };
+  const thumbs = new Map();
+
+  function initials(name) {
+    return String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  }
+
+  function thumb(title, name) {
+    const src = "/api/icon?title=" + encodeURIComponent(title);
+    const known = thumbs.get(title);
+    if (known === true) return el("img", { class: "thumb", alt: "", src });
+    const box = el("span", { class: "thumb thumb-fallback", text: initials(name || title) });
+    if (known === false) return box;
+    const img = el("img", { class: "thumb", alt: "", src });
+    img.addEventListener("load", () => {
+      thumbs.set(title, true);
+      let tries = 30;
+      const swap = () => {
+        if (box.isConnected) box.replaceWith(img);
+        else if (--tries > 0) requestAnimationFrame(swap);
+      };
+      swap();
+    });
+    img.addEventListener("error", () => thumbs.set(title, false));
+    return box;
+  }
+
+  function hash(v) {
+    const str = typeof v === "string" ? v : JSON.stringify(v);
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+
+  function list(items) {
+    try {
+      if (window.Intl && typeof Intl.ListFormat === "function") return new Intl.ListFormat(I18N.lang, { style: "long", type: "conjunction" }).format(items);
+    } catch (e) {
+      return items.join(", ");
+    }
+    return items.join(", ");
+  }
+
+  return { el, clear, icon, button, iconButton, menu, card, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
 })();

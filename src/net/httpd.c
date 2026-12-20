@@ -16,7 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_CONN 16
+#define MAX_CONN 32
 #define MAX_HEADER 8192
 #define MAX_BODY (1 << 20)
 #define HEADER_DEADLINE_MS 20000

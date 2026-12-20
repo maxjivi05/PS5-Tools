@@ -1,6 +1,7 @@
 #include "payloads.h"
 #include "services.h"
 #include "../core/arc.h"
+#include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/fspolicy.h"
 #include "../core/i18n.h"
@@ -1156,6 +1157,7 @@ static int save_sources_locked(void)
     config_path(path, sizeof(path), "payloads.json");
     int rc = b.oom ? -1 : fs_write_atomic(path, b.p, b.len, 0644);
     sb_free(&b);
+    changes_bump(CH_PAYLOADS);
     return rc;
 }
 
@@ -1324,8 +1326,59 @@ int payloads_set_sources(const jval *arr, char *err, size_t cap)
     return rc;
 }
 
+int payloads_patch_source(const jval *o, char *err, size_t cap)
+{
+    const char *id = json_str(o, "id", "");
+    const jval *au = json_get(o, "auto_update"), *ex = json_get(o, "experimental"), *pk = json_get(o, "picked");
+    if ((au && au->t != J_BOOL) || (ex && ex->t != J_BOOL) || (pk && pk->t != J_BOOL) || (!au && !ex && !pk)) {
+        str_copy(err, cap, "error.bad_request");
+        return -1;
+    }
+    pthread_mutex_lock(&g_lock);
+    pl_source *s = NULL;
+    for (int i = 0; i < g_nsrc; i++)
+        if (strcmp(g_src[i].id, id) == 0)
+            s = &g_src[i];
+    int rc = -1;
+    if (!s) {
+        str_copy(err, cap, "error.not_found");
+    } else if (ex && ex->b && strcmp(s->type, "github") != 0) {
+        str_copy(err, cap, "error.invalid_source");
+    } else if (pk && !s->group[0]) {
+        str_copy(err, cap, "error.invalid_source");
+    } else {
+        if (au)
+            s->auto_update = au->b;
+        if (ex && s->experimental != ex->b) {
+            s->experimental = ex->b;
+            s->latest_actions = 0;
+        }
+        if (pk && pk->b) {
+            char grp[sizeof(s->group)];
+            str_copy(grp, sizeof(grp), s->group);
+            for (int i = 0; i < g_nsrc; i++)
+                if (strcmp(g_src[i].group, grp) == 0)
+                    g_src[i].active = &g_src[i] == s;
+        } else if (pk) {
+            s->active = 0;
+        }
+        rc = save_sources_locked();
+        if (rc != 0)
+            str_copy(err, cap, "error.save_failed");
+    }
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+
 static int64_t g_next_probe;
 static int64_t g_probe_quiet;
+
+static void elfldr_seen_locked(int up)
+{
+    if (g_elfldr_up != up)
+        changes_bump(CH_PAYLOADS);
+    g_elfldr_up = up;
+}
 
 #define SEND_QUIET_SECS 90
 
@@ -1443,8 +1496,8 @@ static void *monitor(void *arg)
         int due = 0;
         pthread_mutex_lock(&g_lock);
         if (probe) {
-            g_elfldr_up = up;
-            g_next_probe = now + 60;
+            elfldr_seen_locked(up);
+            g_next_probe = now + (changes_watched() ? 10 : 60);
         }
         int64_t wall = plat_wall_clock(), every = (int64_t)c.update_interval_h * 3600;
         if (!g_next_auto) {
@@ -2592,6 +2645,7 @@ static void mark_restart(const char *id)
     else
         g_restart_console = 1;
     pthread_mutex_unlock(&g_lock);
+    changes_bump(CH_PAYLOADS);
 }
 
 static int pin_for(const char *id, const char *want, const char *resolved, job *j)
@@ -3060,6 +3114,8 @@ static int connect_timeout(int fd, const struct sockaddr *sa, socklen_t len, int
             socklen_t el = sizeof(e);
             if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &el) == 0 && e == 0)
                 rc = 0;
+            else if (e)
+                errno = e;
         }
     }
     if (rc != 0 || fcntl(fd, F_SETFL, fl) != 0)
@@ -3080,15 +3136,24 @@ static int elfldr_connect(void)
     hints.ai_socktype = SOCK_STREAM;
     char port[8];
     snprintf(port, sizeof(port), "%d", c.elfldr_port);
-    int fd = -1;
+    int fd = -1, refused = 0;
     if (getaddrinfo(c.elfldr_host, port, &hints, &res) == 0 && res) {
         fd = socket(AF_INET, SOCK_STREAM, 0);
         if (fd >= 0 && connect_timeout(fd, res->ai_addr, res->ai_addrlen, 3000) != 0) {
+            refused = errno == ECONNREFUSED;
             close(fd);
             fd = -1;
         }
         freeaddrinfo(res);
     }
+    pthread_mutex_lock(&g_lock);
+    if (fd >= 0 || refused) {
+        elfldr_seen_locked(fd >= 0);
+    } else {
+        g_next_probe = 0;
+        pthread_cond_broadcast(&g_cond);
+    }
+    pthread_mutex_unlock(&g_lock);
     return fd;
 }
 

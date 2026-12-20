@@ -2,6 +2,7 @@
 #include "ftpd.h"
 #include "sshd.h"
 #include "../core/auth.h"
+#include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/vfs.h"
@@ -92,6 +93,7 @@ static void *client_main(void *arg)
     pthread_mutex_unlock(&s->lock);
     if (fd >= 0)
         close(fd);
+    changes_bump_quiet(CH_TOOLBOX);
     return NULL;
 }
 
@@ -221,6 +223,8 @@ static void *accept_main(void *arg)
             pthread_cond_broadcast(&s->cond);
             pthread_mutex_unlock(&s->lock);
             close(fd);
+        } else {
+            changes_bump_quiet(CH_TOOLBOX);
         }
     }
     return NULL;
@@ -352,11 +356,14 @@ void tb_human_size(char *out, size_t cap, uint64_t v)
 static void set_state(tb_state *st, int enabled, int running, int port, const char *err)
 {
     pthread_mutex_lock(&g_st_lock);
+    int moved = st->enabled != enabled || st->running != running || st->port != port || strcmp(st->error, err ? err : "") != 0;
     st->enabled = enabled;
     st->running = running;
     st->port = port;
     str_copy(st->error, sizeof(st->error), err ? err : "");
     pthread_mutex_unlock(&g_st_lock);
+    if (moved)
+        changes_bump_quiet(CH_TOOLBOX);
 }
 
 static int g_retry;

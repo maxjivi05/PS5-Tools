@@ -35,38 +35,46 @@ const Dests = (() => {
     return r.destinations;
   }
 
-  function flip(host, render) {
-    const before = new Map();
-    host.querySelectorAll("[data-dest]").forEach(n => before.set(n.dataset.dest, n.getBoundingClientRect().top));
-    render();
-    if (window.Motion && Motion.reduced()) return;
-    host.querySelectorAll("[data-dest]").forEach(n => {
-      const was = before.get(n.dataset.dest);
-      if (was === undefined) {
-        n.animate([{ opacity: 0, transform: "scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" });
-        return;
-      }
-      const dy = was - n.getBoundingClientRect().top;
-      if (dy) n.animate([{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
-    });
-  }
-
   function card(ctx, onChange) {
     let list = ((ctx.status.cloud || {}).destinations || []).slice();
+    let confirmed = list;
+    let issued = 0;
+    let inflight = 0;
+    let chain = Promise.resolve();
     const host = el("div", { class: "stack dests" });
-    const commit = async next => {
-      const prev = list;
+    let box = null;
+    const mark = () => {
+      if (!box) return;
+      if (inflight) box.dataset.liveKeep = "1";
+      else delete box.dataset.liveKeep;
+      box.dataset.sig = UI.hash(list.map(strip));
+    };
+    const commit = next => {
+      const id = ++issued;
       list = next;
-      flip(host, draw);
-      try {
-        list = await save(next);
-        flip(host, draw);
-        if (onChange) onChange(list);
-      } catch (e) {
-        list = prev;
-        flip(host, draw);
+      inflight++;
+      mark();
+      Motion.flip(host, draw);
+      const run = chain.then(() => save(next));
+      chain = run.catch(() => null);
+      return run.then(saved => {
+        inflight--;
+        confirmed = saved;
+        if (id === issued) {
+          list = saved;
+          Motion.flip(host, draw);
+          if (onChange) onChange(list);
+        }
+        mark();
+      }, e => {
+        inflight--;
+        if (id === issued) {
+          list = confirmed;
+          Motion.flip(host, draw);
+        }
+        mark();
         throw e;
-      }
+      });
     };
     const move = (i, by) => {
       const next = list.slice();
@@ -76,26 +84,32 @@ const Dests = (() => {
     };
     const draw = () => {
       UI.clear(host);
-      if (!list.length) host.appendChild(UI.empty(t("dests.none")));
+      if (!list.length) host.appendChild(UI.empty(t("dests.none"), "upload"));
       list.forEach((d, i) => {
-        const on = UI.toggle(d.enabled, { "aria-label": t("dests.enabled") });
+        const on = UI.toggle(d.enabled, { "aria-label": t("dests.enabled"), "data-k": "on" });
         on.addEventListener("change", () => commit(list.map((x, k) => k === i ? Object.assign({}, x, { enabled: on.checked }) : x)).catch(e => UI.toast(UI.errorText(e), "error")));
         const order = el("span", { class: "dest-order", text: String(i + 1) });
-        const row = UI.row(label(d), detail(d), [
-          UI.iconButton("up", t("dests.move_up"), () => move(i, -1), { disabled: i === 0 }),
-          UI.iconButton("down", t("dests.move_down"), () => move(i, 1), { disabled: i === list.length - 1 }),
-          UI.iconButton("edit", t("common.edit"), () => edit(d, list, commit)),
-          on
-        ], { class: "dest-row" + (d.enabled ? "" : " dest-off"), media: el("div", { class: "dest-media" }, [UI.icon(ICONS[d.type] || "cloud"), order]) });
-        row.dataset.dest = d.id;
-        host.appendChild(row);
+        const up = UI.iconButton("up", t("dests.move_up"), () => move(i, -1), { disabled: i === 0 });
+        const down = UI.iconButton("down", t("dests.move_down"), () => move(i, 1), { disabled: i === list.length - 1 });
+        const edt = UI.iconButton("edit", t("common.edit"), () => edit(d, () => list, commit));
+        up.dataset.k = "up";
+        down.dataset.k = "down";
+        edt.dataset.k = "edit";
+        host.appendChild(UI.row(label(d), detail(d), [up, down, edt, on], {
+          key: d.id,
+          class: "dest-row" + (d.enabled ? "" : " dest-off"),
+          media: el("div", { class: "dest-media" }, [UI.icon(ICONS[d.type] || "cloud"), order])
+        }));
       });
+      mark();
     };
     draw();
-    return UI.card(t("dests.title"), host, {
+    box = UI.card(t("dests.title"), host, {
       icon: "upload",
-      actions: UI.menu([{ key: "dests.add", icon: "plus", variant: "primary", disabledWhen: () => list.length >= 8, action: () => edit(null, list, commit) }], ctx)
+      actions: UI.menu([{ key: "dests.add", icon: "plus", variant: "primary", disabledWhen: () => list.length >= 8, action: () => edit(null, () => list, commit) }], ctx)
     });
+    mark();
+    return box;
   }
 
   function form(d, list) {
@@ -179,14 +193,14 @@ const Dests = (() => {
     return { body, value };
   }
 
-  async function edit(d, list, commit) {
-    const f = form(d, list);
+  async function edit(d, current, commit) {
+    const f = form(d, current());
     const actions = [{ key: "common.cancel", value: null }];
     if (d) {
       actions.unshift({
         key: "common.remove", variant: "danger", icon: "trash", run: async () => {
           if (!(await UI.confirm(t("dests.remove_title"), t("dests.remove_message", { name: label(d) }), "common.remove", "danger"))) return false;
-          await commit(list.filter(x => x.id !== d.id));
+          await commit(current().filter(x => x.id !== d.id));
           return true;
         }
       });
@@ -195,7 +209,7 @@ const Dests = (() => {
       key: "common.save", variant: "primary", icon: "check", run: async () => {
         const v = f.value();
         if (!v.id) v.id = "new";
-        await commit(d ? list.map(x => x.id === d.id ? v : x) : list.concat([v]));
+        await commit(d ? current().map(x => x.id === d.id ? v : x) : current().concat([v]));
         UI.toast(t("common.saved"), "ok");
         return true;
       }

@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "features/services.h"
 #include "features/backup.h"
+#include "features/live.h"
 #include "features/payloads.h"
 #include "features/remote.h"
 #include "features/savedata.h"
@@ -88,6 +89,7 @@ int main(int argc, char **argv)
     https_init();
     plat_boot_mark("http");
     jobs_start();
+    live_start();
     plat_boot_mark("jobs");
     payloads_init();
     payloads_set_restart_hook(api_restart_self);
@@ -113,6 +115,7 @@ int main(int argc, char **argv)
     }
     int power = api_power_action();
     log_msg("shutting down");
+    live_stop();
     httpd_stop();
     remote_stop();
     services_stop();

@@ -88,6 +88,7 @@ const Nav = (() => {
     } else if (cur.tagName === "INPUT" || cur.tagName === "TEXTAREA") {
       cur.focus();
     } else if (cur.tagName === "SELECT") {
+      cur.dataset.open = "1";
       try { cur.showPicker(); } catch (e) { cur.click(); }
     } else {
       cur.click();

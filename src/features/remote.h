@@ -10,6 +10,7 @@ int remote_logout(void);
 int remote_reauth(void);
 int remote_orbit_available(void);
 void remote_status_json(sbuf *b);
+void remote_state_json(sbuf *b);
 void remote_discover_json(sbuf *b, const char *version);
 
 #endif

@@ -1,5 +1,6 @@
 #include "api.h"
 #include "core/auth.h"
+#include "core/changes.h"
 #include "core/config.h"
 #include "core/jobs.h"
 #include "core/json.h"
@@ -130,6 +131,14 @@ static void h_status(http_ctx *c)
         if (i)
             sb_putc(&b, ',');
         sb_json_str(&b, running[i]);
+    }
+    sb_puts(&b, "],\"running_names\":[");
+    for (int i = 0; i < nr; i++) {
+        char name[128];
+        titles_name(running[i], name, sizeof(name));
+        if (i)
+            sb_putc(&b, ',');
+        sb_json_str(&b, name);
     }
     sb_puts(&b, "],\"cloud\":");
     cloud_status_json(&b);
@@ -376,6 +385,50 @@ static void h_payloads_sources(http_ctx *c)
         h_payloads(c);
 }
 
+static void h_payloads_source(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    char err[64] = "";
+    int rc = payloads_patch_source(o, err, sizeof(err));
+    json_free(o);
+    if (rc != 0)
+        http_error(c, strcmp(err, "error.not_found") == 0 ? 404 : strcmp(err, "error.save_failed") == 0 ? 500 : 400, err);
+    else
+        h_payloads(c);
+}
+
+static void h_changes(http_ctx *c)
+{
+    char v[24] = "", boot[24] = "", w[16] = "";
+    http_query(c, "since", v, sizeof(v));
+    http_query(c, "boot", boot, sizeof(boot));
+    http_query(c, "wait", w, sizeof(w));
+    uint64_t since = strtoull(v, NULL, 10);
+    long ms = w[0] ? strtol(w, NULL, 10) : CHANGES_WAIT_MS;
+    if (ms < 0 || ms > CHANGES_WAIT_MS)
+        ms = CHANGES_WAIT_MS;
+    int same = !boot[0] || strcmp(boot, changes_boot()) == 0;
+    int waited = 0;
+    if (since && same && ms > 0 && since <= changes_seq() && changes_enter()) {
+        waited = 1;
+        changes_wait(since, ms, c->fd);
+        changes_leave();
+    }
+    sbuf b;
+    sb_init(&b);
+    int jobs = 0;
+    changes_topics_json(&b, same ? since : 0, &jobs);
+    sb_printf(&b, ",\"waited\":%s", waited ? "true" : "false");
+    if (jobs) {
+        sb_puts(&b, ",\"jobs\":");
+        jobs_to_json(&b, 0);
+    }
+    sb_putc(&b, '}');
+    send_sbuf(c, &b);
+}
+
 static int g_power;
 
 int api_power_action(void)
@@ -542,6 +595,7 @@ static void h_github_token(http_ctx *c)
 static void h_github_unlink(http_ctx *c)
 {
     github_unlink();
+    changes_bump(CH_GITHUB);
     reply_ok(c);
 }
 
@@ -624,6 +678,7 @@ static void h_auth_account(http_ctx *c)
         return;
     }
     toolbox_reload();
+    changes_bump(CH_AUTH);
     char tok[AUTH_TOKEN_LEN + 1];
     auth_session_create(tok);
     session_cookie(c, tok, 7 * 24 * 3600);
@@ -650,6 +705,7 @@ static void h_auth_clear(http_ctx *c)
     json_free(off);
     auth_clear();
     toolbox_reload();
+    changes_bump(CH_AUTH);
     reply_ok(c);
 }
 
@@ -830,6 +886,7 @@ static const http_route g_routes[] = {
     {"GET", "/api/config", h_config_get},
     {"POST", "/api/config", h_config_set},
     {"GET", "/api/jobs", h_jobs},
+    {"GET", "/api/changes", h_changes},
     {"POST", "/api/jobs/cancel", h_job_cancel},
     {"POST", "/api/saves/scan", h_saves_scan},
     {"GET", "/api/cloud/status", h_cloud_status},
@@ -846,6 +903,7 @@ static const http_route g_routes[] = {
     {"POST", "/api/backup/destinations/test", h_dests_test},
     {"GET", "/api/payloads", h_payloads},
     {"POST", "/api/payloads/sources", h_payloads_sources},
+    {"POST", "/api/payloads/source", h_payloads_source},
     {"POST", "/api/payloads/check", h_payloads_check},
     {"POST", "/api/payloads/update", h_payloads_update},
     {"POST", "/api/payloads/versions", h_payloads_versions},

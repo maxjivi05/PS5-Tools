@@ -49,14 +49,6 @@ const Accounts = (() => {
     });
   }
 
-  function thumb(r) {
-    const initials = (r.name || r.title).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-    const box = el("span", { class: "thumb thumb-fallback", text: initials });
-    const img = el("img", { class: "thumb", alt: "", loading: "lazy", src: "/api/icon?title=" + encodeURIComponent(r.title) });
-    img.addEventListener("load", () => box.replaceWith(img));
-    return box;
-  }
-
   async function recentCard(ctx, limit) {
     let list = [];
     try {
@@ -65,8 +57,8 @@ const Accounts = (() => {
       list = [];
     }
     const rows = list.map(r => UI.row(r.name, [r.user, UI.ago(r.when), r.error ? UI.errorText({ key: r.error }) : UI.bytes(r.size)].join(" · "),
-      r.error ? UI.badge(t("recent.failed"), "err") : r.live ? UI.badge(t("recent.live"), "info") : null, { media: thumb(r), class: "row-keep" }));
-    return UI.card(t("recent.title"), rows.length ? rows : UI.empty(t("recent.none")), {
+      r.error ? UI.badge(t("recent.failed"), "err") : r.live ? UI.badge(t("recent.live"), "info") : null, { media: UI.thumb(r.title, r.name), class: "row-keep", key: r.title + "@" + r.when }));
+    return UI.card(t("recent.title"), rows.length ? rows : UI.empty(t("recent.none"), "restore"), {
       icon: "restore",
       actions: UI.menu([{ key: "home.open_saves", icon: "cloud", when: () => ctx.ready && limit < 40, action: () => App.show("saves") }], ctx)
     });

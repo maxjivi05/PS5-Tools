@@ -2,15 +2,20 @@
 
 App.register({
   id: "payloads",
-  liveMs: 15000,
   key: "nav.payloads",
   icon: "chip",
+  topics: ["payloads", "config", "github"],
+  skeleton: { grid: [6, 3, 5, 2, 3] },
   async render(root, ctx, life) {
     const el = UI.el;
     const [data, autoload, procs, tile] = await Promise.all([API.get("/api/payloads"), API.get("/api/autoload"), API.get("/api/payloads/processes"), API.get("/api/system/tile").catch(() => null)]);
     if (!life.isCurrent()) return;
+    const configs = new Map(await Promise.all(data.sources.filter(s => s.config && (!s.group || s.active)).map(s =>
+      API.get("/api/payloads/config?id=" + encodeURIComponent(s.id)).then(r => [s.id, r], e => [s.id, { error: e }]))));
+    if (!life.isCurrent()) return;
     ctx.elfldr = data.elfldr;
-    const rerender = () => App.reload({ keepFocus: true });
+    PAYLOAD_SOURCES = data.sources;
+    const rerender = () => App.reload();
     const updates = data.sources.filter(s => s.current && hasUpdate(s));
 
 
@@ -37,7 +42,7 @@ App.register({
         el("span", { class: "grow", text: t("payloads.elfldr", { host: ctx.config.elfldr_host, port: ctx.config.elfldr_port }) }),
         data.elfldr ? UI.badge(t("status.online"), "ok") : UI.badge(t("status.offline"), "err")
       ]),
-      el("label", { class: "field field-inline", style: "margin-top:16px" }, [el("span", { text: t("payloads.auto_update") }), autoAll]),
+      el("label", { class: "field field-inline mt-lg" }, [el("span", { text: t("payloads.auto_update") }), autoAll]),
       UI.field(t("payloads.auto_interval"), interval),
       el("label", { class: "field field-inline" }, [el("span", { text: t("payloads.autoload_sync") }), syncAll])
     ], {
@@ -53,8 +58,8 @@ App.register({
       el("h2", { class: "section-title", text: t("payloads.sources") }),
       UI.button(t("payloads.add"), () => editSource(data.sources, null).then(rerender), { icon: "plus", small: true, variant: "ghost" })
     ]));
-    root.appendChild(el("div", { class: "grid" }, sortSources(data.sources.filter(s => !s.group || s.active)).map(s => sourceCard(s, data.sources, ctx, rerender))));
-    root.appendChild(el("div", { class: "menu", style: "margin-top:16px" }, UI.button(t("payloads.reset"), () => resetSources().then(rerender), { variant: "ghost", icon: "undo", small: true })));
+    root.appendChild(el("div", { class: "grid" }, sortSources(data.sources.filter(s => !s.group || s.active)).map(s => sourceCard(s, data.sources, ctx, rerender, configs.get(s.id)))));
+    root.appendChild(el("div", { class: "menu mt-lg" }, UI.button(t("payloads.reset"), () => resetSources().then(rerender), { variant: "ghost", icon: "undo", small: true })));
   }
 });
 
@@ -63,8 +68,8 @@ function runningCard(sources, procs) {
   const list = (procs && procs.processes) || [];
   const nameOf = id => (sources.find(s => s.id === id) || { name: "" }).name;
   return UI.card(t("payloads.running_list"), list.length
-    ? el("div", { class: "stack" }, list.map(p => UI.row(p.source ? nameOf(p.source) : p.name, p.name + " · " + t("payloads.pid", { pid: p.pid }), UI.badge(t("payloads.running"), "ok"))))
-    : UI.empty(t("payloads.none_running")), { icon: "server" });
+    ? el("div", { class: "stack" }, list.map(p => UI.row(p.source ? nameOf(p.source) : p.name, p.name + " · " + t("payloads.pid", { pid: p.pid }), UI.badge(t("payloads.running"), "ok"), { key: String(p.pid) })))
+    : UI.empty(t("payloads.none_running"), "server"), { icon: "server" });
 }
 
 function stateBadge(s) {
@@ -81,9 +86,9 @@ async function stopPayload(s) {
   return true;
 }
 
-function configBlock(s, ctx) {
+function configBlock(s, ctx, res) {
   const el = UI.el;
-  const box = el("div", { class: "stack", style: "margin-top:14px" });
+  const box = el("div", { class: "stack mt" });
   let notice = null;
   const showNotice = () => {
     if (notice) return;
@@ -94,7 +99,9 @@ function configBlock(s, ctx) {
     ]);
     box.insertBefore(notice, box.firstChild);
   };
-  API.get("/api/payloads/config?id=" + encodeURIComponent(s.id)).then(res => {
+  if (!res || res.error) {
+    box.appendChild(el("p", { class: "muted", text: UI.errorText(res && res.error) }));
+  } else {
     (res.entries || []).forEach(e => {
       const sw = UI.toggle(e.value === 1, { "aria-label": e.key });
       sw.addEventListener("change", () => {
@@ -107,7 +114,7 @@ function configBlock(s, ctx) {
       });
       box.appendChild(el("label", { class: "field field-inline" }, [el("span", { text: e.key }), sw]));
     });
-  }).catch(err => box.appendChild(el("p", { class: "muted", text: UI.errorText(err) })));
+  }
   return el("div", {}, [el("h3", { class: "field-label", text: t("payloads.settings") }), box]);
 }
 
@@ -176,6 +183,7 @@ async function installJob(s, body) {
   const tracker = UI.stages(stagesFor(s));
   host.insertBefore(tracker.node, host.firstChild);
   card.classList.add("card-busy");
+  card.dataset.liveKeep = "1";
   card.scrollIntoView({ block: "nearest", behavior: window.Motion && Motion.reduced() ? "auto" : "smooth" });
   try {
     const res = await API.runJob("/api/payloads/update", body, j => tracker.set(j.msg, j.pct));
@@ -188,6 +196,7 @@ async function installJob(s, body) {
     throw e;
   } finally {
     card.classList.remove("card-busy");
+    delete card.dataset.liveKeep;
   }
 }
 
@@ -217,14 +226,15 @@ function shortSha(s) {
 const ROLE_KEYS = { kernel: "payloads.role_kernel", daemon: "payloads.role_daemon", oneshot: "payloads.role_oneshot" };
 const TYPE_KEYS = { github: "payloads.type_github", actions: "payloads.type_actions", url: "payloads.type_url" };
 
+let PAYLOAD_SOURCES = [];
+
 function sourcePicker(s, all, rerender) {
   const members = s.group ? all.filter(x => x.group === s.group) : [];
   if (members.length < 2) return null;
   const pick = UI.select(members.map(m => ({ value: m.id, label: m.name })), s.id, { class: "input source-pick", "aria-label": t("payloads.source") });
   pick.addEventListener("change", () => {
-    const list = all.map(x => (x.group === s.group ? Object.assign({}, x, { picked: x.id === pick.value }) : x));
     pick.disabled = true;
-    API.post("/api/payloads/sources", list.map(stripSource))
+    API.post("/api/payloads/source", { id: pick.value, picked: true })
       .then(() => API.runJob("/api/payloads/check").catch(() => null))
       .then(rerender)
       .catch(e => {
@@ -236,7 +246,7 @@ function sourcePicker(s, all, rerender) {
   return pick;
 }
 
-function sourceCard(s, all, ctx, rerender) {
+function sourceCard(s, all, ctx, rerender, config) {
   const el = UI.el;
   const where = s.type === "url" ? s.url
     : s.type === "actions" ? s.repo + (s.branch ? " · " + s.branch : "") + " · " + (s.artifact || "*")
@@ -274,8 +284,9 @@ function sourceCard(s, all, ctx, rerender) {
   if (s.latest) kv.push(el("dt", { text: t("payloads.latest") }), el("dd", { text: s.latest === "url" ? t("payloads.direct_url") : s.latest }));
   if (s.check_error) kv.push(el("dt", { text: t("payloads.check_error") }), el("dd", { text: UI.errorText({ key: s.check_error }) }));
   const saveFlag = (key, input, after) => {
-    const list = all.map(x => (x.id === s.id ? Object.assign({}, x, { [key]: input.checked }) : x));
-    return API.post("/api/payloads/sources", list.map(stripSource)).then(() => {
+    const body = { id: s.id };
+    body[key] = input.checked;
+    return API.post("/api/payloads/source", body).then(() => {
       s[key] = input.checked;
       UI.toast(t("common.saved"), "ok");
       if (after) return after();
@@ -291,7 +302,7 @@ function sourceCard(s, all, ctx, rerender) {
   const onBoot = s.kind !== "files" ? UI.toggle((ctx.config.autoload || []).some(x => x.id === s.id || (s.group && all.some(y => y.id === x.id && y.group === s.group))), { "aria-label": t("payloads.autoload_this") }) : null;
   if (onBoot) onBoot.addEventListener("change", () => API.runJob("/api/autoload/toggle", { id: s.id, on: onBoot.checked }).then(() => {
     UI.toast(t("common.saved"), "ok");
-    return App.reload({ keepFocus: true });
+    return App.reload();
   }).catch(e => {
     onBoot.checked = !onBoot.checked;
     UI.toast(UI.errorText(e), "error");
@@ -305,11 +316,11 @@ function sourceCard(s, all, ctx, rerender) {
   const card = UI.card(s.group && all.filter(x => x.group === s.group).length > 1 ? s.group : s.name, [
     el("dl", { class: "kv" }, kv),
     notes,
-    s.config ? configBlock(s, ctx) : null,
-    el("label", { class: "field field-inline", style: "margin:14px 0 0" }, [el("span", { text: t("payloads.auto_this") }), auto]),
-    onBoot ? el("label", { class: "field field-inline", style: "margin:10px 0 0" }, [el("span", { text: t("payloads.autoload_this") }), onBoot]) : null,
-    exp ? el("label", { class: "field field-inline", style: "margin:10px 0 0" }, [el("span", { text: t("payloads.experimental") }), exp]) : null
-  ], { icon: s.kind === "files" ? "archive" : "chip", badge, actions: UI.menu(items, ctx, { small: true }) });
+    s.config ? configBlock(s, ctx, config) : null,
+    el("label", { class: "field field-inline flag mt" }, [el("span", { text: t("payloads.auto_this") }), auto]),
+    onBoot ? el("label", { class: "field field-inline flag mt-sm" }, [el("span", { text: t("payloads.autoload_this") }), onBoot]) : null,
+    exp ? el("label", { class: "field field-inline flag mt-sm" }, [el("span", { text: t("payloads.experimental") }), exp]) : null
+  ], { icon: s.kind === "files" ? "archive" : "chip", key: s.group || s.id, badge, actions: UI.menu(items, ctx, { small: true }) });
   card.dataset.source = s.id;
   return card;
 }
@@ -501,12 +512,13 @@ async function editSource(all, s) {
     await API.post("/api/payloads/sources", list.map(stripSource));
     UI.toast(t("common.saved"), "ok");
   };
+  const latest = () => (PAYLOAD_SOURCES.length ? PAYLOAD_SOURCES : all);
   const actions = [{ key: "common.cancel", value: false }];
   if (!isNew) {
     actions.push({
       key: "common.delete", variant: "danger", icon: "trash", run: async () => {
         if (!(await UI.confirm(t("payloads.remove_title"), t("payloads.remove_message", { name: src.name }), "common.delete", "danger"))) return false;
-        await save(all.filter(x => x.id !== src.id));
+        await save(latest().filter(x => x.id !== src.id));
         return true;
       }
     });
@@ -514,7 +526,7 @@ async function editSource(all, s) {
   actions.push({
     key: "common.save", variant: "primary", run: async () => {
       const next = collect();
-      const list = isNew ? all.concat([next]) : all.map(x => (x.id === src.id ? next : x));
+      const list = isNew ? latest().concat([next]) : latest().map(x => (x.id === src.id ? Object.assign({}, x, next, { picked: x.picked, experimental: x.experimental }) : x));
       await save(list);
       return true;
     }
@@ -550,26 +562,41 @@ function relapseCard(sources, autoload, ctx, rerender) {
   const list = el("div", { class: "stack" });
   const add = UI.select(sources.map(s => ({ value: s.id, label: s.name })), sources.length ? sources[0].id : "");
   const nameOf = id => (sources.find(s => s.id === id) || { name: id === "ps5-tools" ? t("app.name") : id }).name;
+  const edited = () => UI.dirty(list);
+  const change = fn => {
+    fn();
+    edited();
+    Motion.flip(list, draw);
+  };
   const draw = () => {
     UI.clear(list);
-    if (!items.length) list.appendChild(UI.empty(t("autoload.empty")));
+    if (!items.length) list.appendChild(UI.empty(t("autoload.empty"), "rocket"));
+    const seen = {};
     items.forEach((it, i) => {
-      const delay = UI.input(String(it.delay_ms), { type: "number", min: "0", max: "60000", step: "500", inputmode: "numeric", "aria-label": t("autoload.delay"), style: "width:7.5em" });
+      seen[it.id] = (seen[it.id] || 0) + 1;
+      const delay = UI.input(String(it.delay_ms), { type: "number", min: "0", max: "60000", step: "500", inputmode: "numeric", "aria-label": t("autoload.delay"), class: "input delay-input", "data-k": "delay" });
       delay.addEventListener("change", () => {
         it.delay_ms = Math.max(0, Math.min(60000, parseInt(delay.value, 10) || 0));
+        edited();
       });
       const installed = sources.some(s => s.id === it.id && s.current) || (it.id === "ps5-tools" && ctx.status.self_elf);
+      const btn = (key, icon, fn, opts) => {
+        const b = UI.button(t(key), () => change(fn), Object.assign({ small: true, icon }, opts));
+        b.dataset.k = key;
+        return b;
+      };
       list.appendChild(UI.row(nameOf(it.id), installed ? t("autoload.delay_after") : t("payloads.not_installed"), [
         delay,
-        UI.button(t("common.up"), () => { if (i > 0) { items.splice(i - 1, 0, items.splice(i, 1)[0]); draw(); } }, { small: true, icon: "up", disabled: i === 0 }),
-        UI.button(t("common.down"), () => { if (i < items.length - 1) { items.splice(i + 1, 0, items.splice(i, 1)[0]); draw(); } }, { small: true, icon: "down", disabled: i === items.length - 1 }),
-        UI.button(t("common.remove"), () => { items.splice(i, 1); draw(); }, { small: true, icon: "trash", variant: "danger" })
-      ], { class: "row-wrap" }));
+        btn("common.up", "up", () => items.splice(i - 1, 0, items.splice(i, 1)[0]), { disabled: i === 0 }),
+        btn("common.down", "down", () => items.splice(i + 1, 0, items.splice(i, 1)[0]), { disabled: i === items.length - 1 }),
+        btn("common.remove", "trash", () => items.splice(i, 1), { variant: "danger" })
+      ], { class: "row-wrap", key: it.id + "#" + seen[it.id] }));
     });
   };
   draw();
   const persist = () => API.post("/api/config", { autoload: items }).then(c => {
     ctx.config = c;
+    UI.clean(list);
   });
   const current = autoload.exists
     ? [el("p", { class: "muted", text: t("autoload.current", { path: autoload.path }) }), el("pre", { class: "code", text: autoload.text })]
@@ -578,15 +605,20 @@ function relapseCard(sources, autoload, ctx, rerender) {
     autoload.override ? el("p", { class: "notice notice-warn", text: t("autoload.override", { path: autoload.override }) }) : null,
     autoload.entries && autoload.entries.length ? el("p", { class: "notice", text: t("autoload.entries", { entries: autoload.entries.map(e => ({ webkit: "WebKit", bdjb: "BD-JB" })[e.entry] || e.entry).join(", ") }) }) : null,
     list,
-    el("div", { class: "split", style: "margin-top:12px" }, [
+    el("div", { class: "split mt-md" }, [
       el("div", { class: "grow" }, add),
-      UI.button(t("autoload.add"), () => { if (add.value && items.length < 8) { items.push({ id: add.value, delay_ms: 0 }); draw(); } }, { icon: "plus" })
+      UI.button(t("autoload.add"), () => {
+        if (add.value && items.length < 8) change(() => items.push({ id: add.value, delay_ms: 0 }));
+      }, { icon: "plus" })
     ]),
-    el("div", { style: "margin-top:14px" }, current)
+    el("div", { class: "mt" }, current)
   ], {
     icon: "rocket",
     actions: UI.menu([
-      { key: "common.save", icon: "edit", action: () => persist().then(() => UI.toast(t("common.saved"), "ok")) },
+      { key: "common.save", icon: "check", action: () => persist().then(() => {
+        UI.toast(t("common.saved"), "ok");
+        rerender();
+      }) },
       { key: "autoload.setup", icon: "rocket", variant: "primary", action: () => persist().then(() => Flows.relapseSetup()).then(ok => ok && rerender()) },
       {
         key: "autoload.self", icon: "plus", when: () => !(autoload.exists && /^\s*ps5-tools\.elf\s*$/m.test(autoload.text)),

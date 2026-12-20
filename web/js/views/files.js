@@ -51,7 +51,7 @@ const Files = (() => {
       title: baseName(path),
       wide: true,
       body: area,
-      actions: [{ key: "common.close", value: false }, { key: "common.save", variant: "primary", icon: "edit", run: async () => {
+      actions: [{ key: "common.close", value: false }, { key: "common.save", variant: "primary", icon: "check", run: async () => {
         await API.post("/api/fs/write", { path, text: area.value });
         return true;
       } }]
@@ -159,9 +159,11 @@ const Files = (() => {
     const left = el("span");
     const right = el("span");
     let cancelled = false;
+    let current = null;
     const dlg = UI.dialog({ title: t("files.uploading"), body: [label, bar, el("div", { class: "upload-stats" }, [left, right])],
-      actions: [{ key: "common.close", value: null }] }).then(() => {
+      actions: [{ key: "common.cancel", value: null, icon: "x" }] }).then(() => {
       cancelled = true;
+      if (current) current.abort();
     });
     const base = state.cwd;
     const started = Date.now();
@@ -185,17 +187,23 @@ const Files = (() => {
       const dir = rel.length > 1 ? join(base, rel.slice(0, -1).join("/")) : base;
       const f = x.file;
       label.textContent = t("files.uploading_name", { name: x.rel, size: UI.bytes(f.size) });
-      const send = ow => API.upload(dir, f, ow, p => tick(f.size * p / 100));
+      const send = ow => {
+        current = API.upload(dir, f, ow, p => tick(f.size * p / 100));
+        return current;
+      };
       try {
         await send(false);
         ok++;
       } catch (e) {
-        if (e.key === "error.exists" && (await UI.confirm(t("files.overwrite_title"), t("files.overwrite_message", { name: x.rel }), "files.overwrite", "danger"))) {
-          await send(true).then(() => ok++, err => UI.toast(x.rel + ": " + UI.errorText(err), "error"));
-        } else if (e.key !== "error.exists") {
+        if (e.key === "error.exists" && !cancelled && (await UI.confirm(t("files.overwrite_title"), t("files.overwrite_message", { name: x.rel }), "files.overwrite", "danger"))) {
+          await send(true).then(() => ok++, err => {
+            if (err.key !== "error.cancelled") UI.toast(x.rel + ": " + UI.errorText(err), "error");
+          });
+        } else if (e.key !== "error.exists" && e.key !== "error.cancelled") {
           UI.toast(x.rel + ": " + UI.errorText(e), "error");
         }
       }
+      current = null;
       done += f.size;
       tick(0);
     }
@@ -257,74 +265,70 @@ const Files = (() => {
     });
   }
 
-  async function render(root, ctx, life) {
-    const el = UI.el;
-    const refresh = () => App.reload({ keepFocus: true });
-    const go = p => {
-      state.cwd = p;
-      state.selected.clear();
-      App.reload();
-    };
-    const [places, listing] = await Promise.all([
-      API.get("/api/fs/places").catch(() => ({ places: [] })),
-      API.get("/api/fs/list?path=" + encodeURIComponent(state.cwd)).catch(e => ({ error: e }))
-    ]);
-    if (!life.isCurrent()) return;
+  let pickers = null;
 
-    const mkPicker = folder => {
-      const p = el("input", Object.assign({ type: "file", multiple: "", hidden: "" }, folder ? { webkitdirectory: "" } : {}));
-      p.addEventListener("change", () => {
-        const files = Array.from(p.files || []);
-        p.value = "";
-        if (files.length) uploadFiles(files, refresh);
-      });
-      root.appendChild(p);
-      return p;
-    };
-    const picker = mkPicker(false);
-    const folderPicker = mkPicker(true);
+  function pick(folder) {
+    if (!pickers) {
+      const mk = dir => {
+        const p = UI.el("input", Object.assign({ type: "file", multiple: "", hidden: "" }, dir ? { webkitdirectory: "" } : {}));
+        p.addEventListener("change", () => {
+          const files = Array.from(p.files || []);
+          p.value = "";
+          if (files.length) uploadFiles(files, refresh);
+        });
+        document.body.appendChild(p);
+        return p;
+      };
+      pickers = { file: mk(false), folder: mk(true) };
+    }
+    (folder ? pickers.folder : pickers.file).click();
+  }
 
-    life.actions(UI.menu([
-      { key: "files.up", icon: "up", when: () => state.cwd !== "/", action: () => go(parent(state.cwd)) },
+  function refresh() {
+    return App.reload();
+  }
+
+  let roots = [];
+
+  function actionsMenu(ctx) {
+    return UI.menu([
+      { key: "files.up", icon: "up", when: () => state.cwd !== "/", action: () => go(parent(state.cwd), ctx) },
       { key: "files.new_folder", icon: "plus", action: async () => {
         const name = await askName(t("files.new_folder"), "", "common.ok");
         if (!name) return;
         await API.post("/api/fs/mkdir", { path: join(state.cwd, name) });
         refresh();
       } },
-      { key: "files.upload_folder", icon: "folder", action: () => folderPicker.click() },
-      { key: "files.upload", icon: "upload", variant: "primary", action: () => picker.click() },
+      { key: "files.upload_folder", icon: "folder", action: () => pick(true) },
+      { key: "files.upload", icon: "upload", variant: "primary", action: () => pick(false) },
       { key: "files.paste_n", args: { n: state.clip ? state.clip.paths.length : 0 }, icon: "paste", when: () => !!state.clip, action: () => paste(refresh) }
-    ], ctx));
+    ], ctx, { squeeze: true });
+  }
 
-    const placeList = el("div", { class: "places" }, places.places.map(p => el("button", {
-      type: "button",
-      class: "place",
-      "aria-current": state.cwd === p.path || state.cwd.startsWith(p.path + "/") ? "true" : "false",
-      onclick: () => go(p.path)
-    }, [UI.icon(p.key === "places.usb" ? "archive" : p.path === "/" ? "server" : "folder"), el("span", { class: "place-main" }, [
-      el("span", { text: p.key === "places.usb" ? t(p.key, { n: p.path.slice(-1) }) : t(p.key) }),
-      el("span", { class: "place-sub", text: p.total ? t("files.free_of", { free: UI.bytes(p.free), total: UI.bytes(p.total) }) : p.path })
-    ])])));
+  function placeCurrent(p) {
+    return state.cwd === p.path || (p.path !== "/" && state.cwd.startsWith(p.path + "/")) ? "true" : "false";
+  }
 
-    const body = [crumbs(state.cwd, go)];
+  function browserCard(listing, ctx) {
+    const el = UI.el;
+    const body = [crumbs(state.cwd, p => go(p, ctx))];
     if (listing.error) {
-      body.push(UI.empty(UI.errorText(listing.error)));
+      body.push(UI.empty(UI.errorText(listing.error), "info"));
     } else if (!listing.entries.length) {
-      body.push(UI.empty(t("files.empty")));
+      body.push(UI.empty(t("files.empty"), "folder"));
     } else {
       body.push(el("div", { class: "files" }, listing.entries.map(e => {
         const path = join(listing.path, e.name);
         const check = el("input", { type: "checkbox", class: "check", "aria-label": t("files.select_name", { name: e.name }) });
         check.checked = state.selected.has(path);
-        const row = el("div", { class: "file" + (check.checked ? " selected" : "") });
+        const row = el("div", { class: "file" + (check.checked ? " selected" : ""), "data-key": e.name });
         check.addEventListener("change", () => {
           if (check.checked) state.selected.add(path);
           else state.selected.delete(path);
           row.classList.toggle("selected", check.checked);
           drawSel();
         });
-        const open = el("button", { type: "button", class: "file-open" + (e.dir ? " is-dir" : "") }, [
+        const open = el("button", { type: "button", class: "file-open" + (e.dir ? " is-dir" : ""), "data-k": path }, [
           UI.icon(e.dir ? "folder" : ARCHIVE.test(e.name) ? "archive" : "file"),
           el("span", { class: "file-name", text: e.name }),
           el("span", { class: "file-meta", text: e.dir ? "" : UI.bytes(e.size) }),
@@ -332,7 +336,7 @@ const Files = (() => {
         ]);
         open.addEventListener("click", async () => {
           if (e.dir) {
-            go(path);
+            go(path, ctx);
             return;
           }
           await UI.dialog({
@@ -360,34 +364,100 @@ const Files = (() => {
       selbar.hidden = n === 0;
       if (!n) return;
       const paths = Array.from(state.selected);
-      selbar.appendChild(el("span", { class: "grow", style: "flex:1", text: t("files.selected_n", { n }) }));
+      selbar.appendChild(el("span", { class: "grow", text: t("files.selected_n", { n }) }));
       selbar.appendChild(UI.menu([
         { key: "files.copy", icon: "copy", action: () => { state.clip = { mode: "copy", paths }; state.selected.clear(); UI.toast(t("files.copied", { n }), "info"); refresh(); } },
         { key: "files.cut", icon: "cut", action: () => { state.clip = { mode: "move", paths }; state.selected.clear(); UI.toast(t("files.cut_done", { n }), "info"); refresh(); } },
         { key: "files.compress", icon: "archive", action: () => compress(paths, refresh) },
         { key: "common.delete", icon: "trash", variant: "danger", action: () => remove(paths, refresh) },
         { key: "files.clear", icon: "x", variant: "ghost", action: () => { state.selected.clear(); refresh(); } }
-      ], ctx, { small: true }));
+      ], ctx, { small: true, squeeze: true }));
     };
     drawSel();
     body.push(selbar);
 
-    const browser = UI.card(null, body);
+    const browser = UI.card(null, body, { key: "files-browser" });
     dropzone(browser, refresh);
+    return browser;
+  }
+
+  function placesCard(places, ctx) {
+    const el = UI.el;
+    roots = places.map(p => p.path);
+    return UI.card(t("files.places"), el("div", { class: "places" }, places.map(p => el("button", {
+      type: "button",
+      class: "place",
+      "data-k": p.path,
+      "data-path": p.path,
+      "aria-current": placeCurrent(p),
+      onclick: () => go(p.path, ctx)
+    }, [UI.icon(p.key === "places.usb" ? "usb" : p.path === "/" ? "server" : "folder"), el("span", { class: "place-main" }, [
+      el("span", { text: p.key === "places.usb" ? t(p.key, { n: p.path.slice(-1) }) : t(p.key) }),
+      el("span", { class: "place-sub", text: p.total ? t("files.free_of", { free: UI.bytes(p.free), total: UI.bytes(p.total) }) : p.path })
+    ])]))), { icon: "server", key: "files-places" });
+  }
+
+  let moving = 0;
+
+  async function go(p, ctx) {
+    const from = state.cwd;
+    if (p === from) return;
+    const mine = ++moving;
+    state.cwd = p;
+    state.selected.clear();
+    const listing = await API.get("/api/fs/list?path=" + encodeURIComponent(p)).catch(e => ({ error: e }));
+    if (mine !== moving) return;
+    const host = document.querySelector("#view .files-host");
+    if (!host) {
+      refresh();
+      return;
+    }
+    const dir = p.startsWith(from === "/" ? "/" : from + "/") ? 1 : from.startsWith(p === "/" ? "/" : p + "/") ? -1 : 0;
+    const card = browserCard(listing, ctx || App.ctx);
+    Motion.slideIn(host, card, dir);
+    document.querySelectorAll("#view .place[data-path]").forEach(n => n.setAttribute("aria-current", placeCurrent({ path: n.dataset.path })));
+    const bar = document.querySelector("#page-actions .files-actions");
+    if (bar) UI.clear(bar).appendChild(actionsMenu(ctx || App.ctx) || document.createTextNode(""));
+    const first = card.querySelector(".file-open") || card.querySelector(".crumb:last-child");
+    if (first && !document.documentElement.classList.contains("pointer-mode")) {
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function back() {
+    if (state.cwd === "/" || roots.includes(state.cwd)) return false;
+    go(parent(state.cwd), App.ctx);
+    return true;
+  }
+
+  async function render(root, ctx, life) {
+    const el = UI.el;
+    const [places, listing] = await Promise.all([
+      API.get("/api/fs/places").catch(() => ({ places: [] })),
+      API.get("/api/fs/list?path=" + encodeURIComponent(state.cwd)).catch(e => ({ error: e }))
+    ]);
+    if (!life.isCurrent()) return;
+    const bar = el("div", { class: "files-actions" });
+    const menu = actionsMenu(ctx);
+    if (menu) bar.appendChild(menu);
+    life.actions(bar);
     root.appendChild(el("div", { class: "grid-2" }, [
-      UI.card(t("files.places"), placeList, { icon: "server" }),
-      browser
+      placesCard(places.places, ctx),
+      el("div", { class: "files-host" }, browserCard(listing, ctx))
     ]));
   }
 
-  return { render };
+  return { render, back };
 })();
 
 App.register({
   id: "files",
-  liveMs: 15000,
   more: true,
   key: "nav.files",
   icon: "folder",
+  topics: ["fs", "places"],
+  skeleton: { grid2: [7, 10] },
+  back: () => Files.back(),
   render: (root, ctx, life) => Files.render(root, ctx, life)
 });

@@ -249,7 +249,7 @@ int remote_orbit_available(void)
     return port_open(REMOTE_ORBIT_PORT);
 }
 
-static void peers_json(sbuf *b)
+static void peers_json(sbuf *b, int stable)
 {
     static tn_peer_status peers[REMOTE_PEERS_MAX];
     tn_status st;
@@ -266,17 +266,19 @@ static void peers_json(sbuf *b)
             sb_json_str(b, peers[i].name);
             sb_puts(b, ",\"ip\":");
             sb_json_str(b, ip);
-            sb_printf(b, ",\"online\":%s,\"connected\":%s,\"path\":\"%s\",\"last_seen_ms\":%lld}", peers[i].online ? "true" : "false",
+            sb_printf(b, ",\"online\":%s,\"connected\":%s,\"path\":\"%s\"", peers[i].online ? "true" : "false",
                       peers[i].handshake ? "true" : "false",
-                      peers[i].path == TN_PATH_DIRECT ? "direct" : peers[i].path == TN_PATH_DERP ? "relay" : "none",
-                      (long long)peers[i].last_rx_ms);
+                      peers[i].path == TN_PATH_DIRECT ? "direct" : peers[i].path == TN_PATH_DERP ? "relay" : "none");
+            if (!stable)
+                sb_printf(b, ",\"last_seen_ms\":%lld", (long long)peers[i].last_rx_ms);
+            sb_putc(b, '}');
         }
         sb_putc(b, ']');
     }
     pthread_mutex_unlock(&g_lock);
 }
 
-void remote_status_json(sbuf *b)
+static void status_json(sbuf *b, int stable)
 {
     ps5t_config cfg;
     config_get(&cfg);
@@ -300,8 +302,18 @@ void remote_status_json(sbuf *b)
     sb_json_str(b, cfg.remote_hostname);
     sb_puts(b, ",\"control_url\":");
     sb_json_str(b, cfg.remote_control_url);
-    peers_json(b);
+    peers_json(b, stable);
     sb_putc(b, '}');
+}
+
+void remote_status_json(sbuf *b)
+{
+    status_json(b, 0);
+}
+
+void remote_state_json(sbuf *b)
+{
+    status_json(b, 1);
 }
 
 void remote_discover_json(sbuf *b, const char *version)

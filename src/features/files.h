@@ -3,6 +3,7 @@
 
 #include "../net/httpd.h"
 
+void files_places_json(sbuf *b, int space);
 void h_fs_places(http_ctx *c);
 void h_fs_list(http_ctx *c);
 void h_fs_stat(http_ctx *c);

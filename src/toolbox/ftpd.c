@@ -1,5 +1,6 @@
 #include "ftpd.h"
 #include "../core/auth.h"
+#include "../core/changes.h"
 #include "../core/log.h"
 #include "../core/fspolicy.h"
 #include "../core/vfs.h"
@@ -1213,7 +1214,11 @@ static int dispatch(ftp_sess *s, char *line)
             reply(s, "530 Please login with USER and PASS");
             return 0;
         }
-        return g_cmds[i].fn(s, arg);
+        int rc = g_cmds[i].fn(s, arg);
+        if (g_cmds[i].fn == h_stor || g_cmds[i].fn == h_appe || g_cmds[i].fn == h_dele || g_cmds[i].fn == h_mkd ||
+            g_cmds[i].fn == h_rmd || g_cmds[i].fn == h_rnto)
+            changes_bump(CH_FS);
+        return rc;
     }
     reply(s, "502 Command not implemented");
     return 0;

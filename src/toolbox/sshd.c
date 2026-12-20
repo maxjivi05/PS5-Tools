@@ -1,5 +1,6 @@
 #include "sshd.h"
 #include "../core/auth.h"
+#include "../core/changes.h"
 #include "../core/log.h"
 #include "../core/sha256.h"
 #include "../core/fspolicy.h"
@@ -1159,7 +1160,12 @@ static void sftp_loop(ssh_sess *s)
                 goto done;
             have += (size_t)r;
         }
-        if (fx_dispatch(s, &out, in + 4, plen) != 0)
+        int t = in[4];
+        int frc = fx_dispatch(s, &out, in + 4, plen);
+        if (t == FX_CLOSE || t == FX_REMOVE || t == FX_MKDIR || t == FX_RMDIR || t == FX_RENAME || t == FX_SETSTAT ||
+            t == FX_FSETSTAT || t == FX_EXTENDED)
+            changes_bump(CH_FS);
+        if (frc != 0)
             break;
         memmove(in, in + 4 + plen, have - 4 - plen);
         have -= 4 + plen;

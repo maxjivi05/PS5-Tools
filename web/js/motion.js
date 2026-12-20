@@ -193,12 +193,273 @@ const Motion = (() => {
     });
   }
 
-  function skeleton() {
+  function skeleton(spec) {
     const el = UI.el;
-    const line = w => el("span", { class: "sk-line", style: "width:" + w + "%" });
+    const sp = spec || { grid: [4, 3, 5, 2] };
+    const line = w => el("span", { class: "sk-line", style: "width:" + Math.max(20, w) + "%" });
     const card = n => el("div", { class: "card sk-card" }, [el("div", { class: "sk-head" }, [el("span", { class: "sk-dot" }), line(40)]),
       el("div", { class: "sk-body" }, Array.from({ length: n }, (_, i) => line(90 - i * 12)))]);
-    return el("div", { class: "page sk" }, el("div", { class: "grid" }, [card(4), card(3), card(5), card(2)]));
+    const tile = () => el("div", { class: "stat-tile sk-card" }, [el("span", { class: "sk-dot sk-dot-lg" }), el("span", { class: "sk-body sk-tile" }, [line(60), line(40)])]);
+    return el("div", { class: "page sk" }, [
+      sp.label ? el("p", { class: "sk-label", text: t(sp.label) }) : null,
+      sp.stats ? el("div", { class: "stats" }, Array.from({ length: sp.stats }, tile)) : null,
+      sp.grid ? el("div", { class: "grid" }, sp.grid.map(card)) : null,
+      sp.grid2 ? el("div", { class: "grid-2" }, sp.grid2.map(card)) : null,
+      sp.stack ? el("div", { class: "stack" }, sp.stack.map(card)) : null
+    ]);
+  }
+
+  const EASE = "cubic-bezier(.2,.8,.2,1)";
+  const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [data-nav]";
+  const HELD = "[data-dirty], [data-live-keep], .busy, select[data-open]";
+  const LAYOUT = ".page, .grid, .grid-2, .stats, .menu-host, .page-actions, .page > .stack";
+
+  function animate(n, frames, opts) {
+    if (reduced() || typeof n.animate !== "function") return null;
+    return n.animate(frames, Object.assign({ easing: EASE }, opts));
+  }
+
+  function unstagger(root) {
+    root.classList.remove("page-enter", "page-fade");
+    root.querySelectorAll('[style*="--i"], [style*="--j"]').forEach(n => {
+      n.style.removeProperty("--i");
+      n.style.removeProperty("--i0");
+      n.style.removeProperty("--j");
+      if (!n.getAttribute("style")) n.removeAttribute("style");
+    });
+  }
+
+  function focusKey(n, root) {
+    const parts = [];
+    for (let p = n; p && p !== root; p = p.parentElement) if (p.dataset && p.dataset.key) parts.push(p.dataset.key);
+    const own = n.dataset.k || n.getAttribute("aria-label") || n.tagName + ":" + (n.textContent || "").trim().slice(0, 60);
+    return parts.reverse().join("/") + "|" + own;
+  }
+
+  function focusables(root) {
+    return Array.from(root.querySelectorAll(FOCUSABLE)).filter(n => !n.closest("[hidden], [inert], .page-leave"));
+  }
+
+  function keyedFocus(root) {
+    const seen = {};
+    return focusables(root).map(n => {
+      const k = focusKey(n, root);
+      seen[k] = (seen[k] || 0) + 1;
+      return { n, k: k + "#" + seen[k] };
+    });
+  }
+
+  function remember(root) {
+    const a = document.activeElement;
+    if (!a || a === document.body || !root.contains(a)) return null;
+    const list = keyedFocus(root);
+    const at = list.findIndex(x => x.n === a);
+    const row = a.closest("[data-key]");
+    return { node: a, key: at >= 0 ? list[at].k : focusKey(a, root), index: at, row: row && row !== root ? focusKey(row, root) : null };
+  }
+
+  function restore(root, mem) {
+    if (!mem) return;
+    if (mem.node.isConnected && root.contains(mem.node) && !mem.node.closest("[inert]") && !mem.node.disabled) {
+      if (document.activeElement !== mem.node) mem.node.focus({ preventScroll: true });
+      return;
+    }
+    const list = keyedFocus(root);
+    let hit = list.find(x => x.k === mem.key);
+    if (!hit && mem.row) {
+      const prefix = mem.row.split("|")[0];
+      hit = list.find(x => prefix && x.k.split("|")[0] === prefix);
+    }
+    if (!hit && list.length && mem.index >= 0) hit = list[Math.min(mem.index, list.length - 1)];
+    if (hit) hit.n.focus({ preventScroll: true });
+  }
+
+  function keyOf(n) {
+    if (n.dataset && n.dataset.key) return "k:" + n.dataset.key;
+    return "t:" + n.tagName + "." + String(n.className && n.className.baseVal === undefined ? n.className : "").split(" ")[0];
+  }
+
+  function keysOf(nodes) {
+    const seen = {};
+    return nodes.map(n => {
+      const k = keyOf(n);
+      seen[k] = (seen[k] || 0) + 1;
+      return k + "#" + seen[k];
+    });
+  }
+
+  function forms(n) {
+    return n.matches("input, select, textarea") ? [n] : Array.from(n.querySelectorAll("input, select, textarea"));
+  }
+
+  function same(a, b) {
+    if (!a.isEqualNode(b)) return false;
+    const fa = forms(a);
+    const fb = forms(b);
+    return fa.length === fb.length && fa.every((x, i) => x.value === fb[i].value && x.checked === fb[i].checked);
+  }
+
+  function held(n) {
+    return n.matches(HELD) || !!n.querySelector(HELD);
+  }
+
+  function rects(root, base, out) {
+    const kids = Array.from(root.children);
+    keysOf(kids).forEach((k, i) => {
+      const n = kids[i];
+      const path = base + "/" + k;
+      out.set(path, n.getBoundingClientRect());
+      if (n.matches(LAYOUT)) rects(n, path, out);
+    });
+    return out;
+  }
+
+  function slide(root, base, before, skip) {
+    const kids = Array.from(root.children);
+    keysOf(kids).forEach((k, i) => {
+      const n = kids[i];
+      if (skip.has(n)) return;
+      const path = base + "/" + k;
+      const was = before.get(path);
+      if (was) {
+        const now = n.getBoundingClientRect();
+        const dx = was.left - now.left;
+        const dy = was.top - now.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          animate(n, [{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], { duration: 320 });
+          return;
+        }
+      }
+      if (n.matches(LAYOUT)) slide(n, path, before, skip);
+    });
+  }
+
+  function countFrom(oldNode, newNode) {
+    const from = Array.from(oldNode.querySelectorAll(".stat-value, [data-count]"));
+    Array.from(newNode.querySelectorAll(".stat-value, [data-count]")).forEach((n, i) => {
+      const o = from[i];
+      if (!o) return;
+      const a = /^(.*?)(\d+(?:\.\d+)?)(.*)$/.exec(o.textContent);
+      const b = /^(.*?)(\d+(?:\.\d+)?)(.*)$/.exec(n.textContent);
+      if (!a || !b || a[2] === b[2] || a[1] !== b[1] || a[3] !== b[3]) return;
+      count(n, parseFloat(a[2]), b);
+    });
+  }
+
+  function exit(n) {
+    n.inert = true;
+    n.setAttribute("aria-hidden", "true");
+    const h = n.offsetHeight;
+    const a = animate(n, [
+      { opacity: 1, height: h + "px", transform: "none" },
+      { opacity: 0, height: "0px", marginTop: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", transform: "scale(.98)" }
+    ], { duration: 160 });
+    if (!a) {
+      n.remove();
+      return;
+    }
+    n.style.overflow = "hidden";
+    a.onfinish = () => n.remove();
+  }
+
+  function patchList(op, np, st) {
+    const olds = Array.from(op.children);
+    const news = Array.from(np.children);
+    const byKey = new Map();
+    keysOf(olds).forEach((k, i) => byKey.set(k, olds[i]));
+    const used = new Set();
+    const out = keysOf(news).map((k, i) => {
+      const n = news[i];
+      const o = byKey.get(k);
+      if (!o) {
+        st.entered.push(n);
+        return n;
+      }
+      used.add(o);
+      if (held(o)) {
+        st.held = true;
+        return o;
+      }
+      if (same(o, n)) return o;
+      if (o.matches(LAYOUT) && o.tagName === n.tagName && o.className === n.className) {
+        patchList(o, n, st);
+        return o;
+      }
+      st.replaced.push([o, n]);
+      o.replaceWith(n);
+      return n;
+    });
+    const gone = olds.filter(o => !used.has(o));
+    gone.forEach(o => {
+      if (held(o)) {
+        st.held = true;
+        const at = olds.indexOf(o);
+        const prev = olds.slice(0, at).reverse().find(x => out.includes(x));
+        out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, o);
+      }
+    });
+    const leaving = new Set(gone.filter(o => !out.includes(o)));
+    let cursor = op.firstElementChild;
+    out.forEach(n => {
+      while (cursor && leaving.has(cursor)) cursor = cursor.nextElementSibling;
+      if (cursor === n) {
+        cursor = cursor.nextElementSibling;
+        return;
+      }
+      op.insertBefore(n, cursor);
+    });
+    leaving.forEach(o => st.gone.push(o));
+  }
+
+  function patch(oldRoot, newRoot) {
+    unstagger(oldRoot);
+    const mem = remember(oldRoot);
+    const before = rects(oldRoot, "", new Map());
+    const st = { entered: [], replaced: [], gone: [], held: false };
+    patchList(oldRoot, newRoot, st);
+    const fresh = new Set(st.entered.concat(st.gone));
+    slide(oldRoot, "", before, fresh);
+    st.entered.forEach(n => animate(n, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 280 }));
+    st.replaced.forEach(([o, n]) => countFrom(o, n));
+    restore(oldRoot, mem);
+    st.gone.forEach(exit);
+    if (ring && ring.classList.contains("on")) ringGlide.follow(360);
+    return st;
+  }
+
+  function flip(host, render) {
+    const mem = remember(host);
+    const before = new Map();
+    host.querySelectorAll("[data-key]").forEach(n => before.set(n.dataset.key, n.getBoundingClientRect().top));
+    render();
+    restore(host, mem);
+    host.querySelectorAll("[data-key]").forEach(n => {
+      const was = before.get(n.dataset.key);
+      if (was === undefined) {
+        animate(n, [{ opacity: 0, transform: "scale(.97)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+        return;
+      }
+      const dy = was - n.getBoundingClientRect().top;
+      if (dy) animate(n, [{ transform: "translateY(" + dy + "px)" }, { transform: "none" }], { duration: 320 });
+    });
+    if (ring && ring.classList.contains("on")) ringGlide.follow(360);
+  }
+
+  function slideIn(host, next, dir) {
+    const old = Array.from(host.children);
+    old.forEach(n => {
+      n.inert = true;
+      n.classList.add("slide-out");
+      if (!reduced()) {
+        n.style.setProperty("--dir", String(dir || 0));
+        setTimeout(() => n.remove(), LEAVE_MS);
+      } else {
+        n.remove();
+      }
+    });
+    next.style.setProperty("--dir", String(dir || 0));
+    next.classList.add("slide-in");
+    host.appendChild(next);
   }
 
   const glides = new WeakMap();
@@ -220,22 +481,25 @@ const Motion = (() => {
     });
   }
 
-  function countUp(root) {
+  function count(n, from, m) {
     if (reduced()) return;
+    const target = parseFloat(m[2]);
+    const decimals = (m[2].split(".")[1] || "").length;
+    const start = performance.now();
+    const dur = 700;
+    const step = now => {
+      const p = Math.min(1, (now - start) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      n.textContent = m[1] + (from + (target - from) * e).toFixed(decimals) + m[3];
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function countUp(root) {
     root.querySelectorAll(".stat-value, [data-count]").forEach(n => {
       const m = /^(.*?)(\d+(?:\.\d+)?)(.*)$/.exec(n.textContent);
-      if (!m) return;
-      const target = parseFloat(m[2]);
-      const decimals = (m[2].split(".")[1] || "").length;
-      const start = performance.now();
-      const dur = 700;
-      const step = now => {
-        const p = Math.min(1, (now - start) / dur);
-        const e = 1 - Math.pow(1 - p, 3);
-        n.textContent = m[1] + (target * e).toFixed(decimals) + m[3];
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+      if (m) count(n, 0, m);
     });
   }
 
@@ -332,5 +596,5 @@ const Motion = (() => {
     });
   }
 
-  return { swap, skeleton, indicator, countUp, retitle, init, reduced, setPointer };
+  return { swap, skeleton, indicator, countUp, retitle, init, reduced, setPointer, patch, flip, slideIn, animate };
 })();
