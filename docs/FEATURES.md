@@ -46,6 +46,44 @@
 - Each payload card has an **Autoload** switch that adds it to, or removes it from, the autoload list your console uses.
   Kernel payloads such as kstuff go first, and switching to another kstuff build swaps it in place.
 
+### Guided setup
+
+- On the Payloads page (and on Home while nothing is set up) you choose what you want to run: installed homebrew apps and
+  FPKGs, game folders, disc images and backports, or just PS5-Tools. It lists what will be installed for your firmware,
+  downloads it, and puts it on the autoload list in the right order. If a download fails, no list or setting changes.
+- The kstuff it picks:
+
+  | Firmware | kstuff | Autoload |
+  | --- | --- | --- |
+  | up to 11.60 | kstuff-lite | on |
+  | 12.00 to 13.60 | Kstuff NG, not proven stable yet | off, load it by hand |
+  | 14.00 and 14.10 | Kstuff NG no-TF test build | off, not selected |
+  | anything else | none | |
+
+- ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
+  has to be there first to stop kstuff-lite from mounting the same folders.
+- It finds a second kstuff on the autoload list, and BackPork next to ShadowMountPlus, and offers to fix both. The list
+  Payload Manager keeps for itself isn't checked for these.
+- The same card then shows what is ready and what is missing.
+- ShadowMountPlus has a web page on port 10101 without a login that can delete games. Guided setup can limit it to the
+  console (`bind_address = 127.0.0.1` in `/data/shadowmount/config.ini`). That is on for new installs and only an offer
+  when you already have a settings file; the rest of the file is kept and a backup is made. The page then opens from
+  PS5-Tools on port 10102, behind the PS5-Tools password if you set one. Uploading packages from the browser may not work
+  there, because ShadowMountPlus uses a separate connection for it.
+
+### Crash guard
+
+- Before a kernel payload is loaded, PS5-Tools writes down which one. If the console restarts within 5 minutes without
+  shutting down or entering rest mode, that exact version is taken off every autoload list, with a backup, and a notice
+  offers to put it back. The file stays, and a newer version counts as new.
+- A kernel payload that hasn't stayed up for 5 minutes on this console asks before it goes on the autoload list. Lists
+  you already have keep working.
+- Unplugging the console or holding the power button within those 5 minutes looks the same as a crash. So does a crash
+  caused by something else. Use **Put back** in that case.
+- An autoloader outside PS5-Tools can load kstuff before PS5-Tools runs. If the console goes down before that, there is
+  only the console's own log to go by, and a failed jailbreak looks the same. PS5-Tools then asks instead of changing
+  the list.
+
 ## Games
 
 - Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.

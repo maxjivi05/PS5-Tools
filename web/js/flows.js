@@ -138,13 +138,13 @@ const Flows = (() => {
 
   const DECLINED = {};
 
-  async function runConfirmed(path, body, guard) {
+  async function runConfirmed(path, body, guard, onProgress) {
     try {
-      return await API.runJob(path, body);
+      return await API.runJob(path, body, onProgress);
     } catch (e) {
       if (!e || ![].concat(guard.error).includes(e.key)) throw e;
       if (!(await UI.confirm(guard.title, guard.message || t(e.key), guard.ok, "danger"))) return DECLINED;
-      return await API.runJob(path, Object.assign({}, body, guard.retry));
+      return await API.runJob(path, Object.assign({}, body, guard.retry), onProgress);
     }
   }
 
@@ -194,10 +194,10 @@ const Flows = (() => {
     return true;
   }
 
-  function runBoot(path, body, name) {
+  function runBoot(path, body, name, onProgress) {
     return runConfirmed(path, body, {
       error: ["error.kernel_unproven", "error.kernel_crashed"], title: t("guard.boot_title", { name }), ok: "guard.boot_add", retry: { confirm: true }
-    });
+    }, onProgress);
   }
 
   async function autoloadSwitch(id, name, on) {
@@ -317,5 +317,5 @@ const Flows = (() => {
     return ok;
   }
 
-  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, guardNotice, restart, remoteSignIn, sendGuarded };
+  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, restart, remoteSignIn, sendGuarded };
 })();

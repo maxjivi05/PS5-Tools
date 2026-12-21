@@ -647,3 +647,9 @@ select.input { appearance: auto; }
 .fold-panel { overflow: hidden; }
 .card > .stages { margin: 4px 20px 16px; }
 .payload-notices { margin-bottom: 14px; }
+.setup-goals .btn { justify-content: flex-start; white-space: normal; text-align: left; height: auto; }
+.setup-plan { margin-top: 14px; }
+.setup-plan:empty { display: none; }
+.setup-plan .notice { margin: 10px 0; }
+.setup-entry { margin: 14px 0; }
+@media (max-width: 720px) { .notice.split { flex-wrap: wrap; } .notice.split > .grow { flex-basis: 100%; } }

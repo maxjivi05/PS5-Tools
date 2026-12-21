@@ -27,6 +27,8 @@ const App = (() => {
     "tile.remove": "jobtype.tile_remove",
     "payloads.versions": "jobtype.payloads_versions",
     "payloads.auto": "jobtype.payloads_auto",
+    "payloads.guard": "jobtype.autoload_setup",
+    "payloads.setup": "setup.title",
     "payloads.boot_autoload": "jobtype.payloads_boot_autoload",
     "payloads.send": "jobtype.payloads_load",
     "payloads.stop": "jobtype.payloads_stop",

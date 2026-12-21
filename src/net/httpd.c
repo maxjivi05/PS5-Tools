@@ -34,6 +34,7 @@ typedef struct {
     const http_route *streams;
     int nstreams;
     http_guard guard;
+    http_handler any;
     int log_failures;
 } http_site;
 
@@ -56,6 +57,7 @@ typedef struct {
 
 static http_listener g_main = {.fd = -1, .lock = PTHREAD_MUTEX_INITIALIZER};
 static http_listener g_side = {.fd = -1, .lock = PTHREAD_MUTEX_INITIALIZER};
+static http_listener g_proxy = {.fd = -1, .lock = PTHREAD_MUTEX_INITIALIZER};
 static atomic_int g_running;
 static atomic_int g_active;
 
@@ -75,6 +77,7 @@ static const char *reason(int s)
     switch (s) {
     case 200: return "OK";
     case 202: return "Accepted";
+    case 302: return "Found";
     case 204: return "No Content";
     case 400: return "Bad Request";
     case 206: return "Partial Content";
@@ -88,6 +91,7 @@ static const char *reason(int s)
     case 416: return "Range Not Satisfiable";
     case 507: return "Insufficient Storage";
     case 500: return "Internal Server Error";
+    case 502: return "Bad Gateway";
     case 503: return "Service Unavailable";
     default: return "Status";
     }
@@ -405,6 +409,16 @@ static int parse_request(http_ctx *c, char *buf, size_t have, size_t *body_off, 
             size_t n = strlen(c->host);
             while (n > 0 && (c->host[n - 1] == ' ' || c->host[n - 1] == '\t'))
                 c->host[--n] = 0;
+        } else if (strncasecmp(h, "Content-Type:", 13) == 0) {
+            const char *v = h + 13;
+            while (*v == ' ' || *v == '\t')
+                v++;
+            str_copy(c->content_type, sizeof(c->content_type), v);
+        } else if (strncasecmp(h, "Origin:", 7) == 0) {
+            const char *v = h + 7;
+            while (*v == ' ' || *v == '\t')
+                v++;
+            str_copy(c->origin, sizeof(c->origin), v);
         } else if (strncasecmp(h, "X-PS5T:", 7) == 0)
             c->has_csrf_header = 1;
         else if (strncasecmp(h, "Cookie:", 7) == 0) {
@@ -551,10 +565,13 @@ static void *conn_thread(void *arg)
             break;
     }
     const http_route *stream = NULL;
+    const http_route any = {c.method, c.path, site->any};
+    if (pr == 0 && site->any)
+        stream = &any;
     for (int i = 0; pr == 0 && i < site->nstreams; i++)
         if (strcmp(site->streams[i].method, c.method) == 0 && strcmp(site->streams[i].path, c.path) == 0)
             stream = &site->streams[i];
-    if (pr == 0 && strncmp(c.path, "/api/", 5) == 0 && !host_allowed(c.host)) {
+    if (pr == 0 && (site->any || strncmp(c.path, "/api/", 5) == 0) && !host_allowed(c.host)) {
         http_error(&c, 403, "error.forbidden");
     } else if (pr == 0 && c.chunked) {
         http_error(&c, 411, "error.length_required");
@@ -566,7 +583,7 @@ static void *conn_thread(void *arg)
         c.pre_len = have > body_off ? have - body_off : 0;
         if (c.pre_len > clen)
             c.pre_len = clen;
-        if (strcmp(c.method, "GET") != 0 && !c.has_csrf_header)
+        if (!site->any && strcmp(c.method, "GET") != 0 && !c.has_csrf_header)
             http_error(&c, 403, "error.forbidden");
         else if (!site->guard || site->guard(&c) == 0)
             stream->fn(&c);
@@ -799,11 +816,20 @@ int httpd_start_local(int port, const http_route *routes, int nroutes, const htt
     return listener_start(&g_side, port, 1);
 }
 
+int httpd_start_proxy(int port, http_handler fn)
+{
+    if (!g_main.started || g_proxy.started)
+        return -1;
+    g_proxy.site.any = fn;
+    return listener_start(&g_proxy, port, 0);
+}
+
 void httpd_stop(void)
 {
     if (!g_main.started)
         return;
     atomic_store(&g_running, 0);
+    listener_stop(&g_proxy);
     listener_stop(&g_side);
     listener_stop(&g_main);
     for (int i = 0; i < 100 && atomic_load(&g_active) > 0; i++)

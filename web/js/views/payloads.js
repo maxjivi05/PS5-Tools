@@ -8,7 +8,7 @@ App.register({
   skeleton: { grid: [6, 3, 5, 2, 3] },
   async render(root, ctx, life) {
     const el = UI.el;
-    const [data, autoload, procs, tile, guard] = await Promise.all([API.get("/api/payloads"), API.get("/api/autoload"), API.get("/api/payloads/processes"), API.get("/api/system/tile").catch(() => null), API.get("/api/guard").catch(() => null)]);
+    const [data, autoload, procs, tile, guard, setup] = await Promise.all([API.get("/api/payloads"), API.get("/api/autoload"), API.get("/api/payloads/processes"), API.get("/api/system/tile").catch(() => null), API.get("/api/guard").catch(() => null), API.get("/api/setup").catch(() => null)]);
     if (!life.isCurrent()) return;
     const configs = new Map(await Promise.all(data.sources.filter(s => s.config && (!s.group || s.active)).map(s =>
       API.get("/api/payloads/config?id=" + encodeURIComponent(s.id)).then(r => [s.id, r], e => [s.id, { error: e }]))));
@@ -60,6 +60,7 @@ App.register({
       { key: "payloads.check", icon: "refresh", action: () => API.runJob("/api/payloads/check").then(rerender) },
       { key: "payloads.add", icon: "plus", action: () => editSource(data.sources, null).then(rerender) }
     ], ctx, { small: true }));
+    if (setup) root.appendChild(el("div", { class: "grid setup-entry", "data-key": "list-setup" }, UI.fold(Setup.card(setup, ctx, rerender), { id: "setup" })));
     const shown = sortSources(data.sources.filter(s => !s.group || s.active));
     PAYLOAD_GROUPS.forEach(g => {
       const list = shown.filter(s => payloadGroup(s) === g.id);

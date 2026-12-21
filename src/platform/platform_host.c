@@ -184,6 +184,19 @@ int64_t plat_boot_time(void)
     return host_number("boot.time", g_boot);
 }
 
+int plat_firmware(void)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    int major = 0, minor = 0;
+    ps5t_path(path, sizeof(path), "/firmware");
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return 0;
+    int ok = sscanf(text, "%x.%x", (unsigned *)&major, (unsigned *)&minor) == 2;
+    free(text);
+    return ok ? major << 8 | minor : 0;
+}
+
 int plat_kstuff_loaded(void)
 {
     return (int)host_number("kstuff.loaded", 0);

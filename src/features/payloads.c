@@ -622,6 +622,7 @@ static void family_of(const pl_source *s, char *out, size_t cap)
 }
 
 static int kload_seen(const char *family);
+static int source_pids(const pl_source *s, int *pids, int max);
 static void launch_id(const char *id_or_file, char id[32]);
 static int get_source(const char *id, pl_source *out);
 
@@ -3334,6 +3335,11 @@ static int kload_seen(const char *family)
     return payloads_kernel_sent(family) || (strcmp(family, "kstuff") == 0 && plat_kstuff_loaded() == 1);
 }
 
+int payloads_kernel_loaded(const char *family)
+{
+    return kload_seen(family);
+}
+
 int payloads_kernel_file(const char *base)
 {
     char id[32];
@@ -3471,6 +3477,48 @@ static void note_launch(const char *id_or_file)
     char name[64];
     snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
     services_launched(id, name);
+}
+
+int payloads_info(const char *id, payload_info *out)
+{
+    pl_source s;
+    char path[PS5T_PATH_MAX];
+    memset(out, 0, sizeof(*out));
+    if (get_source(id, &s) != 0)
+        return -1;
+    str_copy(out->id, sizeof(out->id), s.id);
+    str_copy(out->name, sizeof(out->name), s.name);
+    str_copy(out->group, sizeof(out->group), s.group);
+    str_copy(out->version, sizeof(out->version), s.current.version);
+    str_copy(out->sha, sizeof(out->sha), s.current.sha256);
+    out->installed = payloads_file(id, path, sizeof(path)) == 0;
+    out->active = s.active;
+    int pids[4];
+    out->running = s.nprocs > 0 && source_pids(&s, pids, 4) > 0;
+    return 0;
+}
+
+int payloads_group(const char *group, char (*ids)[32], int max)
+{
+    int n = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_nsrc && n < max; i++)
+        if (strcmp(g_src[i].group, group) == 0)
+            str_copy(ids[n++], sizeof(ids[0]), g_src[i].id);
+    pthread_mutex_unlock(&g_lock);
+    return n;
+}
+
+int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    if (payloads_file(id, path, sizeof(path)) == 0)
+        return 0;
+    sbuf res;
+    sb_init(&res);
+    int rc = do_update(j, id, version, 0, &res, err, cap);
+    sb_free(&res);
+    return rc;
 }
 
 static int load_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
@@ -4309,6 +4357,17 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
     sb_json_str(res, shown);
     sb_putc(res, '}');
     return 0;
+}
+
+int autoload_set(job *j, const char *id, int on, char *err, size_t cap)
+{
+    toggle_arg a = {.on = on, .confirmed = 1};
+    sbuf res;
+    str_copy(a.id, sizeof(a.id), id);
+    sb_init(&res);
+    int rc = autoload_toggle_job(j, &a, &res, err, cap);
+    sb_free(&res);
+    return rc;
 }
 
 int autoload_toggle_submit(const char *id, int on, int confirmed)

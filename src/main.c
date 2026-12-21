@@ -5,6 +5,7 @@
 #include "core/jobs.h"
 #include "core/log.h"
 #include "features/services.h"
+#include "features/smp.h"
 #include "features/backup.h"
 #include "features/live.h"
 #include "features/guard.h"
@@ -113,6 +114,7 @@ int main(int argc, char **argv)
     payloads_init();
     guard_start(boot_autoload);
     payloads_set_restart_hook(api_restart_self);
+    smp_proxy_refresh();
     services_start();
     plat_boot_mark("payloads");
     backup_start_scheduler();

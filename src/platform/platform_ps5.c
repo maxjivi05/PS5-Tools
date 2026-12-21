@@ -356,6 +356,11 @@ int64_t plat_boot_time(void)
     return (int64_t)tv.tv_sec;
 }
 
+int plat_firmware(void)
+{
+    return (int)(kernel_get_fw_version() >> 16);
+}
+
 #define KSTUFF_CHECK_CALL 0xffffffff00000027ull
 
 int plat_kstuff_loaded(void)

@@ -11,11 +11,12 @@ App.register({
     const st = ctx.status || {};
     const cloud = st.cloud || {};
     const tb = ctx.toolbox || {};
-    const [payloads, places, recent, guard] = await Promise.all([
+    const [payloads, places, recent, guard, setup] = await Promise.all([
       API.get("/api/payloads").catch(() => ({ sources: [] })),
       API.get("/api/fs/places").catch(() => ({ places: [] })),
       Accounts.recentCard(ctx, 5),
-      API.get("/api/guard").catch(() => null)
+      API.get("/api/guard").catch(() => null),
+      API.get("/api/setup").catch(() => null)
     ]);
     if (!life.isCurrent()) return;
     const installed = payloads.sources.filter(s => s.current);
@@ -42,6 +43,7 @@ App.register({
     root.appendChild(UI.stats(tiles));
     const crashed = Flows.guardNotice(guard, () => App.reload());
     if (crashed) root.appendChild(crashed);
+    if (setup && !setup.goal) root.appendChild(el("div", { class: "grid setup-entry", "data-key": "list-setup" }, Setup.card(setup, ctx, () => App.reload())));
 
     const quick = [];
     quick.push({ key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0,

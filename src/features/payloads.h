@@ -2,6 +2,7 @@
 #define PS5T_PAYLOADS_H
 
 #include "../core/config.h"
+#include "../core/jobs.h"
 #include "../core/json.h"
 #include "../core/util.h"
 
@@ -19,6 +20,17 @@ typedef struct {
     char family[32];
     char sha[65];
 } payload_ident;
+
+typedef struct {
+    char id[32];
+    char name[64];
+    char group[32];
+    char version[64];
+    char sha[65];
+    int installed;
+    int running;
+    int active;
+} payload_info;
 
 int payloads_init(void);
 int payloads_web(pl_web *out, int max);
@@ -54,6 +66,11 @@ int payloads_config_json(const char *id, sbuf *out, char *err, size_t cap);
 int payloads_config_submit(const char *id, const jval *values, char *err, size_t cap);
 
 void payloads_ident(const char *path, const char *sha, payload_ident *out);
+int payloads_info(const char *id, payload_info *out);
+int payloads_group(const char *group, char (*ids)[32], int max);
+int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap);
+int autoload_set(job *j, const char *id, int on, char *err, size_t cap);
+int payloads_kernel_loaded(const char *family);
 int payloads_kernel_file(const char *base);
 int payloads_kernel_sent(const char *family);
 int autoload_dirs(char (*dirs)[PS5T_PATH_MAX], int max);

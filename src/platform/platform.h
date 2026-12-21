@@ -50,6 +50,7 @@ int plat_tile_status(int *installed, int *current);
 int64_t plat_boot_time(void);
 int plat_same_boot(int64_t a, int64_t b);
 int plat_kstuff_loaded(void);
+int plat_firmware(void);
 int plat_proc_list(plat_proc *out, int max);
 int plat_proc_signal(int pid, int sig);
 int plat_listen_ports(uint16_t *out, int max);

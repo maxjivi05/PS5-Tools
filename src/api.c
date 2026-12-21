@@ -13,6 +13,7 @@
 #include "features/guard.h"
 #include "features/payloads.h"
 #include "features/savedata.h"
+#include "features/setup.h"
 #include "features/tile.h"
 #include "features/services.h"
 #include "core/fspolicy.h"
@@ -816,6 +817,24 @@ static void h_autoload_toggle(http_ctx *c)
     reply_job(c, id);
 }
 
+static void h_setup(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    setup_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_setup_apply(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = setup_apply_submit(o);
+    json_free(o);
+    reply_job(c, id);
+}
+
 static void h_guard(http_ctx *c)
 {
     sbuf b;
@@ -978,6 +997,8 @@ static const http_route g_routes[] = {
     {"POST", "/api/autoload/setup", h_autoload_setup},
     {"POST", "/api/autoload/self", h_autoload_self},
     {"POST", "/api/autoload/toggle", h_autoload_toggle},
+    {"GET", "/api/setup", h_setup},
+    {"POST", "/api/setup", h_setup_apply},
     {"GET", "/api/guard", h_guard},
     {"POST", "/api/guard", h_guard_action},
     {"POST", "/api/games/scan", h_games_scan},
