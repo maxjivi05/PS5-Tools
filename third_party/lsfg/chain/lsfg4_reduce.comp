@@ -1,0 +1,41 @@
+#version 460
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform Constants {
+    float timestamp;
+    uint source_index;
+};
+layout(set = 0, binding = 1) uniform sampler linear_clamp;
+#ifdef FROM_FRAME
+layout(set = 0, binding = 2) uniform texture2DArray source;
+#else
+layout(set = 0, binding = 2) uniform texture2D source;
+#endif
+layout(set = 0, binding = 3, rgba8) uniform writeonly image2D target;
+
+vec3 read(vec2 at)
+{
+#ifdef FROM_FRAME
+    return textureLod(sampler2DArray(source, linear_clamp), vec3(at, source_index & 1), 0.0).rgb;
+#else
+    return textureLod(sampler2D(source, linear_clamp), at, 0.0).rgb;
+#endif
+}
+
+void main()
+{
+    const ivec2 size = imageSize(target);
+    const ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, size)))
+        return;
+    const vec2 centre = vec2(at) + 0.5;
+#ifdef FROM_FRAME
+    vec3 colour = vec3(0.0);
+    for (int i = 0; i < 4; i++)
+        colour += read((centre + vec2((i & 1) - 0.5, (i >> 1) - 0.5) * 0.5) / vec2(size));
+    colour *= 0.25;
+#else
+    const vec3 colour = read(centre / vec2(size));
+#endif
+    imageStore(target, at, vec4(colour, 0.0));
+}

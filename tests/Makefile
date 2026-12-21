@@ -5,12 +5,19 @@ CORE := ../src/core/util.c ../src/core/json.c ../src/core/sha256.c ../src/core/t
 RP := ../src/rp/rp_regist.c ../src/rp/rp_ddp.c ../src/rp/rp_net.c ../src/rp/rp_keys.c ../src/rp/rp_json.c ../src/rp/rp_crypt.c ../src/rp/rp_feedback.c ../src/rp/rp_proto.c
 DEPS := ../build/host/deps
 
-.PHONY: all clean
+LSFG := ../build/host/lsfg
 
-all: test_core test_rp test_rp_av
+.PHONY: all clean lsfg
+
+all: test_core test_rp test_rp_av lsfg
 	cd .. && tests/test_core
 	cd .. && tests/test_rp
 	cd .. && tests/test_rp_av
+	$(LSFG)/test_lsfg
+
+lsfg:
+	cmake -S ../tools/lsfg -B $(LSFG) -DCMAKE_BUILD_TYPE=Release -DLSFG_SANITIZE=ON
+	cmake --build $(LSFG) -j --target test_lsfg
 
 test_rp_av: test_rp_av.c ../src/rp/rp_fec.c ../src/rp/rp_av.c
 	$(CC) $(CFLAGS) -o $@ $^
