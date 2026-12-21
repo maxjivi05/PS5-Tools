@@ -226,6 +226,7 @@ def main():
         check(o14 == [m14 + "src/firmware/offsets/14.00.js"], "14.00 caches only its offsets %s" % o14)
         menu = urllib.request.urlopen(lurl + "/app/menu.js").read().decode()
         check("chosen.page" in menu and "launcher.experimental" in menu, "menu opens a method's own page and marks experimental ones")
+        check("main.click()" in menu and "moved" in menu, "X activates the marked button while the pointer rests")
         page = urllib.request.urlopen(lurl + "/probe/page?s=8").read().decode()
         check('manifest="/probe/manifest?s=8"' in page, "probe page carries its manifest")
         pm = urllib.request.urlopen(lurl + "/probe/manifest?s=8").read().decode().splitlines()

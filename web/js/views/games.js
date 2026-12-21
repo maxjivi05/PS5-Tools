@@ -72,7 +72,7 @@ function gameRow(g, ctx, framegen) {
   ];
   const badges = [framegen && framegen.options.some(o => o.active) ? UI.badge(t("framegen.loaded"), "ok") : null, g.running ? UI.badge(t("saves.running"), "warn") : null, g.mounted ? UI.badge(t("games.mounted"), "info") : null];
   return UI.row(g.name, sub, badges.concat(UI.menu(items, ctx, { small: true, squeeze: true })).filter(Boolean),
-    { media: UI.thumb(g.title, g.name), key: g.title });
+    { media: UI.thumb(g.title, g.name), key: g.title, class: framegen ? "" : "row-keep" });
 }
 
 async function uninstallGame(g) {

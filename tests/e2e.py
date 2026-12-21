@@ -1581,6 +1581,11 @@ def main():
               "Payload Manager asked to start the stored copy %s" % PM.launched)
         PM.on = False
         elf.reject = False
+        ran_file = os.path.join(root, "data", "ps5-tools", "state", "last-backup")
+        check(int(open(ran_file).read()) > 1700000000, "last backup time is stored")
+        ran = int(time.time())
+        with open(ran_file, "w") as f:
+            f.write("%d\n" % ran)
         proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
         for _ in range(40):
             try:
@@ -1590,6 +1595,8 @@ def main():
                 time.sleep(0.25)
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check("shadowmountplus" not in ids and "etahen" not in ids and "elfldr" in ids, "removed catalog source stays removed after restart %s" % ids)
+        seen = c.get("/api/cloud/status")["last_run"]
+        check(seen >= ran, "last backup time is kept after a restart %d %d" % (seen, ran))
         sent = len(elf.received)
         check(c.post("/api/system/restart")[0] == 200, "self restart accepted")
         proc.wait(timeout=10)

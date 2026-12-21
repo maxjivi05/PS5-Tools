@@ -19,15 +19,16 @@ const Accounts = (() => {
 
   function githubCard(ctx) {
     const gh = ctx.github || {};
-    const body = gh.linked
+    const signedIn = gh.linked && !gh.expired;
+    const body = signedIn
       ? el("p", { text: t("github.signed_in_as", { login: gh.login || "GitHub" }) })
-      : el("p", { class: "muted", text: t("github.why") });
+      : el("p", { class: "muted", text: t(gh.expired ? "error.relink_required" : "github.why") });
     return UI.card(t("github.title"), body, {
       icon: "branch",
-      badge: gh.linked ? { text: t("status.linked"), kind: "ok" } : null,
+      badge: signedIn ? { text: t("status.linked"), kind: "ok" } : gh.expired ? { text: t("github.required"), kind: "warn" } : null,
       actions: UI.menu([
-        { key: "github.signin", icon: "link", variant: "primary", when: () => !gh.linked && gh.client_id_set, action: () => Flows.githubSignIn() },
-        { key: "github.use_token", icon: "key", when: () => !gh.linked, action: () => Flows.githubToken() },
+        { key: "github.signin", icon: "link", variant: "primary", when: () => !signedIn && gh.client_id_set, action: () => Flows.githubSignIn() },
+        { key: "github.use_token", icon: "key", when: () => !signedIn, action: () => Flows.githubToken() },
         { key: "github.signout", icon: "logout", variant: "danger", when: () => gh.linked, action: () => Flows.githubSignOut() }
       ], ctx)
     });

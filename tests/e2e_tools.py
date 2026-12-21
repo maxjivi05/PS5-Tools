@@ -375,6 +375,8 @@ def main():
         check(j["state"] == "done" and kexp["latest"] == "v1.11" and not kexp["check_error"], "revoked token: public releases still checked %s" % kexp["check_error"])
         check(any("github: token gho_ rejected: Bad credentials" in x for x in c.get("/api/log")), "revoked token reason logged")
         check(not any("gho_" + "a" in x for x in c.get("/api/log")), "token never logged")
+        g = c.get("/api/github")
+        check(g["linked"] and g["expired"], "a refused GitHub sign-in is shown as expired %s" % g)
         S.revoked = False
 
         onion = os.path.join(root, "data", "OnionHEN")
@@ -469,6 +471,7 @@ def main():
         check(j["state"] == "failed" and j["error"] == "error.invalid_token", "bad token rejected")
         j = c.job("/api/github/token", {"token": S.token})
         check(j["state"] == "done" and c.get("/api/github")["login"] == "tester", "token sign in")
+        check(not c.get("/api/github")["expired"], "a new GitHub sign-in is not expired")
 
         code, r = c.post("/api/config", {"ftp_enabled": True})
         check(code == 400 and r["error"] == "error.account_required", "servers need account")

@@ -461,6 +461,7 @@
   "payloads.role_daemon": "常駐サービス",
   "payloads.role_kernel": "カーネルペイロード",
   "payloads.role_oneshot": "1回実行",
+  "payloads.restart": "再起動",
   "payloads.rollback": "ロールバック",
   "payloads.rollback_message": "{name}を{v}に戻しますか？",
   "payloads.rollback_title": "ロールバックしますか？",

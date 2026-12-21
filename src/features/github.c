@@ -1,5 +1,6 @@
 #include "github.h"
 #include "../cloud/cloud.h"
+#include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/i18n.h"
 #include "../core/jobs.h"
@@ -18,6 +19,7 @@ static link_state g_link = LINK_STATE_INIT;
 static char g_token[160];
 static char g_login[64];
 static int g_loaded;
+static int g_expired;
 
 static const char *oauth_base(void)
 {
@@ -118,6 +120,7 @@ static int store(const char *token, const char *login)
     if (rc == 0) {
         pthread_mutex_lock(&g_lock);
         g_loaded = 1;
+        g_expired = 0;
         str_copy(g_token, sizeof(g_token), token);
         str_copy(g_login, sizeof(g_login), login);
         pthread_mutex_unlock(&g_lock);
@@ -235,6 +238,12 @@ void github_note_rejected(const char *body, size_t len)
 {
     static int64_t last;
     int64_t now = (int64_t)time(NULL);
+    pthread_mutex_lock(&g_lock);
+    int news = !g_expired;
+    g_expired = 1;
+    pthread_mutex_unlock(&g_lock);
+    if (news)
+        changes_bump(CH_GITHUB);
     if (now - last < 600)
         return;
     last = now;
@@ -254,6 +263,7 @@ int github_unlink(void)
 {
     pthread_mutex_lock(&g_lock);
     g_loaded = 1;
+    g_expired = 0;
     g_token[0] = 0;
     g_login[0] = 0;
     pthread_mutex_unlock(&g_lock);
@@ -266,8 +276,8 @@ void github_status_json(sbuf *b)
     config_get(&c);
     pthread_mutex_lock(&g_lock);
     load_locked();
-    sb_printf(b, "{\"linked\":%s,\"client_id_set\":%s,\"login\":", g_token[0] ? "true" : "false",
-              c.github_client_id[0] ? "true" : "false");
+    sb_printf(b, "{\"linked\":%s,\"expired\":%s,\"client_id_set\":%s,\"login\":", g_token[0] ? "true" : "false",
+              g_token[0] && g_expired ? "true" : "false", c.github_client_id[0] ? "true" : "false");
     sb_json_str(b, g_login);
     pthread_mutex_unlock(&g_lock);
     sb_puts(b, ",\"link\":");

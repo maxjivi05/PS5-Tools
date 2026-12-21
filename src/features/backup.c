@@ -258,11 +258,40 @@ static void recent_path(char *out, size_t cap)
     snprintf(out, cap, "%s/state/recent.json", ps5t_data_dir());
 }
 
+static void last_run_path(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s/state/last-backup", ps5t_data_dir());
+}
+
+static void last_run_load_locked(void)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    last_run_path(path, sizeof(path));
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return;
+    long long when = strtoll(text, NULL, 10);
+    free(text);
+    if (when > g_last_run && when <= now_unix())
+        g_last_run = when;
+}
+
+static void last_run_save(int64_t when)
+{
+    char path[PS5T_PATH_MAX], dir[PS5T_PATH_MAX], num[32];
+    snprintf(dir, sizeof(dir), "%s/state", ps5t_data_dir());
+    fs_mkdirs(dir, 0755);
+    last_run_path(path, sizeof(path));
+    int n = snprintf(num, sizeof(num), "%lld\n", (long long)when);
+    fs_write_atomic(path, num, (size_t)n, 0644);
+}
+
 static void recent_load_locked(void)
 {
     if (g_nrecent >= 0)
         return;
     g_nrecent = 0;
+    last_run_load_locked();
     char path[PS5T_PATH_MAX];
     recent_path(path, sizeof(path));
     char *text = NULL;
@@ -606,8 +635,10 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     sb_free(&fail);
     pthread_mutex_lock(&g_lock);
     g_last_run = now_unix();
+    int64_t ran = g_last_run;
     str_copy(g_last_error, sizeof(g_last_error), last_err);
     pthread_mutex_unlock(&g_lock);
+    last_run_save(ran);
     changes_bump(CH_CLOUD);
     char num[16];
     snprintf(num, sizeof(num), "%d", nup);

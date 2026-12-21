@@ -461,6 +461,7 @@
   "payloads.role_daemon": "Background service",
   "payloads.role_kernel": "Kernel payload",
   "payloads.role_oneshot": "Runs once",
+  "payloads.restart": "Restart",
   "payloads.rollback": "Roll back",
   "payloads.rollback_message": "Switch {name} back to {v}?",
   "payloads.rollback_title": "Roll back?",

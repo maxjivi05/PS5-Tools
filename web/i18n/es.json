@@ -461,6 +461,7 @@
   "payloads.role_daemon": "Servicio en segundo plano",
   "payloads.role_kernel": "Payload de kernel",
   "payloads.role_oneshot": "Se ejecuta una vez",
+  "payloads.restart": "Reiniciar",
   "payloads.rollback": "Revertir",
   "payloads.rollback_message": "¿Volver {name} a {v}?",
   "payloads.rollback_title": "¿Revertir?",

@@ -87,6 +87,10 @@ const PAYLOAD_GROUPS = [
   { id: "available", key: "payloads.not_installed" }
 ];
 
+function isSelf(s) {
+  return s.id === "ps5-tools" && s.running === true;
+}
+
 function payloadGroup(s) {
   return s.loaded === true || s.running === true ? "loaded" : onConsole(s) ? "installed" : "available";
 }
@@ -293,7 +297,8 @@ function sourceCard(s, all, ctx, rerender, config, held) {
     { key: "payloads.held_use", icon: "rocket", when: () => held, action: () => useHeld(s).then(ok => ok && rerender()) },
     { key: "payloads.stop", icon: "x", action: () => stopPayload(s).then(ok => ok && rerender()), when: () => s.stoppable === true && s.running === true },
     { key: "payloads.stop", icon: "x", action: () => unloadKernel(s), when: () => s.role === "kernel" && s.loaded === true },
-    { key: "payloads.load", icon: "play", action: () => loadPayload(s), when: c => !!s.current && s.loadable && c.elfldr },
+    { key: "payloads.restart", icon: "refresh", action: () => Flows.restart("self"), when: () => isSelf(s) },
+    { key: "payloads.load", icon: "play", action: () => loadPayload(s), when: c => !!s.current && s.loadable && c.elfldr && !isSelf(s) },
     { key: "payloads.rollback", icon: "undo", compact: true, action: () => rollback(s).then(rerender), when: () => !!s.previous },
     { key: "payloads.sha", icon: "info", compact: true, action: () => shaDialog(s), when: () => !!s.current },
     { key: "payloads.versions", icon: "list", compact: true, when: () => s.type !== "url", action: () => pickVersion(s).then(v => v && rerender()) },
