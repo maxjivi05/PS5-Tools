@@ -14,6 +14,7 @@ MIME = {
     ".txt": "text/plain; charset=utf-8",
     ".license": "text/plain; charset=utf-8",
     ".appcache": "text/cache-manifest",
+    ".webmanifest": "application/manifest+json",
     ".bin": "application/octet-stream",
     ".elf": "application/octet-stream",
 }

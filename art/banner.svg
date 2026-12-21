@@ -9,8 +9,8 @@
 <rect width="1280" height="400" fill="url(#glow)"/>
 <image href="icon.svg" x="96" y="72" width="256" height="256"/>
 <text x="404" y="190" font-family="DejaVu Sans, Verdana, sans-serif" font-size="96" font-weight="700" fill="#ffffff">PS5-Tools</text>
-<text x="408" y="252" font-family="DejaVu Sans, Verdana, sans-serif" font-size="29" fill="#a9c4ff">Cloud save backup · Payload manager · Relapse setup</text>
+<text x="408" y="252" font-family="DejaVu Sans, Verdana, sans-serif" font-size="27" fill="#a9c4ff">Save backups · Payload updates · Remote Play · Jailbreak</text>
 <g font-family="DejaVu Sans Mono, monospace" font-size="22" fill="#ffd166">
-<text x="408" y="316">Google Drive · kstuff · etaHEN · autoload.txt · port 9021</text>
+<text x="408" y="316">PS5 browser · Android · iPhone · iPad · Windows · macOS · Linux</text>
 </g>
 </svg>
