@@ -9,6 +9,7 @@
 #include "features/backup.h"
 #include "features/files.h"
 #include "features/framegen.h"
+#include "features/lossless.h"
 #include "features/games.h"
 #include "features/github.h"
 #include "features/payloads.h"
@@ -999,6 +1000,9 @@ static const http_route g_routes[] = {
     {"GET", "/api/framegen", h_framegen},
     {"POST", "/api/framegen/start", h_framegen_start},
     {"POST", "/api/framegen/stop", h_framegen_stop},
+    {"GET", "/api/lossless", h_lossless_get},
+    {"POST", "/api/lossless/import", h_lossless_import},
+    {"DELETE", "/api/lossless", h_lossless_delete},
     {"GET", "/api/icon", h_icon},
     {"GET", "/api/log", h_log},
 };
@@ -1060,6 +1064,7 @@ static const http_route g_streams[] = {
     {"GET", "/api/fs/download", h_fs_download},
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},
+    {"PUT", "/api/lossless", h_lossless_put},
 };
 
 const http_route *api_streams(int *n)

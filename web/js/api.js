@@ -177,12 +177,11 @@ const API = (() => {
     return job.result;
   }
 
-  function upload(dir, file, overwrite, onProgress) {
+  function put(path, file, onProgress) {
     let x = null;
     const p = new Promise((resolve, reject) => {
       x = new XMLHttpRequest();
-      const q = "dir=" + encodeURIComponent(dir) + "&name=" + encodeURIComponent(file.name) + (overwrite ? "&overwrite=1" : "");
-      x.open("PUT", "/api/fs/upload?" + q);
+      x.open("PUT", path);
       x.setRequestHeader("X-PS5T", "1");
       x.setRequestHeader("Content-Type", "application/octet-stream");
       x.upload.onprogress = ev => {
@@ -208,5 +207,9 @@ const API = (() => {
     return p;
   }
 
-  return { get, post, del, runJob, watch, onJobs, onTopics, onState, start, topic, upload, ApiError };
+  function upload(dir, file, overwrite, onProgress) {
+    return put("/api/fs/upload?dir=" + encodeURIComponent(dir) + "&name=" + encodeURIComponent(file.name) + (overwrite ? "&overwrite=1" : ""), file, onProgress);
+  }
+
+  return { get, post, put, del, runJob, watch, onJobs, onTopics, onState, start, topic, upload, ApiError };
 })();

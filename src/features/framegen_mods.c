@@ -11,6 +11,22 @@
 
 static const framegen_mod MODS[] = {
     {
+        .id = "fgng-lsfg",
+        .name = "FGNG + LSFG 4.0",
+        .author = "Sword, bsk193",
+        .repo = "Swordpdf/ps5-fgng",
+        .url = "https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md",
+        .asset = "ps5-fg-ng-?.?.?-lsfg4.elf",
+        .release = "v1.0.0",
+        .proc = "ps5-fg-ng.elf",
+        .base = 1,
+        .pro = 1,
+        .lossless = 1,
+        .preferred = 1,
+        .games = {{"PPSA38500", {"01.002.001"}}},
+        .needs = {"framegen.need_pack", "framegen.need_4k", "framegen.need_motion", "framegen.need_data", "framegen.need_120"},
+    },
+    {
         .id = "fgng",
         .name = "FGNG",
         .author = "Sword, bsk193",
@@ -166,7 +182,8 @@ static int mods_options(const char *title, framegen_option *out, int max)
             if (strcmp(g->title, title) != 0)
                 continue;
             out[n++] = (framegen_option){.id = m->id, .name = m->name, .author = m->author, .url = m->url, .release = m->release,
-                                         .versions = g->versions, .needs = m->needs, .base = m->base, .pro = m->pro};
+                                         .versions = g->versions, .needs = m->needs, .base = m->base, .pro = m->pro,
+                                         .lossless = m->lossless, .preferred = m->preferred};
             break;
         }
     }

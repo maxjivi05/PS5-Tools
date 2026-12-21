@@ -20,6 +20,8 @@ typedef struct {
     const char *const *needs;
     int base;
     int pro;
+    int lossless;
+    int preferred;
 } framegen_option;
 
 struct framegen_provider {

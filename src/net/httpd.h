@@ -42,11 +42,14 @@ typedef struct {
     unsigned len;
 } http_asset;
 
+#define HTTP_BODY_CUT -1
+
 typedef int (*http_guard)(http_ctx *c);
 
 void httpd_set_streams(const http_route *routes, int n);
 void httpd_set_guard(http_guard g);
 long http_read_body(http_ctx *c, void *buf, size_t cap);
+int http_save_body(http_ctx *c, const char *path, mode_t mode);
 int http_send_head(http_ctx *c, int status, const char *mime, long long len, const char *extra_headers);
 int http_write(http_ctx *c, const void *data, size_t len);
 int httpd_start(int port, const http_route *routes, int nroutes, const http_asset *assets, int nassets);

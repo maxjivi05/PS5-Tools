@@ -70,7 +70,9 @@ int vfs_resolve(const char *base, const char *path, char *norm, size_t ncap, cha
     return vfs_real(norm, real, rcap);
 }
 
-static const char *const g_private[] = {"/data/ps5-tools/secure", "/user/data/ps5-tools/secure", "/original_user/data/ps5-tools/secure"};
+static const char *const g_private[] = {"/data/ps5-tools/secure", "/user/data/ps5-tools/secure", "/original_user/data/ps5-tools/secure",
+                                        "/data/ps5-tools/lossless", "/user/data/ps5-tools/lossless", "/original_user/data/ps5-tools/lossless",
+                                        "/data/ps5-fg-ng/lsfg4.ngp", "/user/data/ps5-fg-ng/lsfg4.ngp", "/original_user/data/ps5-fg-ng/lsfg4.ngp"};
 
 int vfs_is_private(const char *norm)
 {

@@ -26,8 +26,9 @@ App.register({
     const el = UI.el;
     let scan;
     let framegen;
+    let lossless;
     try {
-      [scan, framegen] = await Promise.all([Games.scan(), API.get("/api/framegen")]);
+      [scan, framegen, lossless] = await Promise.all([Games.scan(), API.get("/api/framegen"), API.get("/api/lossless")]);
     } catch (e) {
       if (!life.isCurrent()) return;
       root.appendChild(UI.empty(UI.errorText(e), "info"));
@@ -46,7 +47,7 @@ App.register({
     })));
     const mods = new Map(framegen.games.map(g => [g.title, g]));
     const host = el("div", { class: "stack" });
-    root.appendChild(host);
+    root.appendChild(el("div", { class: "stack" }, [host, Lossless.card(lossless)]));
     if (!scan.games.length) {
       host.appendChild(UI.empty(t("games.none"), "gamepad"));
       return;
@@ -110,7 +111,7 @@ async function framegenDialog(g) {
 
 function framegenOption(g, game, o, run) {
   const el = UI.el;
-  const state = o.active ? { text: t("framegen.loaded"), kind: "ok" } : o.ready ? { text: t("framegen.ready"), kind: "info" } : { text: t("framegen.blocked"), kind: "warn" };
+  const state = o.active ? { text: t("framegen.loaded"), kind: "ok" } : o.ready ? { text: t(o.preferred ? "framegen.recommended" : "framegen.ready"), kind: "info" } : { text: t("framegen.blocked"), kind: "warn" };
   const issues = o.checks.filter(c => c.state !== "ok" && !(o.active && (c.check === "closed" || c.check === "conflict")));
   const consoles = [o.base ? t("saves.ps5") : null, o.pro ? t("framegen.ps5_pro") : null].filter(Boolean);
   const target = { title: g.title, id: o.id };

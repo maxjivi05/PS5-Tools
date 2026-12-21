@@ -334,5 +334,12 @@
     "url": "https://github.com/newHeath/pbz-fg",
     "license": "GPL-3.0",
     "role": "credit.role.framegen_mod"
+  },
+  {
+    "name": "DroidDeck LSFG",
+    "author": "Camille LaVey, PancakeTAS, maxjivi05",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.lossless_reader"
   }
 ]

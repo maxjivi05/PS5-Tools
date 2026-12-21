@@ -23,6 +23,8 @@ typedef struct {
     const char *proc;
     int base;
     int pro;
+    int lossless;
+    int preferred;
     framegen_mod_game games[FRAMEGEN_MOD_GAMES + 1];
     const char *needs[FRAMEGEN_MOD_NEEDS + 1];
 } framegen_mod;

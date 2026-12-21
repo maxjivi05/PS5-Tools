@@ -1,13 +1,14 @@
 #include "framegen.h"
 #include "framegen_mods.h"
 #include "games.h"
+#include "lossless.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 #define PROCS_MAX 2048
 #define TITLES_MAX 1024
-#define CHECKS_MAX 7
+#define CHECKS_MAX 8
 #define PRO_MODEL_PREFIX "CFI-7"
 
 static const framegen_provider *const PROVIDERS[] = {&framegen_mods_provider};
@@ -107,6 +108,10 @@ static int run_checks(const framegen_option *o, const fg_env *e, const fg_game *
     put(out, &n, "conflict", !e->procs_known ? FG_UNKNOWN : e->active ? FG_FAIL : FG_OK,
         e->procs_known ? "error.framegen_active" : "error.process_list");
     put(out, &n, "data", g->data, g->data_reason);
+    if (o->lossless) {
+        const char *why = lossless_blocked();
+        put(out, &n, "lossless", why ? FG_FAIL : FG_OK, why);
+    }
     char have[64] = "";
     if (o->provider->installed(o->id, have, sizeof(have)) && o->release && strcmp(have, o->release) != 0)
         put(out, &n, "release", FG_UNKNOWN, "error.framegen_release");
@@ -206,7 +211,8 @@ static void option_json(sbuf *b, const framegen_option *o, const fg_env *e, cons
     field_json(b, "installed", installed ? have : NULL);
     list_json(b, "versions", o->versions);
     list_json(b, "needs", o->needs);
-    sb_printf(b, ",\"base\":%s,\"pro\":%s,\"active\":%s,\"ready\":%s,\"checks\":[", o->base ? "true" : "false", o->pro ? "true" : "false",
+    sb_printf(b, ",\"base\":%s,\"pro\":%s,\"preferred\":%s,\"active\":%s,\"ready\":%s,\"checks\":[", o->base ? "true" : "false", o->pro ? "true" : "false",
+              o->preferred ? "true" : "false",
               e->active && strcmp(e->active_id, o->id) == 0 ? "true" : "false", first_failure(checks, n) ? "false" : "true");
     for (int i = 0; i < n; i++) {
         sb_puts(b, i ? ",{\"check\":" : "{\"check\":");

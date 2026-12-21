@@ -897,54 +897,18 @@ void h_fs_upload(http_ctx *c)
         http_error(c, 400, "error.invalid_path");
         return;
     }
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
-    if (fd < 0) {
-        errno_error(c, errno);
+    int e = http_save_body(c, tmp, 0644);
+    if (e == HTTP_BODY_CUT)
         return;
-    }
-    char *buf = malloc(FS_IO_BLOCK);
-    int rc = buf ? 0 : -1, e = 0;
-    while (rc == 0 && c->consumed < c->content_length) {
-        long r = http_read_body(c, buf, FS_IO_BLOCK);
-        if (r <= 0) {
-            rc = -1;
-            e = EIO;
-            break;
-        }
-        for (long off = 0; off < r;) {
-            ssize_t w = write(fd, buf + off, (size_t)(r - off));
-            if (w < 0) {
-                if (errno == EINTR)
-                    continue;
-                rc = -1;
-                e = errno;
-                break;
-            }
-            off += w;
-        }
-    }
-    free(buf);
-    if (rc == 0 && fsync(fd) != 0) {
-        rc = -1;
+    if (e == 0 && rename(tmp, dst) != 0) {
         e = errno;
-    }
-    if (close(fd) != 0 && rc == 0) {
-        rc = -1;
-        e = errno;
-    }
-    if (rc == 0 && rename(tmp, dst) != 0) {
-        rc = -1;
-        e = errno;
-    }
-    if (rc == 0)
-        fs_sync_parent(dst);
-    if (rc != 0) {
         unlink(tmp);
-        if (e == EIO)
-            return;
+    }
+    if (e != 0) {
         errno_error(c, e);
         return;
     }
+    fs_sync_parent(dst);
     sbuf b;
     sb_init(&b);
     changes_bump(CH_FS);
