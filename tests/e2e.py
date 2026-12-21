@@ -872,7 +872,7 @@ def main():
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
-                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
+                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
         notf = [x for x in c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
         check(notf["type"] == "url" and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"]
               and notf["url"].startswith("https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"),
@@ -885,7 +885,7 @@ def main():
               roles["kstuff"]["repo"] == "test/kstuff" and roles["pack"]["dest"] == "/user/download/PACK0001", "old entries kept, roles derived")
         check(roles["websrv"]["role"] == "daemon" and roles["websrv"]["procs"] == ["websrv.elf"] and roles["websrv"]["ports"] == [8080],
               "catalog runtime data saved")
-        check(json.load(open(os.path.join(root, "data", "ps5-tools", "payloads-catalog.json")))[-1] == "webkit-autoloader", "catalog record written")
+        check(json.load(open(os.path.join(root, "data", "ps5-tools", "payloads-catalog.json")))[-1] == "pbz-fg", "catalog record written")
         oc = {x["id"]: x["on_console"] for x in c.get("/api/payloads")["sources"]}
         check(oc["kstuff"] == {"path": "/data/OnionHEN/kstuff.elf", "version": "1.15-dr-test3"} and oc["kzip"]["version"] == "1.15-dr-test3"
               and oc["pack"] is None and oc["websrv"] is None, "payloads loaded by other tools are found with their version %s" % oc)
