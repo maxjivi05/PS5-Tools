@@ -9,6 +9,7 @@ About.
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| DroidDeck LSFG | Camille LaVey, PancakeTAS, maxjivi05 | Reference for reading LSFG shaders from Lossless.dll | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
