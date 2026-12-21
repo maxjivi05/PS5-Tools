@@ -72,10 +72,9 @@ static int find_symbols(work *w)
     return 0;
 }
 
-static int find_slots(work *w)
+static int find_slots(work *w, const ig_target *t)
 {
-    ig_target t;
-    if (w->ops->target(w->ops->ctx, &t) != 0 || !t.data || t.data % 8 || !t.data_bytes || t.data_bytes > SCAN_MAX) {
+    if (!t->data || t->data % 8 || !t->data_bytes || t->data_bytes > SCAN_MAX) {
         refuse(w, IG_WHY_ACCESS, "eboot.bin");
         return -1;
     }
@@ -85,8 +84,9 @@ static int find_slots(work *w)
         return -1;
     }
     int too_many = -1;
-    for (uint64_t at = t.data, end = t.data + t.data_bytes; at < end;) {
+    for (uint64_t at = t->data, end = t->data + t->data_bytes; at < end;) {
         size_t n = end - at < SCAN_BYTES ? (size_t)(end - at) : SCAN_BYTES;
+        memset(buf, 0, n);
         if (w->ops->read(w->ops->ctx, at, buf, n) != 0) {
             n = n < IG_PAGE ? n : IG_PAGE;
             if (w->ops->read(w->ops->ctx, at, buf, n) != 0)
@@ -183,7 +183,10 @@ static int fill(work *w, const uint8_t *image, const ig_head *head, uint64_t bas
     size_t code = page_up(head->code_bytes), data = total - head->data_at;
     uint64_t next = 0;
     uint32_t value = 0;
-    if (o->unmap(o->ctx, base + code, head->data_at - code) != 0)
+    if (o->unmap(o->ctx, base - IG_PAGE, IG_PAGE) != 0 || o->unmap(o->ctx, base + code, head->data_at - code) != 0)
+        return -1;
+    if (o->protection(o->ctx, base - IG_PAGE, IG_PAGE) >= 0 || o->protection(o->ctx, base + code, IG_PAGE) >= 0 ||
+        o->protection(o->ctx, base, code) != (PROT_R | PROT_W))
         return -1;
     if (o->held_write(o->ctx, base, image, head->code_bytes) != 0 || !same_bytes(o, base, image, head->code_bytes))
         return -1;
@@ -217,22 +220,44 @@ ig_inject_state ig_inject(const ig_ops *ops, const uint8_t *image, size_t image_
     memcpy(&head, image, sizeof(head));
     if (!head_ok(&head, image_bytes) || !tsc_hz)
         return refuse(&w, IG_WHY_ACCESS, "module");
-    if (find_symbols(&w) != 0 || find_slots(&w) != 0)
+    ig_target target;
+    if (ops->target(ops->ctx, &target) != 0) {
+        refuse(&w, IG_WHY_ACCESS, "eboot.bin");
         return IG_INJECT_LATER;
+    }
+    if (find_symbols(&w) != 0 || find_slots(&w, &target) != 0)
+        return IG_INJECT_LATER;
+    if (!ops->allowed(ops->asker)) {
+        refuse(&w, IG_WHY_LATE, "");
+        return IG_INJECT_LATER;
+    }
+    out->held = 1;
     int held = ops->hold(ops->ctx);
     if (held != 0) {
         refuse(&w, IG_WHY_ACCESS, "attach");
         return held > 0 ? IG_INJECT_LATER : IG_INJECT_REFUSED;
     }
+#ifdef PS5T_INGAME_STAGE
+    if (PS5T_INGAME_STAGE != IG_STAGE_HOOKS) {
+        int answers = PS5T_INGAME_STAGE == IG_STAGE_STEP ? ops->answers(ops->ctx) : 0;
+        ops->release(ops->ctx);
+        refuse(&w, IG_WHY_ACCESS, answers == 0 ? "test build, passed" : "test build, getpid");
+        return IG_INJECT_TRIED;
+    }
+#endif
     size_t total = page_up(head.data_end);
     uint64_t base = 0;
     ig_inject_state state = IG_INJECT_REFUSED;
     if (!slots_hold(&w, 0)) {
         refuse(&w, IG_WHY_ACCESS, "import");
         state = IG_INJECT_LATER;
-    } else if (ops->map(ops->ctx, total, &base) != 0 || !base || base % IG_PAGE) {
+    } else if (ops->answers(ops->ctx) != 0) {
+        refuse(&w, IG_WHY_ACCESS, "getpid");
+        state = IG_INJECT_LATER;
+    } else if (ops->map(ops->ctx, total + IG_PAGE, &base) != 0 || !base || base % IG_PAGE) {
         refuse(&w, IG_WHY_ACCESS, "mmap");
     } else {
+        base += IG_PAGE;
         w.shared.magic = IG_MAGIC;
         w.shared.abi = IG_ABI;
         w.shared.bytes = sizeof(ig_shared);
@@ -245,6 +270,8 @@ ig_inject_state ig_inject(const ig_ops *ops, const uint8_t *image, size_t image_
         int wired = -1;
         if (fill(&w, image, &head, base, total) != 0)
             refuse(&w, IG_WHY_ACCESS, "module");
+        else if (!ops->ready(ops->ctx))
+            refuse(&w, IG_WHY_ACCESS, "time");
         else if ((wired = wire(&w)) != 0)
             refuse(&w, IG_WHY_ACCESS, "import");
         if (wired == 0) {

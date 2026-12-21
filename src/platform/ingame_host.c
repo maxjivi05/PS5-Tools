@@ -104,13 +104,26 @@ static int game_write(void *ctx, uint64_t at, const void *buf, size_t bytes)
 
 static int game_hold(void *ctx)
 {
-    return number(((plat_game *)ctx)->pid, "no_attach") ? -1 : 0;
+    return number(((plat_game *)ctx)->pid, "no_attach_yet") ? 1 : 0;
+}
+
+static int game_ready(void *ctx)
+{
+    return plat_game_alive(ctx);
+}
+
+static int game_answers(void *ctx)
+{
+    return number(((plat_game *)ctx)->pid, "no_answer") ? -1 : 0;
 }
 
 static void game_release(void *ctx)
 {
     (void)ctx;
 }
+
+static uint64_t g_code;
+static uint64_t g_holes[2];
 
 static int game_map(void *ctx, size_t bytes, uint64_t *at)
 {
@@ -119,6 +132,7 @@ static int game_map(void *ctx, size_t bytes, uint64_t *at)
     ps5t_path(path, sizeof(path), "/ingame/%d.mem", ((plat_game *)ctx)->pid);
     if (stat(path, &st) != 0)
         return -1;
+    g_code = 0;
     *at = ((uint64_t)st.st_size + IG_PAGE - 1) & ~(uint64_t)(IG_PAGE - 1);
     return truncate(path, (off_t)(*at + bytes));
 }
@@ -126,14 +140,16 @@ static int game_map(void *ctx, size_t bytes, uint64_t *at)
 static int game_unmap(void *ctx, uint64_t at, size_t bytes)
 {
     (void)ctx;
+    g_holes[0] = g_holes[1];
+    g_holes[1] = at;
     return at && bytes ? 0 : -1;
 }
-
-static uint64_t g_code;
 
 static int game_protection(void *ctx, uint64_t at, size_t bytes)
 {
     (void)ctx;
+    if (at == g_holes[0] || at == g_holes[1])
+        return -1;
     return bytes && at == g_code ? 5 : 3;
 }
 
@@ -163,6 +179,8 @@ void plat_game_ops(plat_game *g, ig_ops *out)
         .symbol = game_symbol,
         .read = game_read,
         .hold = game_hold,
+        .ready = game_ready,
+        .answers = game_answers,
         .release = game_release,
         .held_read = game_read,
         .held_write = game_write,

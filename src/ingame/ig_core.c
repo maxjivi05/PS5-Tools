@@ -15,12 +15,15 @@
 #define STRIP_US 100000u
 #define PUBLISH_US 250000u
 #define SENSOR_US 5000000u
+#define DAEMON_US 10000000u
 #define MEMORY_US 2000000u
 #define GPU_US 3000000u
 #define MENU_FLIP_US 500000u
 #define QUIET_FLIPS 120u
 #define LATE_FLIPS 300u
 #define NO_ROOM_FLIPS 60u
+#define FLIP_WORDS 256
+#define HELD_MAX 4096u
 #define LOCK_TRIES 20000
 #define PIXELS_PER_FLIP 200000u
 
@@ -65,7 +68,7 @@ static struct {
     uint32_t inbox_seen;
     uint32_t enabled;
     uint32_t language;
-    uint64_t sensors_us;
+    uint64_t inbox_us;
     uint64_t memory_us;
     uint64_t publish_us;
     uint64_t gpu_us;
@@ -78,12 +81,14 @@ static struct {
     uint32_t cost_us;
     uint32_t issued;
     uint32_t no_room;
+    uint32_t skipped;
     uint32_t missed;
     uint32_t done;
     int32_t free_mb;
     uint32_t menu_open;
     uint32_t flip_lock;
     uint32_t pad_lock;
+    uint32_t new_buffers;
     uint64_t handle;
     uint64_t gpu;
     uint64_t gpu_bytes;
@@ -142,17 +147,22 @@ static void refuse(ig_why why)
     g.publish = 1;
 }
 
+static int enabled(uint64_t now)
+{
+    return g.enabled && now < g.inbox_us + DAEMON_US;
+}
+
 static void take_inbox(uint64_t now)
 {
     if (ig_block.inbox.seq == g.inbox_seen)
         return;
     ig_inbox in = *(const volatile ig_inbox *)&ig_block.inbox;
-    if (!ig_inbox_ok(&in))
+    if (!ig_inbox_ok(&in) || !try_lock(&g.pad_lock))
         return;
     g.inbox_seen = in.seq;
     g.enabled = in.enabled;
     g.sensors = in.sensors;
-    g.sensors_us = now;
+    g.inbox_us = now;
     if (g.language != in.language) {
         g.language = in.language;
         redraw_all();
@@ -164,17 +174,18 @@ static void take_inbox(uint64_t now)
         redraw_all();
     }
     g.publish = 1;
+    unlock(&g.pad_lock);
 }
 
 static void publish(uint64_t now)
 {
-    if (!g.publish && now < g.publish_us + PUBLISH_US)
+    if ((!g.publish && now < g.publish_us + PUBLISH_US) || !try_lock(&g.pad_lock))
         return;
     g.publish = 0;
     g.publish_us = now;
     ig_outbox out = {
         .seq = ig_block.outbox.seq + 1,
-        .state = !g.enabled && g.inbox_seen ? IG_DISABLED : g.state == IG_READY && g.quiet ? IG_QUIET : g.state,
+        .state = !enabled(now) ? IG_DISABLED : g.state == IG_READY && g.quiet ? IG_QUIET : g.state,
         .why = g.why,
         .revision = g.revision,
         .settings = g.settings,
@@ -191,7 +202,9 @@ static void publish(uint64_t now)
         .pad_reads = g.pad_reads,
         .drawn = g.drawn,
         .cost_us = g.cost_us,
+        .skipped = g.skipped,
     };
+    unlock(&g.pad_lock);
     if (!out.seq)
         out.seq = 1;
     out.sum = ig_sum(&out, offsetof(ig_outbox, sum));
@@ -263,8 +276,7 @@ uint64_t ig_hook_register(uint64_t handle, uint64_t set, uint64_t start, uint64_
         redraw_all();
         if (!why) {
             g.surface = next;
-            if (take_memory() != 0)
-                why = IG_WHY_MEMORY;
+            g.new_buffers = 1;
         }
         if (why) {
             g.surface.count = 0;
@@ -302,7 +314,7 @@ static void draw_layer(int i, uint64_t now, uint32_t *budget)
         v->graph_head = g.stats.graph_head;
         for (int k = 0; k < IG_GRAPH_FRAMES; k++)
             v->graph[k] = g.stats.graph[k];
-        if (now >= g.sensors_us + SENSOR_US)
+        if (now >= g.inbox_us + SENSOR_US)
             v->sensors = (ig_sensors){-1, -1, -1, -1, -1, -1};
         if (i == STRIP)
             ig_strip_box(g.surface.width, g.surface.height, v->settings.size, &l->next_w, &l->next_h);
@@ -343,9 +355,13 @@ static int put_words(ig_command_buffer *cb)
         return -1;
     if (g.words.overflow || cb->bottom > cb->up || cb->up > cb->down)
         return -1;
-    uint32_t count = g.words.count, *at = ((nop_fn)ig_block.calls.cb_nop)(cb, count);
-    if (!at)
+    uint32_t count = g.words.count, held = cb->held < HELD_MAX ? cb->held : 0, *at = NULL;
+    if (cb->down - cb->up >= (int64_t)count + 1 + FLIP_WORDS + held)
+        at = ((nop_fn)ig_block.calls.cb_nop)(cb, count);
+    if (!at) {
+        g.skipped++;
         return ++g.no_room < NO_ROOM_FLIPS ? 1 : -1;
+    }
     int64_t moved = cb->up - at;
     if (moved != count && moved != (int64_t)count + 1)
         return -1;
@@ -415,6 +431,9 @@ static void on_flip(uint64_t dcb, uint64_t handle, uint64_t index)
     __atomic_store_n(&g.flip_us, now, __ATOMIC_RELAXED);
     if (gap >= IG_PAUSE_US) {
         g.quiet = QUIET_FLIPS;
+        g.gpu_us = g.inbox_us = now;
+        g.memory_us = g.publish_us = 0;
+        g.layers[STRIP].drawn_us = g.layers[MENU].drawn_us = 0;
         g.menu_open = 0;
         if (wait_lock(&g.pad_lock)) {
             ig_pad_forget(&g.pads);
@@ -429,7 +448,11 @@ static void on_flip(uint64_t dcb, uint64_t handle, uint64_t index)
     if (g.state == IG_READY && ours && g.quiet) {
         g.quiet--;
         g.gpu_us = now;
-    } else if (g.state == IG_READY && ours && g.enabled) {
+    } else if (g.state == IG_READY && ours && enabled(now) && g.new_buffers && take_memory() != 0) {
+        g.surface.count = 0;
+        refuse(IG_WHY_MEMORY);
+    } else if (g.state == IG_READY && ours && enabled(now)) {
+        g.new_buffers = 0;
         draw((ig_command_buffer *)(uintptr_t)dcb, (uint32_t)index, now);
     }
     publish(now);
@@ -449,7 +472,8 @@ uint64_t ig_hook_flip(uint64_t dcb, uint64_t handle, uint64_t index, uint64_t mo
 
 static void on_pad(int32_t handle, uint8_t *data, uint64_t now)
 {
-    int live = g.state == IG_READY && g.enabled && !g.quiet && now < __atomic_load_n(&g.flip_us, __ATOMIC_RELAXED) + MENU_FLIP_US;
+    uint64_t flip = __atomic_load_n(&g.flip_us, __ATOMIC_RELAXED);
+    int live = g.state == IG_READY && enabled(now) && !g.quiet && now + MENU_FLIP_US > flip && now < flip + MENU_FLIP_US;
     if (!live)
         ig_pad_forget(&g.pads);
     uint32_t was = g.pads.open, keys = ig_pad_sample(&g.pads, handle, data, now, g.settings.shortcut, g.settings.hold_ms, live);

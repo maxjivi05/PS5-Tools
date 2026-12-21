@@ -49,7 +49,7 @@ def until(fn, what, seconds=15):
 
 
 class Game:
-    def __init__(self, root, pid, title, age=0, skip=()):
+    def __init__(self, root, pid, title, age=0, skip=(), notes=()):
         self.root, self.pid, self.title = root, pid, title
         self.dir = os.path.join(root, "ingame")
         os.makedirs(self.dir, exist_ok=True)
@@ -62,8 +62,14 @@ class Game:
         lines = ["title " + title, "started %d" % ((time.time() - age) * 1000), "data %d" % DATA_AT, "data_bytes %d" % DATA_BYTES]
         lines += ["%s %d" % (n, a) for n, a in zip(HOOKS, FROM) if n not in skip]
         lines += ["%s %d" % (n, 0x7100000000 + i * 64) for i, n in enumerate(CALLS)]
-        with open(os.path.join(self.dir, "%d.txt" % pid), "w") as f:
-            f.write("\n".join(lines) + "\n")
+        self.lines = lines
+        self.note(*notes)
+
+    def note(self, *notes):
+        path = os.path.join(self.dir, "%d.txt" % self.pid)
+        with open(path + ".new", "w") as f:
+            f.write("\n".join(self.lines + list(notes)) + "\n")
+        os.replace(path + ".new", path)
 
     def start(self, others=()):
         with open(os.path.join(self.root, "proc.list"), "w") as f:
@@ -83,7 +89,7 @@ class Game:
         return [struct.unpack("<Q", self.read(at, 8))[0] for at in SLOTS]
 
     def shared(self):
-        base = (DATA_AT + DATA_BYTES + 0x3fff) & ~0x3fff
+        base = ((DATA_AT + DATA_BYTES + 0x3fff) & ~0x3fff) + 0x4000
         head = struct.unpack("<QIIIIIIIIII", self.read(base, 48))
         return base, head, base + head[5]
 
@@ -102,6 +108,45 @@ class Game:
         with open(self.mem, "r+b") as f:
             f.seek(out)
             f.write(raw)
+
+
+def stage(binary, name, outcome):
+    work = tempfile.mkdtemp(prefix="ps5t-ingame-%s-" % name, dir=os.path.abspath("build"))
+    root = os.path.join(work, "root")
+    data = os.path.join(root, "data", "ps5-tools")
+    os.makedirs(data)
+    os.makedirs(os.path.join(root, "mnt", "sandbox"))
+    port = free_port()
+    with open(os.path.join(data, "config.json"), "w") as f:
+        json.dump({"http_port": port, "elfldr_port": free_port()}, f)
+    with open(os.path.join(data, "ingame.json"), "w") as f:
+        json.dump({"enabled": True, "games": {"PPSA01234": {"on": True}}}, f)
+    with open(os.path.join(work, "server.log"), "w") as log:
+        proc = subprocess.Popen(["%s-%s" % (binary, name)], env=dict(os.environ, PS5T_ROOT=root), stdout=log, stderr=subprocess.STDOUT)
+    try:
+        c = Client(port)
+        g = Game(root, 100, "PPSA01234", notes=("no_answer 1",) if outcome == "test build, getpid" else ())
+        before = g.read(0, DATA_AT + DATA_BYTES)
+        g.start()
+
+        def session():
+            try:
+                return c.get("/api/ingame").get("session")
+            except OSError:
+                return None
+
+        if outcome:
+            s = until(lambda: (session() or {}).get("state") == "refused" and session(), name)
+            check(s["detail"] == outcome, "%s: %s" % (name, s))
+            check(g.read(0, DATA_AT + DATA_BYTES + 1) == before, "%s leaves the game's memory alone" % name)
+        else:
+            until(lambda: g.slots() != FROM and g.inbox() and g.inbox()[0] > 2, name)
+            check(g.slots() != FROM, "hooks are in")
+            time.sleep(1.5)
+            check(g.inbox()[1] == 0, "but the module stays off")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=20)
 
 
 def main():
@@ -187,9 +232,55 @@ def main():
         g.close()
         until(lambda: session() is None, "session ends")
 
+        g = Game(root, 105, "PPSA01234", notes=("no_attach_yet 1",))
+        g.start()
+        until(lambda: (session() or {}).get("state") == "loading", "loading")
+        post({"title": "PPSA01234", "on": False})
+        until(lambda: session() is None, "switched off while loading")
+        g.note()
+        time.sleep(1.5)
+        check(g.slots() == FROM and session() is None, "nothing is loaded after that")
+        g.close()
+        post({"title": "PPSA01234", "on": True})
+
+        g = Game(root, 106, "PPSA01234", age=17, notes=("no_attach_yet 1",))
+        g.start()
+        s = until(lambda: (session() or {}).get("state") == "refused" and session(), "too late while waiting")
+        check(s["why"] == "ingame.why_late" and g.slots() == FROM, "the 20 seconds count on every try: %s" % s)
+        g.close()
+        until(lambda: session() is None, "session ends")
+
+        blocked = os.path.join(data, "ingame-session.json")
+        if os.path.exists(blocked):
+            os.unlink(blocked)
+        os.mkdir(blocked)
+        g = Game(root, 107, "PPSA01234")
+        g.start()
+        v = until(lambda: g.slots() != FROM and g.inbox(), "loaded")
+        check(v[1] == 0, "off while the session is not saved")
+        time.sleep(1.5)
+        check(g.inbox()[1] == 0, "still off")
+        os.rmdir(blocked)
+        until(lambda: g.inbox() and g.inbox()[1] == 1, "on once it is saved")
+        g.close()
+        until(lambda: session() is None, "session ends")
+
+        kept = os.path.join(data, "ingame.json")
+        with open(kept) as f:
+            text = f.read()
+        os.unlink(kept)
+        os.mkdir(kept)
+        old = get()
+        post({"enabled": False, "title": "PPSA09999", "on": True, "defaults": {"opacity": 30}}, 500)
+        check(get() == old, "a failed save changes nothing")
+        os.rmdir(kept)
+        with open(kept, "w") as f:
+            f.write(text)
+
         g = Game(root, 104, "PPSA01234")
         g.start()
         until(lambda: (session() or {}).get("state") == "waiting", "loaded")
+        until(lambda: g.inbox() and g.inbox()[1] == 1, "switched on after loading")
         base, head, at = g.shared()
         check(head[0] == MAGIC and g.slots() == [base + head[i] for i in (7, 8, 9, 10)], "hooks point into the module")
         check(struct.unpack("<QIIQ", g.read(at, 24))[3] == FROM[0], "the real function is kept")
@@ -238,6 +329,10 @@ def main():
         proc.terminate()
         proc.wait(timeout=20)
         log.close()
+    stage(binary, "attach", "test build, passed")
+    stage(binary, "step", "test build, passed")
+    stage(binary, "step", "test build, getpid")
+    stage(binary, "hooks", "")
     print("e2e_ingame: %d checks passed" % PASS)
 
 

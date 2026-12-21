@@ -22,7 +22,9 @@ static void low1(ig_stats *s)
 
 uint32_t ig_stats_flip(ig_stats *s, uint64_t now_us)
 {
-    uint32_t gap = s->last && now_us > s->last ? (uint32_t)(now_us - s->last > 0xffffffffu ? 0xffffffffu : now_us - s->last) : 0;
+    if (now_us < s->last && s->last - now_us < IG_SKEW_US)
+        now_us = s->last;
+    uint32_t gap = now_us < s->last ? IG_PAUSE_US : s->last && now_us > s->last ? (uint32_t)(now_us - s->last > 0xffffffffu ? 0xffffffffu : now_us - s->last) : 0;
     if (gap >= IG_PAUSE_US)
         ig_stats_reset(s);
     if (!s->last || gap >= IG_PAUSE_US) {

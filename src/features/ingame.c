@@ -17,11 +17,20 @@
 #define LATE_MS 20000
 #define SLEPT_MS 5000
 #define SETTLE_MS 10000
+#define READ_MS 500
+#define HOLD_AGAIN_MS 500
+#define HOLDS_MAX 10
 #define MISSES_MAX 10
 #define PROCS_MAX 512
 
 extern const unsigned char ps5t_ingame[];
 extern const size_t ps5t_ingame_len;
+
+#ifdef PS5T_INGAME_STAGE
+#define MAY_ENABLE 0
+#else
+#define MAY_ENABLE 1
+#endif
 
 typedef struct {
     char title[16];
@@ -46,6 +55,10 @@ typedef struct {
     uint32_t enabled;
     uint32_t language;
     int misses;
+    int holds;
+    int saved;
+    int64_t next_try;
+    int64_t read_at;
     ig_settings sent;
     ig_outbox out;
 } session;
@@ -205,11 +218,17 @@ int ingame_apply(const jval *o)
         return -1;
     pthread_mutex_lock(&g_lock);
     const jval *defaults = json_get(o, "defaults"), *own = json_get(o, "settings");
+    int had_games = g_ngames, had_enabled = g_enabled;
+    ig_settings had_defaults = g_defaults;
+    game_choice *g = title ? choice(title, 1) : NULL;
+    if (title && !g) {
+        pthread_mutex_unlock(&g_lock);
+        return -1;
+    }
+    game_choice had = g ? *g : (game_choice){0};
     g_enabled = json_bool(o, "enabled", g_enabled);
     if (defaults && defaults->t == J_OBJ)
         settings_read(&g_defaults, defaults);
-    game_choice *g = title ? choice(title, 1) : NULL;
-    int rc = title && !g ? -1 : 0;
     if (g) {
         g->on = json_bool(o, "on", g->on);
         if (own && own->t == J_OBJ) {
@@ -221,8 +240,14 @@ int ingame_apply(const jval *o)
             g->own = 0;
         }
     }
-    if (rc == 0 && save() != 0)
-        rc = -2;
+    int rc = save() == 0 ? 0 : -2;
+    if (rc != 0) {
+        g_enabled = had_enabled;
+        g_defaults = had_defaults;
+        g_ngames = had_games;
+        if (g)
+            *g = had;
+    }
     pthread_mutex_unlock(&g_lock);
     changes_bump(CH_INGAME);
     return rc;
@@ -262,14 +287,16 @@ void ingame_json(sbuf *b)
     pthread_mutex_unlock(&g_lock);
 }
 
-static void remember(const session *s)
+static int remember(const session *s)
 {
     char path[PS5T_PATH_MAX], text[256];
     config_path(path, sizeof(path), "ingame-session.json");
     int n = snprintf(text, sizeof(text), "{\"title\":\"%s\",\"pid\":%d,\"started\":\"%lld\",\"shared\":\"%llx\"}", s->title, s->game.pid,
                      (long long)s->game.started, (unsigned long long)s->shared);
-    if (fs_write_atomic(path, text, (size_t)n, 0600) != 0)
-        log_msg("ingame: could not save the session");
+    if (fs_write_atomic(path, text, (size_t)n, 0600) == 0)
+        return 0;
+    log_msg("ingame: could not save the session, the module stays off");
+    return -1;
 }
 
 static int read_block(session *s, uint64_t at, void *buf, size_t bytes)
@@ -301,6 +328,7 @@ static void readopt(session *s)
     if (s->game.pid > 1 && s->shared && title_ok(s->title) && plat_game_alive(&s->game) && read_block(s, s->shared, &seen, sizeof(seen)) == 0 &&
         seen.magic == IG_MAGIC && seen.abi == IG_ABI && seen.bytes == sizeof(seen) && ig_inbox_ok(&seen.inbox)) {
         s->state = SESSION_ACTIVE;
+        s->saved = 1;
         s->seq = seen.inbox.seq;
         s->revision = seen.inbox.revision;
         s->sent = seen.inbox.settings;
@@ -375,7 +403,7 @@ static void look(session *s)
         str_copy(s->title, sizeof(s->title), ids[i]);
         s->state = SESSION_LOADING;
         s->since = now_mono_ms();
-        s->enabled = 1;
+        s->enabled = 0;
         s->revision = 1;
         s->language = language();
         const char *mod = other_mod();
@@ -387,21 +415,74 @@ static void look(session *s)
     }
 }
 
+static int running(void)
+{
+    return !__atomic_load_n(&g_quit, __ATOMIC_ACQUIRE);
+}
+
+static int slept(int64_t mono, int64_t wall)
+{
+    return now_mono_ms() - mono > SLEPT_MS || now_unix() - wall > SLEPT_MS / 1000 + 1;
+}
+
+typedef struct {
+    const session *s;
+    int64_t mono;
+    int64_t wall;
+} attempt;
+
+static int switched_on(const session *s)
+{
+    uint32_t on;
+    ig_settings settings;
+    pthread_mutex_lock(&g_lock);
+    wanted(s->title, &on, &settings);
+    pthread_mutex_unlock(&g_lock);
+    return (int)on;
+}
+
+static int on_time(const session *s)
+{
+    int64_t age = plat_game_age_ms(&s->game);
+    return age > -SLEPT_MS && age <= LATE_MS;
+}
+
+static int may_load(void *asker)
+{
+    const attempt *a = asker;
+    return running() && !slept(a->mono, a->wall) && switched_on(a->s) && on_time(a->s);
+}
+
 static void try_load(session *s)
 {
+    if (now_mono_ms() < s->next_try)
+        return;
+    if (!switched_on(s)) {
+        memset(s, 0, sizeof(*s));
+        return;
+    }
+    if (!on_time(s)) {
+        refuse(s, IG_WHY_LATE, "");
+        return;
+    }
     ig_ops ops;
     ig_inject_result r;
+    attempt a = {s, now_mono_ms(), now_unix()};
     plat_game_ops(&s->game, &ops);
+    ops.asker = &a;
+    ops.allowed = may_load;
     ig_inbox in = next_inbox(s);
     ig_inject_state state = ig_inject(&ops, ps5t_ingame, ps5t_ingame_len, plat_tsc_hz(), &in, &r);
     if (state == IG_INJECT_DONE) {
         s->state = SESSION_ACTIVE;
         s->shared = r.shared;
         s->sent_at = now_mono_ms();
-        remember(s);
+        s->saved = remember(s) == 0;
         log_msg("ingame: module loaded into %s (pid %d)", s->title, s->game.pid);
-    } else if (state == IG_INJECT_REFUSED || now_mono_ms() > s->since + LOAD_WAIT_MS) {
+    } else if (state != IG_INJECT_LATER || now_mono_ms() > s->since + LOAD_WAIT_MS || (r.held && ++s->holds == HOLDS_MAX) || slept(a.mono, a.wall)) {
         refuse(s, r.why, r.detail);
+    } else if (r.held) {
+        s->next_try = now_mono_ms() + HOLD_AGAIN_MS;
     }
 }
 
@@ -425,7 +506,9 @@ static void talk(session *s)
     uint32_t on, lang = language();
     ig_settings want;
     int64_t now = now_mono_ms();
-    int heard = read_outbox(s, &out) == 0, changed = 0;
+    int heard = now >= s->read_at + READ_MS && read_outbox(s, &out) == 0, changed = 0;
+    if (now >= s->read_at + READ_MS)
+        s->read_at = now;
     pthread_mutex_lock(&g_lock);
     if (heard) {
         s->out = out;
@@ -438,6 +521,9 @@ static void talk(session *s)
     pthread_mutex_unlock(&g_lock);
     if (changed)
         changes_bump_quiet(CH_INGAME);
+    if (!s->saved && now >= s->sent_at + SEND_MS)
+        s->saved = remember(s) == 0;
+    on = on && s->saved && MAY_ENABLE;
     int differs = !ig_settings_same(&want, &s->sent);
     if (!differs && on == s->enabled && lang == s->language && now < s->sent_at + SEND_MS)
         return;
@@ -462,11 +548,6 @@ static void publish(const session *s)
     pthread_mutex_unlock(&g_lock);
 }
 
-static int running(void)
-{
-    return !__atomic_load_n(&g_quit, __ATOMIC_ACQUIRE);
-}
-
 static void rest(int64_t ms)
 {
     int64_t until = now_mono_ms() + ms;
@@ -483,9 +564,11 @@ static void *ingame_thread(void *arg)
         publish(&s);
         int64_t mono = now_mono_ms(), wall = now_unix();
         rest(s.state == SESSION_LOADING ? LOAD_MS : IDLE_MS);
-        int64_t m = now_mono_ms(), w = now_unix();
-        if (m - mono > SLEPT_MS || w - wall > SLEPT_MS / 1000 + 1)
+        if (slept(mono, wall)) {
+            if (s.state == SESSION_LOADING)
+                refuse(&s, IG_WHY_LATE, "");
             rest(SETTLE_MS);
+        }
         if (s.state != SESSION_NONE && !plat_game_alive(&s.game)) {
             log_msg("ingame: %s closed", s.title);
             memset(&s, 0, sizeof(s));

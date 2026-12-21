@@ -31,6 +31,7 @@ typedef struct {
     uint32_t fired;
     uint64_t held_since;
     uint64_t repeat_at;
+    uint64_t seen_us;
 } ig_pad_one;
 
 typedef struct {

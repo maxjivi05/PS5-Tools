@@ -119,7 +119,7 @@ typedef struct {
     uint32_t pad_reads;
     uint32_t drawn;
     uint32_t cost_us;
-    uint32_t reserved;
+    uint32_t skipped;
     uint32_t sum;
 } ig_outbox;
 

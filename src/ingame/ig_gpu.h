@@ -51,6 +51,9 @@ typedef struct {
     uint32_t *top;
     uint32_t *up;
     uint32_t *down;
+    uint64_t grow;
+    uint64_t grow_arg;
+    uint32_t held;
 } ig_command_buffer;
 
 uint64_t ig_tiled_bytes(uint32_t width, uint32_t height);

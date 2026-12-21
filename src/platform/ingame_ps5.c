@@ -1,6 +1,9 @@
 #include "ingame.h"
+#include "kernel_lock.h"
 #include "platform.h"
+#include "../core/log.h"
 #include "../core/util.h"
+#include "../ingame/ig_trace.h"
 
 #include <errno.h>
 #include <machine/reg.h>
@@ -21,13 +24,10 @@
 
 #define GAME_PROCESS "eboot.bin"
 #define TRACE_AUTHID 0x4800000000010003ull
-#define STOP_WAIT_MS 1500
-#define STEP_WAIT_MS 300
-#define DETACH_TRIES 4
 #define GETPID_NID "HoLVWNanBBc"
 #define SYSCALL_AT 0xa
-#define CARRY 1u
 #define MODULE_IS_GAME 0u
+#define PROCS_MAX 4096
 #define THREADS_MAX 3072
 #define CORES 8
 #define USAGE_PAUSE_MS 5000
@@ -53,7 +53,8 @@ static int process(int pid, struct kinfo_proc *out)
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
     size_t len = sizeof(*out);
     memset(out, 0, sizeof(*out));
-    if (sysctl(mib, 4, out, &len, NULL, 0) != 0 || len < offsetof(struct kinfo_proc, ki_comm) + sizeof(out->ki_comm) || out->ki_pid != pid)
+    if (sysctl(mib, 4, out, &len, NULL, 0) != 0 || len < offsetof(struct kinfo_proc, ki_comm) + sizeof(out->ki_comm) || out->ki_pid != pid ||
+        out->ki_stat == SZOMB || out->ki_flag & P_WEXIT)
         return -1;
     return 0;
 }
@@ -108,107 +109,140 @@ int64_t plat_game_age_ms(const plat_game *g)
 
 static int record_fresh(int pid)
 {
+    int found = 0;
+    plat_kernel_lock();
     intptr_t known = kernel_get_proc(pid);
     intptr_t at = (intptr_t)kernel_getlong((intptr_t)KERNEL_ADDRESS_ALLPROC);
-    for (int i = 0; at && i < 4096; i++) {
-        if ((int)kernel_getint(at + (intptr_t)KERNEL_OFFSET_PROC_P_PID) == pid)
-            return at == known;
-        at = (intptr_t)kernel_getlong(at);
+    for (int i = 0; at && i < PROCS_MAX && !found; i++) {
+        found = (int)kernel_getint(at + (intptr_t)KERNEL_OFFSET_PROC_P_PID) == pid;
+        if (!found)
+            at = (intptr_t)kernel_getlong(at);
     }
-    return 0;
+    plat_kernel_unlock();
+    return found && at == known;
 }
 
 static int trace(int request, int pid, void *addr, int data)
 {
-    int self = getpid(), e;
+    int self = getpid(), e = EPERM, rc = -1;
     uint8_t caps[16], all[16];
     memset(all, 0xff, sizeof(all));
+    plat_kernel_lock();
     uint64_t authid = kernel_get_ucred_authid(self);
-    if (!authid || kernel_get_ucred_caps(self, caps) != 0 || kernel_set_ucred_authid(self, TRACE_AUTHID) != 0)
-        return -1;
-    int rc = -1;
-    e = EPERM;
-    if (kernel_set_ucred_caps(self, all) == 0) {
-        rc = (int)syscall(SYS_ptrace, request, pid, addr, data);
-        e = errno;
+    if (authid && kernel_get_ucred_caps(self, caps) == 0 && kernel_set_ucred_authid(self, TRACE_AUTHID) == 0) {
+        if (kernel_set_ucred_caps(self, all) == 0) {
+            errno = 0;
+            rc = (int)syscall(SYS_ptrace, request, pid, addr, data);
+            e = errno;
+        }
+        int back = kernel_set_ucred_caps(self, caps);
+        if (kernel_set_ucred_authid(self, authid) != 0 || back != 0)
+            log_msg("ingame: could not put the credentials back");
     }
-    if (kernel_set_ucred_caps(self, caps) != 0)
-        rc = -1;
-    if (kernel_set_ucred_authid(self, authid) != 0)
-        rc = -1;
+    plat_kernel_unlock();
     errno = e;
     return rc;
 }
 
-static int wait_stop(int pid, int ms)
+static int trace_attach(void *ctx)
 {
-    int64_t until = now_mono_ms() + ms;
-    for (;;) {
-        int status = 0;
-        int got = waitpid(pid, &status, WNOHANG);
-        if (got == pid)
-            return WIFSTOPPED(status) ? WSTOPSIG(status) : -1;
-        if (got < 0 && errno != EINTR)
-            return -1;
-        if (now_mono_ms() > until)
-            return 0;
-        usleep(200);
-    }
+    const plat_game *g = ctx;
+    return plat_game_alive(g) && record_fresh(g->pid) ? trace(PT_ATTACH, g->pid, NULL, 0) : -1;
 }
 
-static void let_go(int pid, int sig)
+static int trace_detach(void *ctx, int sig)
 {
-    int asked = 0;
-    for (int i = 0; i < DETACH_TRIES && trace(PT_DETACH, pid, (void *)1, sig) != 0 && errno == EBUSY; i++) {
-        asked = kill(pid, SIGSTOP) == 0;
-        wait_stop(pid, STOP_WAIT_MS);
-    }
-    if (asked)
-        kill(pid, SIGCONT);
-}
-
-static int single_step(int pid)
-{
-    if (trace(PT_STEP, pid, (void *)1, 0) != 0)
-        return -1;
-    int sig = wait_stop(pid, STEP_WAIT_MS);
-    if (sig == SIGTRAP)
+    if (trace(PT_DETACH, ((plat_game *)ctx)->pid, (void *)1, sig) == 0)
         return 0;
-    if (sig == 0) {
-        kill(pid, SIGSTOP);
-        sig = wait_stop(pid, STOP_WAIT_MS);
-        if (sig == SIGTRAP)
-            kill(pid, SIGCONT);
-        return 1;
-    }
-    return -1;
+    return errno == ESRCH ? IG_TRACE_GONE : -1;
 }
 
-static int game_hold(void *ctx)
+static int trace_wait(void *ctx, int *sig)
 {
-    plat_game *g = ctx;
-    if (!plat_game_alive(g) || !record_fresh(g->pid) || trace(PT_ATTACH, g->pid, NULL, 0) != 0)
+    int pid = ((plat_game *)ctx)->pid, status = 0, got = waitpid(pid, &status, WNOHANG);
+    if (got == 0 || (got < 0 && errno == EINTR))
+        return 0;
+    if (got != pid || !WIFSTOPPED(status))
         return -1;
-    int sig = wait_stop(g->pid, STOP_WAIT_MS);
-    if (sig <= 0) {
-        let_go(g->pid, 0);
-        kill(g->pid, SIGCONT);
-        return -1;
-    }
-    if (sig != SIGSTOP) {
-        let_go(g->pid, sig);
-        kill(g->pid, SIGCONT);
-        return 1;
-    }
-    int rc = single_step(g->pid);
-    if (rc != 0)
-        let_go(g->pid, 0);
-    return rc;
+    *sig = WSTOPSIG(status);
+    return 1;
 }
 
-static void game_release(void *ctx)
+static int trace_info(void *ctx, int lwp, ig_stop_info *out)
 {
-    let_go(((plat_game *)ctx)->pid, 0);
+    struct ptrace_lwpinfo info;
+    memset(&info, 0, sizeof(info));
+    if (trace(PT_LWPINFO, lwp ? lwp : ((plat_game *)ctx)->pid, &info, sizeof(info)) != 0)
+        return -1;
+    out->lwp = (int)info.pl_lwpid;
+    out->trap_waits = sigismember(&info.pl_siglist, SIGTRAP) == 1;
+    return 0;
+}
+
+static int trace_threads(void *ctx, int *list, int max)
+{
+    return trace(PT_GETLWPLIST, ((plat_game *)ctx)->pid, list, max);
+}
+
+static int trace_freeze(void *ctx, int lwp, int frozen)
+{
+    (void)ctx;
+    return trace(frozen ? PT_SUSPEND : PT_RESUME, lwp, NULL, 0);
+}
+
+static int trace_resume(void *ctx, int lwp, int step)
+{
+    return trace(step ? PT_STEP : PT_CONTINUE, lwp ? lwp : ((plat_game *)ctx)->pid, (void *)1, 0);
+}
+
+static int trace_clear_step(void *ctx, int lwp)
+{
+    (void)ctx;
+    return trace(PT_CLEARSTEP, lwp, NULL, 0);
+}
+
+_Static_assert(sizeof(struct reg) <= sizeof(((ig_regs *)0)->full), "register block size");
+
+static int trace_get_regs(void *ctx, int lwp, ig_regs *out)
+{
+    struct reg r;
+    (void)ctx;
+    if (trace(PT_GETREGS, lwp, &r, 0) != 0)
+        return -1;
+    memcpy(out->full, &r, sizeof(r));
+    out->rip = (uint64_t)r.r_rip;
+    out->rflags = (uint64_t)r.r_rflags;
+    out->rax = (uint64_t)r.r_rax;
+    out->rdi = (uint64_t)r.r_rdi;
+    out->rsi = (uint64_t)r.r_rsi;
+    out->rdx = (uint64_t)r.r_rdx;
+    out->r10 = (uint64_t)r.r_r10;
+    out->r8 = (uint64_t)r.r_r8;
+    out->r9 = (uint64_t)r.r_r9;
+    return 0;
+}
+
+static int trace_set_regs(void *ctx, int lwp, const ig_regs *in)
+{
+    struct reg r;
+    (void)ctx;
+    memcpy(&r, in->full, sizeof(r));
+    r.r_rip = (register_t)in->rip;
+    r.r_rflags = (register_t)in->rflags;
+    r.r_rax = (register_t)in->rax;
+    r.r_rdi = (register_t)in->rdi;
+    r.r_rsi = (register_t)in->rsi;
+    r.r_rdx = (register_t)in->rdx;
+    r.r_r10 = (register_t)in->r10;
+    r.r_r8 = (register_t)in->r8;
+    r.r_r9 = (register_t)in->r9;
+    return trace(PT_SETREGS, lwp, &r, 0);
+}
+
+static int trace_signal(void *ctx, int lwp, int sig)
+{
+    int pid = ((plat_game *)ctx)->pid;
+    return lwp ? (int)syscall(SYS_thr_kill2, pid, (long)lwp, sig) : kill(pid, sig);
 }
 
 static int transfer(int pid, int op, uint64_t at, void *buf, size_t bytes)
@@ -222,6 +256,66 @@ static int game_held_read(void *ctx, uint64_t at, void *buf, size_t bytes)
     return transfer(((plat_game *)ctx)->pid, PIOD_READ_D, at, buf, bytes);
 }
 
+static int64_t trace_now(void *ctx)
+{
+    struct timespec ts;
+    (void)ctx;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+static void trace_nap(void *ctx, int us)
+{
+    (void)ctx;
+    usleep((useconds_t)us);
+}
+
+static ig_trace g_trace;
+static uint64_t g_syscall_at;
+
+static int game_hold(void *ctx)
+{
+    if (g_trace.attached && ig_trace_release(&g_trace) == -1)
+        return -1;
+    uint32_t handle = 0;
+    int pid = ((plat_game *)ctx)->pid;
+    plat_kernel_lock();
+    intptr_t at = kernel_dynlib_handle(pid, "libkernel.sprx", &handle) == 0 ? kernel_dynlib_resolve(pid, handle, GETPID_NID) : 0;
+    plat_kernel_unlock();
+    g_syscall_at = at ? (uint64_t)at + SYSCALL_AT : 0;
+    g_trace.o = (ig_trace_ops){
+        .ctx = ctx,
+        .attach = trace_attach,
+        .detach = trace_detach,
+        .wait = trace_wait,
+        .info = trace_info,
+        .threads = trace_threads,
+        .freeze = trace_freeze,
+        .resume = trace_resume,
+        .clear_step = trace_clear_step,
+        .get_regs = trace_get_regs,
+        .set_regs = trace_set_regs,
+        .signal = trace_signal,
+        .read = game_held_read,
+        .now_us = trace_now,
+        .nap = trace_nap,
+    };
+    return ig_trace_hold(&g_trace);
+}
+
+static void game_release(void *ctx)
+{
+    int rc = ig_trace_release(&g_trace);
+    log_msg("ingame: pid %d was held for %lld us, longest %lld us, %d signals lost%s", ((plat_game *)ctx)->pid, (long long)g_trace.held_us,
+            (long long)g_trace.longest_us, g_trace.lost, rc == 0 ? "" : rc == IG_TRACE_GONE ? ", it ended" : ", NOT let go");
+}
+
+static int game_ready(void *ctx)
+{
+    (void)ctx;
+    return ig_trace_fresh(&g_trace);
+}
+
 static int game_held_write(void *ctx, uint64_t at, const void *buf, size_t bytes)
 {
     return transfer(((plat_game *)ctx)->pid, PIOD_WRITE_D, at, (void *)(uintptr_t)buf, bytes);
@@ -229,19 +323,31 @@ static int game_held_write(void *ctx, uint64_t at, const void *buf, size_t bytes
 
 static int game_read(void *ctx, uint64_t at, void *buf, size_t bytes)
 {
-    return mdbg_copyout(((plat_game *)ctx)->pid, (intptr_t)at, buf, bytes) == 0 ? 0 : -1;
+    plat_kernel_lock();
+    int rc = mdbg_copyout(((plat_game *)ctx)->pid, (intptr_t)at, buf, bytes);
+    plat_kernel_unlock();
+    return rc == 0 ? 0 : -1;
 }
 
 int plat_game_write(const plat_game *g, uint64_t at, const void *buf, size_t bytes)
 {
-    return mdbg_copyin(g->pid, buf, (intptr_t)at, bytes) == 0 ? 0 : -1;
+    plat_kernel_lock();
+    int rc = mdbg_copyin(g->pid, buf, (intptr_t)at, bytes);
+    plat_kernel_unlock();
+    return rc == 0 ? 0 : -1;
 }
 
 static int game_target(void *ctx, ig_target *out)
 {
     game_object o;
+    int pid = ((plat_game *)ctx)->pid;
     memset(&o, 0, sizeof(o));
-    if (kernel_dynlib_obj(((plat_game *)ctx)->pid, MODULE_IS_GAME, &o) != 0 || !o.mapbase || o.textsize >= o.mapsize)
+    if (!record_fresh(pid))
+        return -1;
+    plat_kernel_lock();
+    int rc = kernel_dynlib_obj(pid, MODULE_IS_GAME, &o);
+    plat_kernel_unlock();
+    if (rc != 0 || !o.mapbase || o.textsize >= o.mapsize)
         return -1;
     uint64_t skip = (o.textsize + IG_PAGE - 1) & ~(uint64_t)(IG_PAGE - 1);
     if (skip >= o.mapsize)
@@ -254,9 +360,10 @@ static int game_target(void *ctx, ig_target *out)
 static uint64_t in_library(int pid, const char *library, const char *name)
 {
     uint32_t handle = 0;
-    if (kernel_dynlib_handle(pid, library, &handle) != 0)
-        return 0;
-    return (uint64_t)kernel_dynlib_dlsym(pid, handle, name);
+    plat_kernel_lock();
+    intptr_t at = kernel_dynlib_handle(pid, library, &handle) == 0 ? kernel_dynlib_dlsym(pid, handle, name) : 0;
+    plat_kernel_unlock();
+    return (uint64_t)at;
 }
 
 static uint64_t game_symbol(void *ctx, const char *library, const char *name)
@@ -264,84 +371,52 @@ static uint64_t game_symbol(void *ctx, const char *library, const char *name)
     return in_library(((plat_game *)ctx)->pid, library, name);
 }
 
-static int run_one(int pid, struct reg *r, struct reg *after)
+static int game_answers(void *ctx)
 {
-    struct reg before;
-    if (trace(PT_GETREGS, pid, &before, 0) != 0)
-        return -1;
-    struct reg use = before;
-    use.r_rip = r->r_rip;
-    use.r_rax = r->r_rax;
-    use.r_rdi = r->r_rdi;
-    use.r_rsi = r->r_rsi;
-    use.r_rdx = r->r_rdx;
-    use.r_r10 = r->r_r10;
-    use.r_r8 = r->r_r8;
-    use.r_r9 = r->r_r9;
-    int bad = trace(PT_SETREGS, pid, &use, 0) != 0 || single_step(pid) != 0 || trace(PT_GETREGS, pid, after, 0) != 0;
-    return trace(PT_SETREGS, pid, &before, 0) != 0 || bad ? -1 : 0;
-}
-
-static int remote_syscall(int pid, struct reg *r, uint64_t *result)
-{
-    static const uint8_t opcode[2] = {0x0f, 0x05};
-    uint8_t seen[2] = {0};
-    uint32_t handle = 0;
-    struct reg after;
-    if (kernel_dynlib_handle(pid, "libkernel.sprx", &handle) != 0)
-        return -1;
-    intptr_t at = kernel_dynlib_resolve(pid, handle, GETPID_NID);
-    if (!at || transfer(pid, PIOD_READ_D, (uint64_t)at + SYSCALL_AT, seen, 2) != 0 || memcmp(seen, opcode, 2) != 0)
-        return -1;
-    r->r_rip = at + SYSCALL_AT;
-    if (run_one(pid, r, &after) != 0 || after.r_rip != at + SYSCALL_AT + 2 || after.r_rflags & CARRY)
-        return -1;
-    *result = (uint64_t)after.r_rax;
-    return 0;
+    const uint64_t args[6] = {0};
+    uint64_t pid = 0;
+    return ig_trace_call(&g_trace, g_syscall_at, SYS_getpid, args, &pid) == 0 && (int)pid == ((plat_game *)ctx)->pid ? 0 : -1;
 }
 
 static int game_map(void *ctx, size_t bytes, uint64_t *at)
 {
-    struct reg r;
-    memset(&r, 0, sizeof(r));
-    r.r_rax = SYS_mmap;
-    r.r_rsi = (register_t)bytes;
-    r.r_rdx = PROT_READ | PROT_WRITE;
-    r.r_r10 = MAP_PRIVATE | MAP_ANONYMOUS;
-    r.r_r8 = -1;
-    return remote_syscall(((plat_game *)ctx)->pid, &r, at);
+    (void)ctx;
+    const uint64_t args[6] = {0, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, (uint64_t)-1, 0};
+    return ig_trace_call(&g_trace, g_syscall_at, SYS_mmap, args, at);
 }
 
 static int game_unmap(void *ctx, uint64_t at, size_t bytes)
 {
-    struct reg r;
+    (void)ctx;
+    const uint64_t args[6] = {at, bytes, 0, 0, 0, 0};
     uint64_t rc = 0;
-    memset(&r, 0, sizeof(r));
-    r.r_rax = SYS_munmap;
-    r.r_rdi = (register_t)at;
-    r.r_rsi = (register_t)bytes;
-    return remote_syscall(((plat_game *)ctx)->pid, &r, &rc) == 0 && rc == 0 ? 0 : -1;
+    return ig_trace_call(&g_trace, g_syscall_at, SYS_munmap, args, &rc) == 0 && rc == 0 ? 0 : -1;
 }
 
 static int game_protection(void *ctx, uint64_t at, size_t bytes)
 {
-    return kernel_get_vmem_protection(((plat_game *)ctx)->pid, (intptr_t)at, bytes);
+    plat_kernel_lock();
+    int prot = kernel_get_vmem_protection(((plat_game *)ctx)->pid, (intptr_t)at, bytes);
+    plat_kernel_unlock();
+    return prot;
 }
 
 static int game_protect(void *ctx, uint64_t at, size_t bytes, int prot)
 {
-    return kernel_mprotect(((plat_game *)ctx)->pid, (intptr_t)at, bytes, prot) == 0 ? 0 : -1;
+    plat_kernel_lock();
+    int rc = kernel_mprotect(((plat_game *)ctx)->pid, (intptr_t)at, bytes, prot);
+    plat_kernel_unlock();
+    return rc == 0 ? 0 : -1;
 }
 
 static int game_step(void *ctx, uint64_t at, uint64_t *next, uint32_t *value)
 {
-    struct reg r, after;
-    memset(&r, 0, sizeof(r));
-    r.r_rip = (register_t)at;
-    if (run_one(((plat_game *)ctx)->pid, &r, &after) != 0)
+    ig_regs after, r = {.rip = at};
+    (void)ctx;
+    if (ig_trace_run(&g_trace, &r, &after) != 0)
         return -1;
-    *next = (uint64_t)after.r_rip;
-    *value = (uint32_t)after.r_rax;
+    *next = after.rip;
+    *value = (uint32_t)after.rax;
     return 0;
 }
 
@@ -353,6 +428,8 @@ void plat_game_ops(plat_game *g, ig_ops *out)
         .symbol = game_symbol,
         .read = game_read,
         .hold = game_hold,
+        .ready = game_ready,
+        .answers = game_answers,
         .release = game_release,
         .held_read = game_held_read,
         .held_write = game_held_write,

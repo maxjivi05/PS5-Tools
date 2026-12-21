@@ -2,6 +2,8 @@
 
 #define REPEAT_FIRST_US 400000u
 #define REPEAT_NEXT_US 110000u
+#define PAD_IDLE_US 5000000u
+#define TOUCHES_AT 0x34
 #define NAV (IG_PAD_UP | IG_PAD_DOWN | IG_PAD_LEFT | IG_PAD_RIGHT)
 
 uint32_t ig_pad_combo(uint32_t shortcut)
@@ -31,7 +33,7 @@ void ig_pad_neutral(uint8_t *data)
     buttons_set(data, 0);
     for (int i = 4; i < 8; i++)
         data[i] = 0x80;
-    data[8] = data[9] = 0;
+    data[8] = data[9] = data[TOUCHES_AT] = 0;
 }
 
 void ig_pad_forget(ig_pads *p)
@@ -41,13 +43,13 @@ void ig_pad_forget(ig_pads *p)
         p->pad[i].held_since = 0;
 }
 
-static ig_pad_one *pad_for(ig_pads *p, int32_t handle)
+static ig_pad_one *pad_for(ig_pads *p, int32_t handle, uint64_t now_us)
 {
     for (int i = 0; i < IG_PADS; i++)
         if (p->pad[i].used && p->pad[i].handle == handle)
             return &p->pad[i];
     for (int i = 0; i < IG_PADS; i++)
-        if (!p->pad[i].used) {
+        if (!p->pad[i].used || (!p->pad[i].was_open && p->pad[i].seen_us + PAD_IDLE_US <= now_us)) {
             p->pad[i] = (ig_pad_one){.handle = handle, .used = 1};
             return &p->pad[i];
         }
@@ -62,12 +64,17 @@ static uint32_t keys_of(uint32_t b)
 
 uint32_t ig_pad_sample(ig_pads *p, int32_t handle, uint8_t *data, uint64_t now_us, uint32_t shortcut, uint32_t hold_ms, int may_open)
 {
-    ig_pad_one *o = pad_for(p, handle);
+    ig_pad_one *o = pad_for(p, handle, now_us);
     if (!o) {
         if (p->open)
             ig_pad_neutral(data);
         return 0;
     }
+    if (now_us < o->seen_us) {
+        o->held_since = 0;
+        o->repeat_at = now_us;
+    }
+    o->seen_us = now_us;
     uint32_t b = buttons_of(data), combo = ig_pad_combo(shortcut), keys = 0;
     if ((b & combo) != combo) {
         o->held_since = 0;

@@ -32,6 +32,16 @@ ifneq ($(GITHUB_CLIENT_ID),)
 DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
 endif
 
+INGAME_STAGE ?=
+INGAME_STAGES := attach step hooks
+INGAME_DEFS = -DPS5T_INGAME_STAGE=IG_STAGE_$(shell echo $(1) | tr a-z A-Z)
+ifneq ($(INGAME_STAGE),)
+ifeq ($(filter $(INGAME_STAGE),$(INGAME_STAGES)),)
+$(error INGAME_STAGE is one of: $(INGAME_STAGES))
+endif
+STAGE_DEFS := $(call INGAME_DEFS,$(INGAME_STAGE))
+endif
+
 TP_SRC :=
 TP_CFLAGS :=
 -include toolbox.mk
@@ -51,7 +61,7 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 else
 CC = $(error PS5_PAYLOAD_SDK is undefined, install https://github.com/ps5-payload-dev/sdk or run make TARGET=host)
 endif
-SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c
+SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c src/ingame/ig_trace.c
 CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
 LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf
@@ -98,6 +108,23 @@ $(GEN): $(WEB_FILES) tools/gen_assets.py
 $(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(wildcard oauth.mk)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(DEFS) -c -o $@ $<
+
+STAGE_FILES := features/ingame ingame/ig_inject
+STAGE_OBJ := $(STAGE_FILES:%=$(BUILD)/obj/%.o)
+
+$(BUILD)/ingame/stage: FORCE
+	@mkdir -p $(dir $@)
+	@echo "$(INGAME_STAGE)" | cmp -s - $@ || echo "$(INGAME_STAGE)" > $@
+
+$(STAGE_OBJ): $(BUILD)/ingame/stage
+$(STAGE_OBJ): DEFS += $(STAGE_DEFS)
+
+$(BUILD)/ps5-tools-%: $(OUT)
+	for f in $(STAGE_FILES); do $(CC) $(CFLAGS) $(DEFS) $(call INGAME_DEFS,$*) -c -o $(BUILD)/obj/$$f.$*.o src/$$f.c || exit 1; done
+	$(CC) $(CFLAGS) -o $@ $(filter-out $(STAGE_OBJ),$(OBJ)) $(STAGE_FILES:%=$(BUILD)/obj/%.$*.o) $(TN_LIBS) $(LDLIBS)
+
+.PHONY: FORCE ingame-stages
+ingame-stages: $(INGAME_STAGES:%=$(BUILD)/ps5-tools-%)
 
 $(BUILD)/obj/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
@@ -170,7 +197,7 @@ rptool: $(RP_SRC) $(wildcard src/rp/*.h)
 	$(CC) -O2 -std=gnu11 -Wall -Wextra -pthread -Ibuild/host/deps/include -o build/host/rptool $(filter-out src/rp/rptool.c,$(RP_SRC)) src/rp/rptool.c build/host/deps/lib/libmbedcrypto.a
 
 test:
-	$(MAKE) TARGET=host
+	$(MAKE) TARGET=host all ingame-stages
 	$(MAKE) -C tests
 	$(MAKE) TARGET=host rptool
 	$(PYTHON) tests/e2e.py build/host/ps5-tools
@@ -184,6 +211,7 @@ test:
 	$(PYTHON) tests/e2e_services.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_changes.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_ingame.py build/host/ps5-tools
+	$(PYTHON) tests/kernel_lock_test.py
 	$(PYTHON) tests/release_notes_test.py
 
 upstream-status:
@@ -205,6 +233,7 @@ homebrew: $(OUT)
 	cp homebrew/homebrew.js $(HB)/homebrew.js
 
 dist: homebrew
+	@test -z "$(INGAME_STAGE)" || { echo "INGAME_STAGE is for tests, not for a release"; exit 1; }
 	cp $(OUT) $(DIST)/ps5-tools.elf
 	cd $(DIST)/homebrew && zip -qr ../PS5-Tools-homebrew-$(VERSION).zip PS5-Tools
 	cd $(DIST) && sha256sum ps5-tools.elf PS5-Tools-homebrew-$(VERSION).zip > SHA256SUMS

@@ -8,6 +8,7 @@
 #define IG_LOW_FRAMES 2048
 #define IG_LOW_BUCKETS 1024
 #define IG_PAUSE_US 1000000u
+#define IG_SKEW_US 1000u
 
 typedef struct {
     uint64_t last;

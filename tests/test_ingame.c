@@ -194,6 +194,32 @@ static void test_pad(void)
     CHECK(!q.open && pad_buttons(d) == sticks);
 }
 
+static void test_pads(void)
+{
+    ig_pads p = {0};
+    uint8_t d[IG_PAD_BYTES];
+    uint32_t keys;
+    uint64_t at = 1000000;
+    pad_feed(&p, IG_PAD_L3 | IG_PAD_R3, 100000000, &keys);
+    for (int i = 0; i < 3; i++)
+        pad_feed(&p, IG_PAD_L3 | IG_PAD_R3, at + (uint64_t)i * 600000, &keys);
+    CHECK(p.open);
+    p = (ig_pads){0};
+    for (int32_t h = 1; h <= 40; h++, at += 6000000) {
+        pad_set(d, IG_PAD_L3 | IG_PAD_R3);
+        ig_pad_sample(&p, h, d, at, IG_KEYS_STICKS, 500, 1);
+        ig_pad_sample(&p, h, d, at + 600000, IG_KEYS_STICKS, 500, 1);
+        CHECK(p.open);
+        d[0x34] = 2;
+        ig_pad_neutral(d);
+        CHECK(d[0x34] == 0);
+        ig_pad_forget(&p);
+        pad_feed(&p, 0, at + 700000, &keys);
+        pad_set(d, 0);
+        ig_pad_sample(&p, h, d, at + 800000, IG_KEYS_STICKS, 500, 1);
+    }
+}
+
 static void test_menu(void)
 {
     ig_menu m = {0};
@@ -279,6 +305,8 @@ static struct {
     int flips;
     int nops;
     int no_room;
+    int64_t room_words;
+    uint32_t held;
     int stall;
     int allocs;
     uint32_t extra;
@@ -457,7 +485,7 @@ static int gpu_run(void)
 static int frame(uint32_t us)
 {
     static uint32_t index;
-    game.cb = (ig_command_buffer){game.ring, game.ring + RING_WORDS, game.ring, game.ring + RING_WORDS};
+    game.cb = (ig_command_buffer){.bottom = game.ring, .top = game.ring + RING_WORDS, .up = game.ring, .down = game.ring + (game.room_words ? game.room_words : RING_WORDS), .held = game.held};
     index = (index + 1) % 3;
     g_clock += us;
     CHECK(ig_hook_flip((uint64_t)(uintptr_t)&game.cb, 3, index, 1, 5, 0) == index + 5);
@@ -496,9 +524,9 @@ static void case_draws(void)
 {
     game_start();
     CHECK(frames(5) == 0 && ig_block.outbox.state == IG_WAITING);
-    CHECK(game_register() == 0 && game.allocs == 1);
-    CHECK(game_register() == 0 && game.allocs == 1);
-    CHECK(frames(30) == 1);
+    CHECK(game_register() == 0 && !game.allocs);
+    CHECK(frames(1) == 1 && game.allocs == 1);
+    CHECK(game_register() == 0 && frames(30) == 1 && game.allocs == 1);
     ig_outbox o = outbox();
     CHECK(o.state == IG_READY && o.width == SCREEN_W && o.height == SCREEN_H && o.buffers == 3 && o.format == FORMAT_RGBA8 && o.drawn > 10);
     CHECK(frames(100) == 1);
@@ -613,6 +641,83 @@ static void case_commands(void)
     CHECK(game.nops == nops);
 }
 
+static void case_room(void)
+{
+    game_start();
+    game_register();
+    CHECK(frames(30) == 1);
+    int64_t used = game.cb.up - game.cb.bottom;
+    CHECK(used > 50 && used < 400);
+    int nops = game.nops;
+    game.room_words = used + 255;
+    CHECK(frames(20) == 0 && game.nops == nops && outbox().state == IG_READY && outbox().skipped >= 20);
+    game.room_words = used + 1 + 256;
+    CHECK(frames(5) == 1 && game.nops > nops);
+    game.held = 64;
+    nops = game.nops;
+    CHECK(frames(5) == 0 && game.nops == nops);
+    game.room_words += 64;
+    CHECK(frames(5) == 1 && outbox().state == IG_READY);
+}
+
+static void case_daemon_gone(void)
+{
+    game_start();
+    game_register();
+    ig_settings s;
+    ig_settings_defaults(&s);
+    frames(30);
+    hold_menu();
+    CHECK(frames(12) == 2 && pad(IG_PAD_DOWN) == 0);
+    pad(0);
+    CHECK(frames(400) == 2 && pad(IG_PAD_DOWN) == 0);
+    pad(0);
+    CHECK(frames(200) == 0 && pad(0) == 0 && pad(IG_PAD_CROSS) == IG_PAD_CROSS && !outbox().menu_open && outbox().state == IG_DISABLED);
+    hold_menu();
+    CHECK(!outbox().menu_open);
+    inbox(1, 9, &s);
+    CHECK(frames(30) == 1 && !outbox().menu_open && outbox().state == IG_READY);
+}
+
+static void case_clock_back(void)
+{
+    game_start();
+    g_clock = 900000000;
+    game_register();
+    frames(200);
+    hold_menu();
+    CHECK(frames(12) == 2);
+    g_clock = 5000000;
+    CHECK(frame(0) == 0);
+    CHECK(pad(0) == 0 && pad(IG_PAD_CROSS) == IG_PAD_CROSS);
+    pad(0);
+    CHECK(frames(100) == 0 && ig_block.outbox.state == IG_QUIET && !ig_block.outbox.menu_open);
+    int drawn = 0;
+    uint32_t seq = ig_block.outbox.seq;
+    for (int i = 0; i < 200; i++)
+        drawn += frame(16667);
+    CHECK(drawn > 150 && ig_block.outbox.seq > seq + 8 && ig_block.outbox.state == IG_READY);
+    CHECK(ig_block.outbox.fps_x10 > 590 && ig_block.outbox.fps_x10 < 610);
+    hold_menu();
+    CHECK(frames(12) == 2 && outbox().menu_open);
+    g_clock -= 500;
+    CHECK(frame(0) == 2);
+}
+
+static void case_off(void)
+{
+    ig_settings s;
+    game_start();
+    ig_settings_defaults(&s);
+    inbox(0, 1, &s);
+    game_register();
+    hold_menu();
+    CHECK(frames(200) == 0 && !game.allocs && !game.nops && outbox().state == IG_DISABLED && !outbox().menu_open);
+    CHECK(pad(IG_PAD_L3 | IG_PAD_R3) == (IG_PAD_L3 | IG_PAD_R3));
+    inbox(1, 1, &s);
+    CHECK(frames(30) == 1 && game.allocs == 1);
+}
+
 static void case_bad_layout(void)
 {
     game_start();
@@ -677,12 +782,20 @@ static void in_child(void (*fn)(void))
 #define DATA_AT 0x40000u
 #define DATA_BYTES 0x24000u
 #define MAP_AT 0x100000u
+#define CODE_AT (MAP_AT + IG_PAGE)
+#define PAGES (MEM_BYTES / IG_PAGE)
 
 static struct {
     uint8_t mem[MEM_BYTES];
     uint8_t first[MEM_BYTES];
     int prot;
-    int code_prot;
+    int page[PAGES];
+    int refused;
+    int not_ready;
+    int silent;
+    int sticky;
+    uint64_t short_at;
+    uint32_t map_pages;
     int held;
     int holds;
     int maps;
@@ -724,7 +837,8 @@ static int box_read(void *ctx, uint64_t at, void *buf, size_t bytes)
     (void)ctx;
     if (at + bytes > MEM_BYTES || (at <= DATA_AT + 0x8000 && at + bytes > DATA_AT + 0x8000))
         return -1;
-    memcpy(buf, box.mem + at, bytes);
+    if (at != box.short_at)
+        memcpy(buf, box.mem + at, bytes);
     return 0;
 }
 
@@ -753,6 +867,24 @@ static int box_hold(void *ctx)
     return box.hold_rc;
 }
 
+static int box_ready(void *ctx)
+{
+    (void)ctx;
+    return !box.not_ready;
+}
+
+static int box_answers(void *ctx)
+{
+    (void)ctx;
+    return box.silent ? -1 : 0;
+}
+
+static int box_allowed(void *asker)
+{
+    CHECK(asker == &box && !box.held);
+    return !box.refused;
+}
+
 static void box_release(void *ctx)
 {
     (void)ctx;
@@ -767,6 +899,10 @@ static int box_map(void *ctx, size_t bytes, uint64_t *at)
         return -1;
     CHECK(MAP_AT + bytes <= MEM_BYTES);
     box.maps++;
+    box.map_pages = (uint32_t)((bytes + IG_PAGE - 1) / IG_PAGE);
+    for (uint32_t i = 0; i < box.map_pages; i++)
+        box.page[MAP_AT / IG_PAGE + i] = 3;
+    box.page[MAP_AT / IG_PAGE - 1] = box.page[MAP_AT / IG_PAGE + box.map_pages] = 3;
     *at = MAP_AT;
     return 0;
 }
@@ -776,17 +912,22 @@ static int box_unmap(void *ctx, uint64_t at, size_t bytes)
     (void)ctx;
     if (broken())
         return -1;
-    CHECK(at >= MAP_AT && bytes);
-    box.unmaps++;
+    if (box.sticky && at < CODE_AT)
+        return 0;
+    CHECK(at >= MAP_AT && bytes && at + bytes <= MAP_AT + box.map_pages * IG_PAGE);
+    for (uint64_t p = at / IG_PAGE; p < (at + bytes + IG_PAGE - 1) / IG_PAGE; p++)
+        box.page[p] = -1;
+    if (at >= CODE_AT)
+        box.unmaps++;
     return 0;
 }
 
 static int box_protection(void *ctx, uint64_t at, size_t bytes)
 {
     (void)ctx;
-    if (broken())
+    if ((at >= MAP_AT && box.page[at / IG_PAGE] < 0) || broken())
         return -1;
-    return bytes && at == MAP_AT ? box.code_prot : at > MAP_AT ? 3 : box.prot;
+    return at >= MAP_AT && bytes ? box.page[at / IG_PAGE] : box.prot;
 }
 
 static int box_protect(void *ctx, uint64_t at, size_t bytes, int prot)
@@ -795,7 +936,18 @@ static int box_protect(void *ctx, uint64_t at, size_t bytes, int prot)
     if (broken())
         return -1;
     CHECK(bytes);
-    *(at >= MAP_AT ? &box.code_prot : &box.prot) = prot;
+    if (at < MAP_AT) {
+        box.prot = prot;
+        return 0;
+    }
+    uint64_t from = at / IG_PAGE, to = from;
+    int was = box.page[from];
+    while (box.page[from - 1] == was)
+        from--;
+    while (to < PAGES && box.page[to] == was)
+        box.page[to++] = prot;
+    while (from < at / IG_PAGE)
+        box.page[from++] = prot;
     return 0;
 }
 
@@ -809,8 +961,22 @@ static int box_step(void *ctx, uint64_t at, uint64_t *next, uint32_t *value)
     return 0;
 }
 
-static const ig_ops g_box_ops = {NULL,     box_target,   box_symbol,     box_read,       box_hold,      box_release, box_held_read,
-                                 box_held_write, box_map, box_unmap, box_protection, box_protect, box_step};
+static const ig_ops g_box_ops = {.asker = &box,
+                                 .allowed = box_allowed,
+                                 .target = box_target,
+                                 .symbol = box_symbol,
+                                 .read = box_read,
+                                 .hold = box_hold,
+                                 .ready = box_ready,
+                                 .answers = box_answers,
+                                 .release = box_release,
+                                 .held_read = box_held_read,
+                                 .held_write = box_held_write,
+                                 .map = box_map,
+                                 .unmap = box_unmap,
+                                 .protection = box_protection,
+                                 .protect = box_protect,
+                                 .step = box_step};
 
 static void put64(uint64_t at, uint64_t v)
 {
@@ -835,6 +1001,13 @@ static void box_reset(void)
         put64(g_slots[i], 0x7700000000ull + (uint64_t)i * 64);
     memcpy(box.first, box.mem, sizeof(box.mem));
     box.prot = 1;
+    for (uint32_t i = 0; i < PAGES; i++)
+        box.page[i] = -1;
+}
+
+static int neighbours_ok(void)
+{
+    return !box.maps || (box.page[MAP_AT / IG_PAGE - 1] == 3 && box.page[MAP_AT / IG_PAGE + box.map_pages] == 3);
 }
 
 static ig_inject_state box_inject(ig_inject_result *r)
@@ -859,8 +1032,9 @@ static void test_inject(void)
 {
     ig_inject_result r;
     box_reset();
-    CHECK(box_inject(&r) == IG_INJECT_DONE && !box.held && box.prot == 1 && box.code_prot == 5);
-    CHECK(get64(g_slots[0]) == MAP_AT + 0x200 && get64(g_slots[1]) == MAP_AT + 0x300 && get64(g_slots[2]) == MAP_AT + 0x400 && get64(g_slots[3]) == MAP_AT + 0x500);
+    CHECK(box_inject(&r) == IG_INJECT_DONE && !box.held && box.prot == 1 && neighbours_ok());
+    CHECK(box.page[CODE_AT / IG_PAGE] == 5 && box.page[CODE_AT / IG_PAGE - 1] == -1 && box.page[CODE_AT / IG_PAGE + 3] == -1 && box.page[CODE_AT / IG_PAGE + 4] == 3);
+    CHECK(get64(g_slots[0]) == CODE_AT + 0x200 && get64(g_slots[1]) == CODE_AT + 0x300 && get64(g_slots[2]) == CODE_AT + 0x400 && get64(g_slots[3]) == CODE_AT + 0x500);
     const ig_shared *s = (const ig_shared *)(const void *)(box.mem + r.shared);
     CHECK(s->magic == IG_MAGIC && s->calls.flip == 0x7700000000ull && s->calls.pad_state == 0x77000000c0ull && s->inbox.seq == 1 && s->tsc_hz == 1000);
     int calls = box.calls;
@@ -871,11 +1045,11 @@ static void test_inject(void)
             box.stuck = stuck;
             ig_inject_state got = box_inject(&r);
             CHECK(got != IG_INJECT_DONE && !box.held && r.why == IG_WHY_ACCESS);
-            CHECK(untouched() || stuck);
+            CHECK((untouched() || stuck) && neighbours_ok());
             CHECK(stuck || box.prot == 1);
             for (int i = 0; i < 4 && stuck; i++) {
                 uint64_t v = get64(g_slots[i]);
-                CHECK(v == 0x7700000000ull + (uint64_t)i * 64 || (v == MAP_AT + 0x200 + (uint64_t)i * 0x100 && !box.unmaps) || box.unmaps == 1);
+                CHECK(v == 0x7700000000ull + (uint64_t)i * 64 || (v == CODE_AT + 0x200 + (uint64_t)i * 0x100 && !box.unmaps) || box.unmaps == 1);
             }
         }
     box_reset();
@@ -899,7 +1073,22 @@ static void test_inject(void)
     box.hold_rc = 1;
     CHECK(box_inject(&r) == IG_INJECT_LATER && untouched());
     box.hold_rc = -1;
-    CHECK(box_inject(&r) == IG_INJECT_REFUSED && untouched());
+    CHECK(box_inject(&r) == IG_INJECT_REFUSED && untouched() && r.held);
+    box_reset();
+    box.sticky = 1;
+    CHECK(box_inject(&r) == IG_INJECT_REFUSED && untouched() && neighbours_ok() && box.page[MAP_AT / IG_PAGE] == 3);
+    box_reset();
+    box.short_at = DATA_AT + IG_PAGE;
+    CHECK(box_inject(&r) == IG_INJECT_DONE);
+    box_reset();
+    box.refused = 1;
+    CHECK(box_inject(&r) == IG_INJECT_LATER && !r.held && !box.holds && !box.maps);
+    box_reset();
+    box.silent = 1;
+    CHECK(box_inject(&r) == IG_INJECT_LATER && !box.held && !box.maps && untouched());
+    box_reset();
+    box.not_ready = 1;
+    CHECK(box_inject(&r) == IG_INJECT_REFUSED && !box.held && untouched() && box.unmaps == 3);
 }
 
 int main(void)
@@ -910,6 +1099,7 @@ int main(void)
     test_colors();
     test_stats();
     test_pad();
+    test_pads();
     test_menu();
     test_draw();
     test_inject();
@@ -918,6 +1108,10 @@ int main(void)
     in_child(case_rest);
     in_child(case_stall);
     in_child(case_commands);
+    in_child(case_room);
+    in_child(case_daemon_gone);
+    in_child(case_clock_back);
+    in_child(case_off);
     in_child(case_bad_layout);
     in_child(case_format);
     in_child(case_memory);
