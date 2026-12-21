@@ -50,6 +50,18 @@
 
 - Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.
 - Uninstalls through the console's own installer. A running game can't be removed.
+- **Frame generation** on a supported game downloads and starts the open-source mod made for it. Each mod works with one
+  game at one exact version, so there is no mode that covers every game:
+
+  | Mod | Game | Version | Consoles |
+  | --- | --- | --- | --- |
+  | [FGNG](https://github.com/Swordpdf/ps5-fgng) | Grand Theft Auto VI (PPSA38500) | 01.002.001 | PS5, PS5 Pro |
+  | [PBZ-FG](https://github.com/newHeath/pbz-fg) | Phantom Blade Zero (PPSA34579) | 01.304.642 | PS5 |
+
+  Before a mod starts, PS5-Tools checks that the game is installed at that version and closed, that the mod supports
+  the console, and that no other known frame generation mod is running. If something doesn't fit, it says what and
+  doesn't start the mod. Whether the game can read `/data` only shows while the game runs, and is reported as unknown
+  until then. Nothing is downloaded or added to autoload unless you choose it.
 
 ## Toolbox
 
