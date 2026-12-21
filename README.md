@@ -32,53 +32,21 @@
 
 ## ✨ Features
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>☁️ Save backups</h3>
-      Automatic backups to Google Drive, USB, SMB, FTP or SFTP, on a schedule or while you play. Restore any version
-      with one tap.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🧩 Payload manager</h3>
-      kstuff, etaHEN, elfldr and more, straight from GitHub. Updates load properly, with rollback and an autoload list
-      set up for you.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🏠 Home screen app</h3>
-      A PS5-Tools tile that jailbreaks offline after a restart, then starts PS5-Tools and your autoload list.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>🎮 Games</h3>
-      See what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
-    </td>
-    <td valign="top">
-      <h3>🗂️ Toolbox</h3>
-      A file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
-    </td>
-    <td valign="top">
-      <h3>🌍 Remote access</h3>
-      Reach your console from anywhere over your own Tailscale network. No port forwarding, no Tailscale app on the PS5.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>📱 PS5-Tools Remote</h3>
-      The Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a real or on-screen
-      controller.
-    </td>
-    <td valign="top">
-      <h3>🍎 iPhone and iPad</h3>
-      Open PS5-Tools in Safari and add it to your home screen. It opens full screen, like an app.
-    </td>
-    <td valign="top">
-      <h3>🌐 Made for every screen</h3>
-      English, German, Spanish, French and Japanese, with controller navigation on the PS5 and touch everywhere else.
-    </td>
-  </tr>
-</table>
+- ☁️ **Save backups**: automatic backups to Google Drive, USB, SMB, FTP or SFTP, on a schedule or while you play.
+  Restore any version with one tap.
+- 🧩 **Payload manager**: kstuff, etaHEN, elfldr and more, straight from GitHub. Updates load properly, with rollback
+  and an autoload list set up for you.
+- 🏠 **Home screen app**: a PS5-Tools tile that jailbreaks offline after a restart, then starts PS5-Tools and your
+  autoload list.
+- 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
+- 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
+- 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
+  Tailscale app on the PS5.
+- 📱 **PS5-Tools Remote**: the Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a
+  real or on-screen controller.
+- 🍎 **iPhone and iPad**: open PS5-Tools in Safari and add it to your home screen. It opens full screen, like an app.
+- 🌐 **Made for every screen**: English, German, Spanish, French and Japanese, with controller navigation on the PS5
+  and touch everywhere else.
 
 The full list is in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -89,12 +57,11 @@ The full list is in [docs/FEATURES.md](docs/FEATURES.md).
 You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB, Kraken or similar), or
 [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager). Pick the device you have:
 
-| Device | Install PS5-Tools on the console | Use PS5-Tools |
-| --- | --- | --- |
-| 🤖 **Android** | One tap in the PS5-Tools Remote app | The app, or any browser |
-| 🍎 **iPhone / iPad** | From a computer, an Android phone or the PS5 itself | Safari, added to the home screen |
-| 💻 **Windows / macOS / Linux** | Send the ELF, or copy the websrv folder | Any browser |
-| 🎮 **PS5** | The home screen tile, or your autoload list | The PS5 browser |
+- 🤖 **Android**: install with one tap in the PS5-Tools Remote app, then use the app or any browser.
+- 🍎 **iPhone / iPad**: start PS5-Tools once from a computer, an Android phone or the PS5, then use Safari, added to
+  the home screen.
+- 💻 **Windows / macOS / Linux**: send the ELF or copy the websrv folder, then use any browser.
+- 🎮 **PS5**: use the home screen tile or your autoload list, then the PS5 browser.
 
 Downloads are on the [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest):
 
@@ -169,33 +136,24 @@ Remote Play is in the Android app only. Everything else works in Safari.
 
 Download `ps5-tools.elf`, then send it to the console's ELF loader on port 9021.
 
-<table>
-  <tr><th>Windows (PowerShell)</th></tr>
-  <tr><td>
+Windows (PowerShell):
 
 ```powershell
 $c = New-Object Net.Sockets.TcpClient("<console-ip>", 9021)
 $b = [IO.File]::ReadAllBytes("ps5-tools.elf"); $c.GetStream().Write($b, 0, $b.Length); $c.Close()
 ```
 
-  </td></tr>
-  <tr><th>macOS (Terminal)</th></tr>
-  <tr><td>
+macOS (Terminal):
 
 ```bash
 nc <console-ip> 9021 < ps5-tools.elf
 ```
 
-  </td></tr>
-  <tr><th>Linux</th></tr>
-  <tr><td>
+Linux:
 
 ```bash
 nc -q0 <console-ip> 9021 < ps5-tools.elf
 ```
-
-  </td></tr>
-</table>
 
 **Or install it as a websrv app**
 
@@ -257,56 +215,42 @@ Mode after a power cut, where a reset erases all user data. **Back up your saves
 
 ## 📸 Screenshots
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/1.1.0/home.png" alt="Home"></td>
-    <td width="50%"><img src="docs/media/1.1.0/saves.png" alt="Saves"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Home</b>: backups, payloads and the toolbox at a glance</td>
-    <td align="center"><b>Saves</b>: schedules, versions and destinations</td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/1.1.0/games.png" alt="Games"></td>
-    <td><img src="docs/media/1.1.0/settings.png" alt="Settings"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Games</b>: every drive, with sizes and artwork</td>
-    <td align="center"><b>Settings</b>: language, updates and sign-in</td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="25%"><img src="docs/media/1.1.0/home-phone.png" alt="Home on a phone"></td>
-    <td width="25%"><img src="docs/media/1.1.0/saves-phone.png" alt="Saves on a phone"></td>
-    <td width="50%"><img src="docs/media/1.1.0/home-tablet.png" alt="Home on a tablet"></td>
-  </tr>
-  <tr>
-    <td align="center" colspan="2"><b>Phone</b>: Android or iPhone</td>
-    <td align="center"><b>Tablet</b>: Android tablet or iPad</td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/media/1.1.0/home.png" alt="Home" width="49%">
+  <img src="docs/media/1.1.0/saves.png" alt="Saves" width="49%">
+  <br><b>Home</b> and <b>Saves</b>: backups, payloads and the toolbox at a glance
+</p>
 
 <p align="center">
-  <img src="docs/media/1.1.0/live-updates.gif" alt="Live updates" width="430">
-  <img src="docs/media/1.1.0/tablet-pages.gif" alt="Moving between pages on a tablet" width="430">
+  <img src="docs/media/1.1.0/games.png" alt="Games" width="49%">
+  <img src="docs/media/1.1.0/settings.png" alt="Settings" width="49%">
+  <br><b>Games</b> and <b>Settings</b>: every drive, plus language, updates and sign-in
+</p>
+
+<p align="center">
+  <img src="docs/media/1.1.0/home-phone.png" alt="Home on a phone" width="24%">
+  <img src="docs/media/1.1.0/saves-phone.png" alt="Saves on a phone" width="24%">
+  <img src="docs/media/1.1.0/home-tablet.png" alt="Home on a tablet" width="49%">
+  <br><b>Phone</b> and <b>tablet</b>: Android, iPhone and iPad
+</p>
+
+<p align="center">
+  <img src="docs/media/1.1.0/live-updates.gif" alt="Live updates" width="49%">
+  <img src="docs/media/1.1.0/tablet-pages.gif" alt="Moving between pages on a tablet" width="49%">
 </p>
 
 ---
 
 ## 📚 Documentation
 
-| | |
-| --- | --- |
-| [Features](docs/FEATURES.md) | Everything PS5-Tools does |
-| [Installing](docs/INSTALL.md) | Every install method in detail |
-| [Google Drive](docs/GOOGLE_DRIVE.md) | Setting up save backups |
-| [Building and testing](docs/BUILDING.md) | Building from source |
-| [Sources](docs/SOURCES.md) | The PS5 projects PS5-Tools works with |
-| [Research notes](docs/RESEARCH.md) | Firmware, jailbreak and payload findings |
-| [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) | Helping out and reporting issues |
-| [Privacy](docs/privacy.md) · [Terms](docs/terms.md) | How your data is handled |
+- [Features](docs/FEATURES.md): everything PS5-Tools does
+- [Installing](docs/INSTALL.md): every install method in detail
+- [Google Drive](docs/GOOGLE_DRIVE.md): setting up save backups
+- [Building and testing](docs/BUILDING.md): building from source
+- [Sources](docs/SOURCES.md): the PS5 projects PS5-Tools works with
+- [Research notes](docs/RESEARCH.md): firmware, jailbreak and payload findings
+- [Contributing](CONTRIBUTING.md) and [security](SECURITY.md): helping out and reporting issues
+- [Privacy](docs/privacy.md) and [terms](docs/terms.md): how your data is handled
 
 ---
 
