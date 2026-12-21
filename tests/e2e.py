@@ -860,8 +860,12 @@ def main():
         check(st["platform"] == "host" and st["cloud"]["configured"] and not st["cloud"]["linked"], "initial status")
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
-        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv", "gdbsrv",
-                      "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
+        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
+                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
+        notf = [x for x in c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
+        check(notf["type"] == "url" and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"]
+              and notf["url"].startswith("https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"),
+              "14.x no-TF kstuff offered as a pinned kernel download, not picked %s" % notf)
         saved = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
         roles = {x["id"]: x for x in saved}
         check("kstuff-ci" not in roles and roles["kstuff-ng"]["group"] == "kstuff", "retired test-build source removed, group from catalog")
