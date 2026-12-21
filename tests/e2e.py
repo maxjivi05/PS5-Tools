@@ -1384,8 +1384,8 @@ def main():
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_synced"] is True and j["result"]["reboot"], "kernel update asks for a console restart %s" % j)
-        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == new, "kernel update written to the autoloader")
+        check(j["state"] == "done" and j["result"]["autoload_synced"] is False and j["result"]["autoload_held"], "kernel update held back %s" % j)
+        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "autoloader keeps the version that runs")
         check(len([n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]) == 1, "unchanged autoload.txt not rewritten")
         j = c.job("/api/autoload/self")
         check(j["state"] == "done" and j["result"]["added"] is False, "self already listed %s" % j)
@@ -1461,8 +1461,8 @@ def main():
                 os.remove(os.path.join(al, n))
         open(os.path.join(al, "autoload.txt"), "w").write(kept)
         j = c.job("/api/payloads/rollback", {"id": "kstuff"})
-        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == elf_blob("v3.00") and j["result"]["reboot"],
-              "rollback written to the autoloader and asks for a console restart %s" % j)
+        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == data1 and j["result"]["autoload_held"],
+              "rollback to a version that never ran here is held back too %s" % j)
         p = c.source("kstuff")
         check(p["pinned"] and p["current"]["version"] == "v3.00", "rollback pins the source")
         srcs = c.get("/api/payloads")["sources"]
@@ -1540,7 +1540,7 @@ def main():
             check(b"PS5-Tools" in r.read(), "index served")
         with urllib.request.urlopen(c.base + "/i18n/ja.json", timeout=5) as r:
             check("nav.home" in json.loads(r.read()), "locale served")
-        check(c.get("/api/payloads")["restart"] == {"console": True, "self": False}, "restart recommended after update")
+        check(c.get("/api/payloads")["restart"] == {"console": False, "self": False}, "no restart recommended for a kernel update that is held back")
         self_new = elf_blob("ps5-tools-9.9.9")
         GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
         srcs = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))

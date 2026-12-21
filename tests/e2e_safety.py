@@ -235,9 +235,13 @@ def main():
         check(rec["sent"] == ["kstuff"] and rec["boot"] > 0, "load recorded with boot time %s" % rec)
         GH.version = "v1.01"
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_synced"] and j["result"]["reboot"] and not j["result"]["reloaded"],
-              "loaded kernel update asks for a console restart %s" % j)
-        check(read(al) == elf_blob("v1.01"), "kernel update written to the autoloader")
+        check(j["state"] == "done" and j["result"]["autoload_held"] and not j["result"]["autoload_synced"] and not j["result"]["reboot"],
+              "a kernel update that never ran here stays off the autoload list %s" % j)
+        check(read(al) == v1 and c.get("/api/payloads")["autoload_held"] == ["kstuff"], "autoload keeps the previous version and says so")
+        j = c.job("/api/payloads/rollback", {"id": "kstuff"})
+        check(j["state"] == "done" and j["result"]["autoload_synced"] and j["result"]["reboot"] and not j["result"]["autoload_held"] and not j["result"]["reloaded"],
+              "going back to the listed version asks for a console restart %s" % j)
+        check(read(al) == v1 and c.get("/api/payloads")["autoload_held"] == [], "nothing held any more")
         check(c.get("/api/payloads")["restart"]["console"] is True, "console restart notice shown")
         check(json.load(open(os.path.join(cfgdir, "restart-pending.json")))["boot"] > 0, "console restart notice saved for this boot")
 

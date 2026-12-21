@@ -523,7 +523,7 @@ static int pm_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return 0;
 }
 
-static void tick_locked(void)
+static int tick_locked(void)
 {
     int64_t boot = plat_boot_time();
     int changed = 0, settled = 0;
@@ -552,6 +552,7 @@ static void tick_locked(void)
         save_locked();
     if (settled)
         changes_bump(CH_PAYLOADS);
+    return settled;
 }
 
 static void *guard_thread(void *arg)
@@ -562,7 +563,11 @@ static void *guard_thread(void *arg)
         cond_wait_ms(&g_cond, &g_lock, 1000);
         if (!g_running)
             break;
-        tick_locked();
+        if (tick_locked()) {
+            pthread_mutex_unlock(&g_lock);
+            autoload_refresh_submit();
+            pthread_mutex_lock(&g_lock);
+        }
         if (g.notice.pm == PM_WANTED && n % PLDMGR_RETRY_S == 0 && g_pm_tries < PLDMGR_TRIES) {
             g_pm_tries++;
             pthread_mutex_unlock(&g_lock);

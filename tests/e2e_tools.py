@@ -423,6 +423,8 @@ def main():
         check(ng["loader"]["path"] == "/data/OnionHEN/kstuff.elf" and ng["loader"]["sha256"] != ng["current"]["sha256"],
               "card sees the loader copy differs %s" % ng["loader"])
         j = c.job("/api/payloads/apply", {"id": "own-ng"})
+        check(j["error"] == "error.kernel_unproven" and open(kfile, "rb").read() == old, "the loader copy is not replaced without a confirmation %s" % j)
+        j = c.job("/api/payloads/apply", {"id": "own-ng", "confirm": True})
         bak = kfile + ".1.15-dr-test3.bak"
         new = open(kfile, "rb").read()
         check(j["state"] == "done" and j["result"]["console_copy"] == "/data/OnionHEN/kstuff.elf" and new.endswith(b"release 1.11")

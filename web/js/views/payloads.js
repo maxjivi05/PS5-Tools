@@ -66,7 +66,7 @@ App.register({
       const list = shown.filter(s => payloadGroup(s) === g.id);
       if (!list.length) return;
       root.appendChild(el("h2", { class: "section-title", "data-key": "group-" + g.id, text: t(g.key) }));
-      root.appendChild(el("div", { class: "grid", "data-key": "list-" + g.id }, list.map(s => sourceCard(s, data.sources, ctx, rerender, configs.get(s.id)))));
+      root.appendChild(el("div", { class: "grid", "data-key": "list-" + g.id }, list.map(s => sourceCard(s, data.sources, ctx, rerender, configs.get(s.id), (data.autoload_held || []).includes(s.id)))));
     });
     const alive = (procs && procs.processes) || [];
     root.appendChild(el("h2", { class: "section-title", "data-key": "group-settings", text: t("payloads.settings") }));
@@ -280,7 +280,7 @@ function sourcePicker(s, all, rerender) {
   return pick;
 }
 
-function sourceCard(s, all, ctx, rerender, config) {
+function sourceCard(s, all, ctx, rerender, config, held) {
   const el = UI.el;
   const where = s.type === "url" ? s.url
     : s.type === "actions" ? s.repo + (s.branch ? " · " + s.branch : "") + " · " + (s.artifact || "*")
@@ -289,7 +289,8 @@ function sourceCard(s, all, ctx, rerender, config) {
   const needsGh = s.needs_github;
   const items = [
     { key: s.current ? "payloads.update" : "payloads.download", icon: "download", variant: "primary", when: () => upd || !onConsole(s), disabledWhen: () => needsGh, action: () => update(s).then(rerender) },
-    { key: "payloads.apply", icon: "upload", action: () => applyToLoader(s, s.loader.path).then(rerender), when: () => loaderStale(s) && !upd },
+    { key: "payloads.apply", icon: "upload", action: () => applyToLoader(s, s.loader.path).then(rerender), when: () => loaderStale(s) && !upd && !held },
+    { key: "payloads.held_use", icon: "rocket", when: () => held, action: () => useHeld(s).then(ok => ok && rerender()) },
     { key: "payloads.stop", icon: "x", action: () => stopPayload(s).then(ok => ok && rerender()), when: () => s.stoppable === true && s.running === true },
     { key: "payloads.stop", icon: "x", action: () => unloadKernel(s), when: () => s.role === "kernel" && s.loaded === true },
     { key: "payloads.load", icon: "play", action: () => loadPayload(s), when: c => !!s.current && s.loadable && c.elfldr },
@@ -349,12 +350,14 @@ function sourceCard(s, all, ctx, rerender, config) {
   const ghOff = s.experimental && !((ctx.status && ctx.status.github) || {}).linked;
   const badges = [
     payloadGroup(s) === "loaded" ? stateBadge(s) || UI.badge(t("payloads.loaded"), "ok") : null,
+    held ? UI.badge(t("payloads.held"), "warn") : null,
     needsGh || ghOff ? UI.badge(t("github.required"), "warn")
       : s.kind === "files" && s.current ? UI.badge(t("payloads.up_to_date"), "ok") : null
   ].filter(Boolean);
-  const quick = items.find(it => !it.compact && it.key !== "payloads.apply" && (!it.when || it.when(ctx)));
+  const quick = items.find(it => !it.compact && it.key !== "payloads.apply" && it.key !== "payloads.held_use" && (!it.when || it.when(ctx)));
   const notes = s.notes ? el("details", { class: "notes" }, [el("summary", { text: t("payloads.notes") }), el("pre", { class: "code", text: s.notes })]) : null;
   const card = UI.card(s.group && all.filter(x => x.group === s.group).length > 1 ? s.group : s.name, [
+    held ? el("p", { class: "notice notice-warn", text: t("payloads.held_info") }) : null,
     el("dl", { class: "kv" }, kv),
     notes,
     s.config ? configBlock(s, ctx, config) : null,
@@ -478,13 +481,24 @@ async function update(s) {
 function offerRestart(s, res) {
   if (!res || res.changed === false) return null;
   if (res.reloaded) UI.toast(t("payloads.reloaded", { name: s.name }), "ok");
+  if (res.autoload_held) {
+    UI.toast(t("payloads.held_info"), "info");
+    return null;
+  }
   if (s.role === "kernel" && res.console_pending) return applyToLoader(s, res.console_pending);
   return res.reboot || (s.role === "kernel" && res.console_copy) ? Flows.restart("console") : null;
 }
 
+async function useHeld(s) {
+  if (loaderStale(s) && (await Flows.runBoot("/api/payloads/apply", { id: s.id }, s.name)) === Flows.DECLINED) return false;
+  if (!loaderStale(s) && !(await Flows.autoloadSwitch(s.id, s.name, true))) return false;
+  UI.toast(t("payloads.applied", { name: s.name }), "ok");
+  return true;
+}
+
 async function applyToLoader(s, path) {
   if (!(await UI.confirm(t("payloads.apply_title", { name: s.name }), t("payloads.apply_message", { path }), "payloads.apply", "primary"))) return false;
-  await API.runJob("/api/payloads/apply", { id: s.id });
+  if ((await Flows.runBoot("/api/payloads/apply", { id: s.id }, s.name)) === Flows.DECLINED) return false;
   UI.toast(t("payloads.applied", { name: s.name }), "ok");
   if (s.role === "kernel") await Flows.restart("console");
   return true;

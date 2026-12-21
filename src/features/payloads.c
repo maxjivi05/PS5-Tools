@@ -1424,6 +1424,8 @@ typedef struct {
 static int autoload_lists(al_list *out, int max);
 static const char *ext_of(const char *name);
 
+static int autoload_held(const char *id);
+
 static int autoload_listed(const char *id)
 {
     ps5t_config c;
@@ -1459,7 +1461,7 @@ static int autoload_after_change(const pl_source *s)
 {
     if (strcmp(s->id, SELF_ID) == 0)
         self_autoload_refresh();
-    return autoload_sync(s->id);
+    return autoload_sync(s->id) && !autoload_held(s->id);
 }
 
 static int probe_elfldr(void)
@@ -1708,10 +1710,23 @@ void payloads_json(sbuf *b)
             sb_putc(b, ',');
         source_json(b, &g_src[i], 1, procs, nproc, con ? &con[i] : NULL, con);
     }
-    sb_puts(b, "]}");
+    char (*ids)[32] = calloc(MAX_SOURCES, sizeof(*ids));
+    int nids = 0;
+    for (int i = 0; ids && i < g_nsrc; i++)
+        if (g_src[i].kernel && g_src[i].current.file[0])
+            str_copy(ids[nids++], sizeof(ids[0]), g_src[i].id);
     pthread_mutex_unlock(&g_lock);
     free(con);
     free(procs);
+    sb_puts(b, "],\"autoload_held\":[");
+    for (int i = 0, n = 0; i < nids; i++)
+        if (autoload_held(ids[i])) {
+            if (n++)
+                sb_putc(b, ',');
+            sb_json_str(b, ids[i]);
+        }
+    sb_puts(b, "]}");
+    free(ids);
 }
 
 void payloads_processes_json(sbuf *b)
@@ -2820,8 +2835,9 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     int live = self ? 0 : reload_live(&s, j);
     if (self || swapped || live < 0)
         mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"console_copy\":", self ? "self" : "console",
-              synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false");
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
+              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
+              autoload_held(s.id) ? "true" : "false");
     sb_json_str(res, placed_at);
     sb_puts(res, ",\"console_pending\":");
     sb_json_str(res, pending);
@@ -3113,8 +3129,9 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     int live = self ? 0 : reload_live(&s, j);
     if (self || swapped || live < 0)
         mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"console_copy\":",
-              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false");
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
+              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
+              autoload_held(s.id) ? "true" : "false");
     sb_json_str(res, placed_at);
     sb_puts(res, ",\"console_pending\":");
     sb_json_str(res, pending);
@@ -3682,13 +3699,15 @@ int payloads_reset_sources(void)
 
 static int apply_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
-    const char *id = arg;
+    const load_arg *a = arg;
     pl_source s;
     char file[PS5T_PATH_MAX];
-    if (get_source(id, &s) != 0 || payloads_file(id, file, sizeof(file)) != 0) {
+    if (get_source(a->id, &s) != 0 || payloads_file(a->id, file, sizeof(file)) != 0) {
         str_copy(err, cap, "error.not_installed");
         return -1;
     }
+    if (!a->force && autoload_held(a->id) && guard_boot_check(file, err, cap) != 0)
+        return -1;
     job_progress(j, 50, "job.installing", s.name);
     char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
     int rc = place_on_console(&s, file, 1, placed_at, sizeof(placed_at), pending, sizeof(pending));
@@ -3704,10 +3723,35 @@ static int apply_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return 0;
 }
 
-int payloads_apply_submit(const char *id)
+int payloads_apply_submit(const char *id, int confirmed)
 {
-    char *a = dup_id(id);
-    return a ? jobs_submit_key("payloads.apply", a, LANE_LOCAL, apply_job, a, free) : -2;
+    if (!valid_id(id))
+        return -2;
+    load_arg *a = calloc(1, sizeof(*a));
+    if (!a)
+        return -1;
+    str_copy(a->id, sizeof(a->id), id);
+    a->force = confirmed;
+    return jobs_submit_key("payloads.apply", a->id, LANE_LOCAL, apply_job, a, free);
+}
+
+static int refresh_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
+{
+    (void)j;
+    (void)arg;
+    (void)res;
+    (void)err;
+    (void)cap;
+    ps5t_config c;
+    config_get(&c);
+    if (c.autoload_count)
+        autoload_sync(c.autoload[0].id);
+    return 0;
+}
+
+int autoload_refresh_submit(void)
+{
+    return jobs_submit("payloads.refresh", LANE_LOCAL, refresh_job, NULL, NULL);
 }
 
 int payloads_rollback_submit(const char *id)
@@ -3735,7 +3779,46 @@ int payloads_load_submit_ex(const char *id, int force)
     return jobs_submit_key("payloads.load", key, LANE_LOCAL, load_job, a, load_arg_free);
 }
 
-static int build_autoload(sbuf *out, int copy, char *err, size_t cap)
+static int autoload_has_line(const char *text, const char *name);
+
+static int autoload_held(const char *id)
+{
+    pl_source s;
+    char src[PS5T_PATH_MAX], path[PS5T_PATH_MAX], fname[64], have[65], ver[48];
+    if (get_source(id, &s) != 0 || !s.kernel || payloads_file(id, src, sizeof(src)) != 0 || guard_proven(s.current.sha256))
+        return 0;
+    if (console_target(&s, path, sizeof(path), ver, sizeof(ver)) == 0 && console_sha(path, have) == 0 && strcmp(have, s.current.sha256) != 0)
+        return 1;
+    autoload_fname(id, fname, sizeof(fname));
+    al_list lists[AUTOLOAD_LISTS];
+    int nl = autoload_lists(lists, AUTOLOAD_LISTS), held = 0;
+    for (int i = 0; i < nl && !held; i++) {
+        char *text = NULL;
+        size_t len = 0;
+        snprintf(path, sizeof(path), "%s/%s", lists[i].dir, fname);
+        if (console_sha(path, have) != 0 || strcmp(have, s.current.sha256) == 0)
+            continue;
+        ps5t_path(path, sizeof(path), "%s/autoload.txt", lists[i].dir);
+        held = fs_read_all(path, &text, &len, 65536) == 0 && autoload_has_line(text, fname);
+        free(text);
+    }
+    return held;
+}
+
+static int kernel_allowed(const char *id, const char *src)
+{
+    pl_source s;
+    char why[64];
+    return get_source(id, &s) != 0 || !s.kernel || guard_boot_check(src, why, sizeof(why)) == 0;
+}
+
+static int same_content(const char *a, const char *b)
+{
+    char x[65], y[65];
+    return fs_size(a) == fs_size(b) && sha256_file_hex(a, x) == 0 && sha256_file_hex(b, y) == 0 && strcmp(x, y) == 0;
+}
+
+static int build_autoload(sbuf *out, int copy, const char *approved, char *err, size_t cap)
 {
     ps5t_config c;
     config_get(&c);
@@ -3762,7 +3845,10 @@ static int build_autoload(sbuf *out, int copy, char *err, size_t cap)
         if (copy) {
             char dst[PS5T_PATH_MAX];
             snprintf(dst, sizeof(dst), "%s/%s", dir, fname);
-            if (strcmp(src, dst) != 0 && fs_copy(src, dst, 0644) != 0) {
+            int allowed = !approved || strcmp(approved, c.autoload[i].id) == 0 || kernel_allowed(c.autoload[i].id, src);
+            if (!allowed && !fs_is_file(dst))
+                continue;
+            if (allowed && strcmp(src, dst) != 0 && !same_content(src, dst) && fs_copy(src, dst, 0644) != 0) {
                 str_copy(err, cap, "error.io");
                 return -1;
             }
@@ -3779,7 +3865,7 @@ int autoload_preview(sbuf *out)
     char err[64];
     sbuf tmp;
     sb_init(&tmp);
-    int rc = build_autoload(&tmp, 0, err, sizeof(err));
+    int rc = build_autoload(&tmp, 0, NULL, err, sizeof(err));
     sb_puts(out, "{\"ok\":");
     sb_puts(out, rc == 0 ? "true" : "false");
     sb_puts(out, ",\"text\":");
@@ -3828,7 +3914,7 @@ static int autoload_sync(const char *id)
     char err[64];
     sbuf text;
     sb_init(&text);
-    int ok = build_autoload(&text, 1, err, sizeof(err)) == 0;
+    int ok = build_autoload(&text, 1, "", err, sizeof(err)) == 0;
     if (ok && (len != text.len || memcmp(old, text.p, len) != 0))
         ok = fs_write_atomic(path, text.p, text.len, 0644) == 0 &&
              fs_write_atomic(managed, text.p, text.len, 0644) == 0;
@@ -3870,7 +3956,7 @@ static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     job_progress(j, 30, "job.writing_autoload", NULL);
     sbuf text;
     sb_init(&text);
-    int rc = build_autoload(&text, 1, err, cap);
+    int rc = build_autoload(&text, 1, NULL, err, cap);
     if (rc == -2) {
         sb_puts(res, "{\"missing\":");
         sb_json_str(res, text.p);
@@ -4255,13 +4341,13 @@ int autoload_save_list(const autoload_item *items, int n, char *err, size_t cap)
     return rc;
 }
 
-static int autoload_rebuild(void)
+static int autoload_rebuild(const char *approved)
 {
     char path[PS5T_PATH_MAX], berr[64];
     ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
     sbuf text;
     sb_init(&text);
-    int ok = build_autoload(&text, 2, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0;
+    int ok = build_autoload(&text, 1, approved, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0;
     if (ok) {
         char managed[PS5T_PATH_MAX];
         config_path(managed, sizeof(managed), "autoload-managed.txt");
@@ -4377,7 +4463,7 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
     int ours = n > 0 && strcmp(lists[0].dir, AUTOLOAD_DIR) == 0 && (!fs_is_file(path) || autoload_is_ours(path));
     for (int i = 0; i < nl; i++) {
         if (i == 0 && ours) {
-            if (!autoload_rebuild()) {
+            if (!autoload_rebuild(a->on ? a->id : "")) {
                 str_copy(err, cap, "error.io");
                 return -1;
             }
@@ -4686,7 +4772,7 @@ static int reload_live(const pl_source *s, job *j)
     if (s->kernel) {
         char fam[32];
         family_of(s, fam, sizeof(fam));
-        return (fam[0] && kload_seen(fam)) || autoload_listed(s->id) ? -1 : 0;
+        return !autoload_held(s->id) && ((fam[0] && kload_seen(fam)) || autoload_listed(s->id)) ? -1 : 0;
     }
     if (!is_role(s, "daemon") || s->nprocs == 0)
         return autoload_listed(s->id) ? -1 : 0;

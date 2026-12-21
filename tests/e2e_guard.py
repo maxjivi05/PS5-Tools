@@ -337,6 +337,50 @@ def boot_list_gate(binary):
     k.close()
 
 
+def held_update(binary):
+    k = Console(binary, settle=3)
+    old = k.payload("kstuff-ng", "ng1")
+    k.payload("ftpsrv", "ftp")
+    k.config({"autoload": [{"id": "kstuff-ng", "delay_ms": 0}]})
+    k.start()
+    check(k.c.job("/api/autoload/setup", {"confirm": True})["state"] == "done", "list written")
+    k.die()
+    new = k.payload("kstuff-ng", "ng2", "v2")
+    copy = k.path("data", "ps5_autoloader", "kstuff-ng.elf")
+
+    def listed():
+        with open(copy, "rb") as f:
+            return f.read()
+
+    def held():
+        return k.c.get("/api/payloads")["autoload_held"]
+
+    k.start()
+    check(held() == ["kstuff-ng"] and listed() == old, "the update is held back")
+    j = k.c.job("/api/autoload/toggle", {"id": "ftpsrv", "on": True})
+    check(j["state"] == "done" and "ftpsrv.elf" in k.list() and "kstuff-ng.elf" in k.list() and listed() == old, "adding another payload does not bring it in %s" % j)
+    k.load()
+    k.settle()
+    end = time.time() + 20
+    while listed() != new and time.time() < end:
+        time.sleep(0.2)
+    check(listed() == new and held() == [], "it takes over once it stayed up")
+    k.die()
+    newer = k.payload("kstuff-ng", "ng3", "v3")
+    k.start()
+    j = k.c.job("/api/autoload/toggle", {"id": "kstuff-ng", "on": True})
+    check(j["error"] == "error.kernel_unproven" and listed() == new, "using it right away asks first %s" % j)
+    j = k.c.job("/api/autoload/toggle", {"id": "kstuff-ng", "on": True, "confirm": True})
+    check(j["state"] == "done" and listed() == newer and held() == [], "and works when confirmed %s" % j)
+    k.die()
+    k.payload("kstuff-ng", "ng4", "v4")
+    os.remove(copy)
+    k.start()
+    j = k.c.job("/api/autoload/toggle", {"id": "ftpsrv", "on": False})
+    check(j["state"] == "done" and not os.path.exists(copy) and "kstuff-ng" not in k.list(), "a missing copy is not replaced by an untested one %s %r" % (j, k.list()))
+    k.close()
+
+
 def outside_autoloader(binary):
     k = Console(binary, settle=60)
     blob = k.payload("kstuff-ng", "ng1")
@@ -441,7 +485,7 @@ def boot_autoload(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (crash_and_put_back, crash_then_edit, no_crash, broken_records, boot_list_gate, outside_autoloader, payload_manager, boot_autoload):
+    for part in (crash_and_put_back, crash_then_edit, no_crash, broken_records, boot_list_gate, held_update, outside_autoloader, payload_manager, boot_autoload):
         part(binary)
     print("guard tests: %d passed" % PASS)
 

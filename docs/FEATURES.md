@@ -48,6 +48,9 @@
 - Updating a payload also updates the copy your autoload list loads. A running background service is stopped and started
   again on the new version straight away. A kernel payload such as kstuff can't be swapped while it is loaded, so the
   app asks you to restart the console, and keeps asking until you do.
+- A kernel payload update that hasn't stayed up for 5 minutes on this console isn't put on the autoload list by itself.
+  The list keeps the previous version and the card says so. Load the update by hand once and it takes over after 5
+  minutes, or choose **Use the update now** and confirm.
 - **Keep console awake** (Settings) stops rest mode during transfers by default. Choose **Always** to never let the
   console sleep, or **Off**.
 

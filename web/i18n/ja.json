@@ -809,5 +809,8 @@
   "framegen.need_4k": "本体の出力をパックの解像度(通常は4K)に合わせてください。",
   "framegen.need_motion": "ゲーム内のFGNG SettingsでGeneratorをMOTIONに設定してください。",
   "credit.role.lossless_reader": "Lossless.dllからLSFGシェーダーを読み取るための参考",
-  "lossless.checking_support": "lsfg-vk.dllはインポート済みですが、PS5-Toolsではまだ使えません。含まれるLSFGのバージョンは確認中です。"
+  "lossless.checking_support": "lsfg-vk.dllはインポート済みですが、PS5-Toolsではまだ使えません。含まれるLSFGのバージョンは確認中です。",
+  "payloads.held": "更新版は未登録",
+  "payloads.held_info": "オートロードには以前のバージョンが残っています。切り替えるには、オートロードをオフにして本体を再起動し、更新版を一度手動で読み込んでから、オートロードをオンに戻してください。",
+  "payloads.held_use": "更新版を今すぐ使う"
 }

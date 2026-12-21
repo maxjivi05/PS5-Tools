@@ -809,5 +809,8 @@
   "framegen.need_4k": "Set the console's output to the pack's resolution, normally 4K.",
   "framegen.need_motion": "In the game, set Generator to MOTION in FGNG Settings.",
   "credit.role.lossless_reader": "Reference for reading LSFG shaders from Lossless.dll",
-  "lossless.checking_support": "lsfg-vk.dll is imported, but PS5-Tools can't use it yet. Which LSFG versions it contains is still being checked."
+  "lossless.checking_support": "lsfg-vk.dll is imported, but PS5-Tools can't use it yet. Which LSFG versions it contains is still being checked.",
+  "payloads.held": "Update not in autoload",
+  "payloads.held_info": "Autoload keeps the previous version. To switch, turn Autoload off, restart the console, load the update by hand once, then turn Autoload on again.",
+  "payloads.held_use": "Use the update now"
 }

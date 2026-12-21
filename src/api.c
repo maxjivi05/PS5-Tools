@@ -749,7 +749,12 @@ static void h_toolbox(http_ctx *c)
 
 static void h_payloads_apply(http_ctx *c)
 {
-    with_id(c, payloads_apply_submit);
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = payloads_apply_submit(json_str(o, "id", ""), json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
 }
 
 static void h_payloads_rollback(http_ctx *c)

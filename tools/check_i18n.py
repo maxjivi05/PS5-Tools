@@ -10,7 +10,7 @@ PREFIXES = ("hint", "guard", "setup", "games", "framegen", "remote", "restart", 
             "credit", "launcher", "lossless")
 KEY_RE = re.compile(r'"((?:%s)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*)"' % "|".join(PREFIXES))
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
-NOT_KEYS = {"saves.scan", "games.scan", "framegen.start", "payloads.auto", "payloads.boot_autoload", "payloads.guard", "payloads.setup", "payloads.send", "github.link", "github.token"}
+NOT_KEYS = {"saves.scan", "games.scan", "framegen.start", "payloads.auto", "payloads.boot_autoload", "payloads.guard", "payloads.refresh", "payloads.setup", "payloads.send", "github.link", "github.token"}
 FILE_SUFFIXES = (".h", ".c", ".js", ".json", ".html")
 
 
