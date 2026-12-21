@@ -121,6 +121,68 @@ const UI = (() => {
     ]);
   }
 
+  const folds = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("ps5t.folds")) || {};
+    } catch (e) {
+      return {};
+    }
+  })();
+
+  function fold(node, opts) {
+    const o = opts || {};
+    const id = o.id || node.dataset.key;
+    const head = node.querySelector(":scope > .card-head");
+    const title = head.querySelector("h2");
+    const open = folds[id] === true;
+    const panel = el("div", { class: "fold-panel", id: "fold-" + id.replace(/[^\w-]/g, "_") }, Array.from(node.children).filter(n => n !== head));
+    const meta = [o.sub ? el("span", { class: "fold-sub", text: o.sub }) : null].concat(o.badges || Array.from(head.querySelectorAll(":scope > .badge"))).filter(Boolean);
+    const flip = () => setFold(node, toggle.getAttribute("aria-expanded") !== "true", id);
+    const toggle = el("button", { type: "button", class: "fold-toggle", "aria-expanded": String(open), "aria-controls": panel.id, onclick: flip }, [
+      head.querySelector(":scope > .icon"),
+      el("span", { class: "fold-text" }, [
+        el("span", { class: "fold-title", text: o.title || title.textContent }),
+        meta.length ? el("span", { class: "fold-meta" }, meta) : null
+      ])
+    ]);
+    toggle.dataset.k = "fold";
+    title.replaceChildren(toggle);
+    head.replaceChildren(...[title, o.quick, el("span", { class: "fold-arrow", "aria-hidden": "true", onclick: flip }, icon("down"))].filter(Boolean));
+    panel.hidden = !open;
+    node.classList.add("card-fold");
+    if (open) node.classList.add("fold-open");
+    node.appendChild(panel);
+    return node;
+  }
+
+  function setFold(node, open, id) {
+    const panel = node.querySelector(":scope > .fold-panel");
+    const from = panel.hidden ? 0 : panel.offsetHeight;
+    folds[id] = open;
+    try {
+      localStorage.setItem("ps5t.folds", JSON.stringify(folds));
+    } catch (e) {
+      folds[id] = open;
+    }
+    node.querySelector(".fold-toggle").setAttribute("aria-expanded", String(open));
+    node.classList.toggle("fold-open", open);
+    if (panel.foldAnim) panel.foldAnim.cancel();
+    panel.hidden = false;
+    const full = panel.offsetHeight;
+    const anim = Motion.animate(panel, [{ height: from + "px", opacity: full ? from / full : 0 }, { height: (open ? full : 0) + "px", opacity: open ? 1 : 0 }], { duration: open ? 280 : 200 });
+    panel.foldAnim = anim;
+    if (!anim) {
+      panel.hidden = !open;
+      return;
+    }
+    panel.dataset.liveKeep = "1";
+    anim.onfinish = () => {
+      panel.foldAnim = null;
+      delete panel.dataset.liveKeep;
+      panel.hidden = !open;
+    };
+  }
+
   function badge(text, kind) {
     return el("span", { class: "badge badge-" + (kind || "info"), text });
   }
@@ -389,5 +451,5 @@ const UI = (() => {
     return items.join(", ");
   }
 
-  return { el, clear, icon, button, iconButton, menu, card, stats, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
+  return { el, clear, icon, button, iconButton, menu, card, fold, stats, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
 })();

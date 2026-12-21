@@ -474,11 +474,10 @@
   "payloads.sha256": "SHA-256",
   "payloads.sha_title": "{name}のチェックサム",
   "payloads.source": "ソース",
-  "payloads.sources": "ソース",
   "payloads.state": "状態",
-  "payloads.stop": "停止",
+  "payloads.stop": "アンロード",
   "payloads.stop_message": "{name} をコンソール上で終了します。再開するには再度読み込んでください。",
-  "payloads.stop_title": "{name} を停止しますか?",
+  "payloads.stop_title": "{name}をアンロードしますか？",
   "payloads.stopped": "停止中",
   "payloads.stopped_done": "{name} を停止しました。",
   "payloads.tile_add": "追加",
@@ -702,5 +701,6 @@
   "credit.role.webkit": "WebKit エクスプロイトと Relapse 実行環境（同梱）",
   "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
   "credit.role.shared_saves": "共有セーブデータIDの調査",
-  "credit.role.save_user_id": "セーブデータのメタデータ内のユーザーIDの調査"
+  "credit.role.save_user_id": "セーブデータのメタデータ内のユーザーIDの調査",
+  "payloads.unload_restart": "カーネルペイロードはPS5を再起動するまで読み込まれたままです。再起動後にもう一度ジェイルブレイクを実行してください。"
 }

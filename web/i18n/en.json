@@ -474,11 +474,10 @@
   "payloads.sha256": "SHA-256",
   "payloads.sha_title": "{name} checksum",
   "payloads.source": "Source",
-  "payloads.sources": "Sources",
   "payloads.state": "State",
-  "payloads.stop": "Stop",
+  "payloads.stop": "Unload",
   "payloads.stop_message": "{name} is closed on the console. Load it again to restart it.",
-  "payloads.stop_title": "Stop {name}?",
+  "payloads.stop_title": "Unload {name}?",
   "payloads.stopped": "Stopped",
   "payloads.stopped_done": "{name} stopped.",
   "payloads.tile_add": "Add",
@@ -702,5 +701,6 @@
   "credit.role.webkit": "WebKit exploit and Relapse runtime (bundled)",
   "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
   "credit.role.shared_saves": "Research on shared save IDs",
-  "credit.role.save_user_id": "Research on the user ID in save metadata"
+  "credit.role.save_user_id": "Research on the user ID in save metadata",
+  "payloads.unload_restart": "A kernel payload stays loaded until the PS5 restarts. Run the jailbreak again afterwards."
 }

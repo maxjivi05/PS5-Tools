@@ -474,11 +474,10 @@
   "payloads.sha256": "SHA-256",
   "payloads.sha_title": "Prüfsumme von {name}",
   "payloads.source": "Quelle",
-  "payloads.sources": "Quellen",
   "payloads.state": "Status",
-  "payloads.stop": "Stoppen",
+  "payloads.stop": "Entladen",
   "payloads.stop_message": "{name} wird auf der Konsole beendet. Zum Neustart erneut laden.",
-  "payloads.stop_title": "{name} stoppen?",
+  "payloads.stop_title": "{name} entladen?",
   "payloads.stopped": "Gestoppt",
   "payloads.stopped_done": "{name} gestoppt.",
   "payloads.tile_add": "Hinzufügen",
@@ -702,5 +701,6 @@
   "credit.role.webkit": "WebKit-Exploit und Relapse-Laufzeit (enthalten)",
   "credit.role.kexp": "Kernel-Übergabe, die den ELF-Loader startet (enthalten)",
   "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs",
-  "credit.role.save_user_id": "Recherche zur Benutzer-ID in Spielstand-Metadaten"
+  "credit.role.save_user_id": "Recherche zur Benutzer-ID in Spielstand-Metadaten",
+  "payloads.unload_restart": "Eine Kernel-Payload bleibt bis zum Neustart der PS5 geladen. Führe danach den Jailbreak erneut aus."
 }

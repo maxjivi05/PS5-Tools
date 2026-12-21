@@ -474,11 +474,10 @@
   "payloads.sha256": "SHA-256",
   "payloads.sha_title": "Somme de contrôle de {name}",
   "payloads.source": "Source",
-  "payloads.sources": "Sources",
   "payloads.state": "État",
-  "payloads.stop": "Arrêter",
+  "payloads.stop": "Décharger",
   "payloads.stop_message": "{name} sera fermé sur la console. Rechargez-le pour le relancer.",
-  "payloads.stop_title": "Arrêter {name} ?",
+  "payloads.stop_title": "Décharger {name} ?",
   "payloads.stopped": "Arrêté",
   "payloads.stopped_done": "{name} arrêté.",
   "payloads.tile_add": "Ajouter",
@@ -702,5 +701,6 @@
   "credit.role.webkit": "Exploit WebKit et environnement Relapse (inclus)",
   "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)",
   "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés",
-  "credit.role.save_user_id": "Recherche sur l'ID utilisateur dans les métadonnées de sauvegarde"
+  "credit.role.save_user_id": "Recherche sur l'ID utilisateur dans les métadonnées de sauvegarde",
+  "payloads.unload_restart": "Un payload noyau reste chargé jusqu’au redémarrage de la PS5. Relancez ensuite le jailbreak."
 }

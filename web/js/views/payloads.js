@@ -36,8 +36,6 @@ App.register({
       UI.button(t(kind === "self" ? "restart.self" : "restart.console"), () => Flows.restart(kind), { small: true, icon: "refresh" })
     ]);
     const statusCard = UI.card(t("payloads.title"), [
-      pending.self ? restartNotice("self") : null,
-      pending.console ? restartNotice("console") : null,
       el("div", { class: "split" }, [
         el("span", { class: "grow", text: t("payloads.elfldr", { host: ctx.config.elfldr_host, port: ctx.config.elfldr_port }) }),
         data.elfldr ? UI.badge(t("status.online"), "ok") : UI.badge(t("status.offline"), "err")
@@ -45,23 +43,51 @@ App.register({
       el("label", { class: "field field-inline mt-lg" }, [el("span", { text: t("payloads.auto_update") }), autoAll]),
       UI.field(t("payloads.auto_interval"), interval),
       el("label", { class: "field field-inline" }, [el("span", { text: t("payloads.autoload_sync") }), syncAll])
-    ], {
-      icon: "refresh",
-      actions: UI.menu([
-        { key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0, action: () => updateAll(updates).then(rerender) },
-        { key: "payloads.check", icon: "refresh", action: () => API.runJob("/api/payloads/check").then(rerender) }
-      ], ctx, { small: true })
-    });
+    ], { icon: "refresh" });
 
-    root.appendChild(el("div", { class: "grid flow" }, [statusCard, Accounts.githubCard(ctx), relapseCard(data.sources, autoload, ctx, rerender), tile ? tileCard(tile, ctx, rerender) : null, runningCard(data.sources, procs)]));
-    root.appendChild(el("div", { class: "section-head" }, [
-      el("h2", { class: "section-title", text: t("payloads.sources") }),
-      UI.button(t("payloads.add"), () => editSource(data.sources, null).then(rerender), { icon: "plus", small: true, variant: "ghost" })
+    const notices = [
+      pending.self ? restartNotice("self") : null,
+      pending.console ? restartNotice("console") : null,
+      data.elfldr ? null : el("div", { class: "notice notice-warn split" }, [
+        el("span", { class: "grow", text: t("payloads.elfldr", { host: ctx.config.elfldr_host, port: ctx.config.elfldr_port }) }),
+        UI.badge(t("status.offline"), "err")
+      ])
+    ].filter(Boolean);
+    if (notices.length) root.appendChild(el("div", { class: "stack payload-notices", "data-key": "notices" }, notices));
+    root.appendChild(UI.menu([
+      { key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0, action: () => updateAll(updates).then(rerender) },
+      { key: "payloads.check", icon: "refresh", action: () => API.runJob("/api/payloads/check").then(rerender) },
+      { key: "payloads.add", icon: "plus", action: () => editSource(data.sources, null).then(rerender) }
+    ], ctx, { small: true }));
+    const shown = sortSources(data.sources.filter(s => !s.group || s.active));
+    PAYLOAD_GROUPS.forEach(g => {
+      const list = shown.filter(s => payloadGroup(s) === g.id);
+      if (!list.length) return;
+      root.appendChild(el("h2", { class: "section-title", "data-key": "group-" + g.id, text: t(g.key) }));
+      root.appendChild(el("div", { class: "grid", "data-key": "list-" + g.id }, list.map(s => sourceCard(s, data.sources, ctx, rerender, configs.get(s.id)))));
+    });
+    const alive = (procs && procs.processes) || [];
+    root.appendChild(el("h2", { class: "section-title", "data-key": "group-settings", text: t("payloads.settings") }));
+    root.appendChild(el("div", { class: "grid", "data-key": "list-settings" }, [
+      UI.fold(statusCard, { id: "updates" }),
+      UI.fold(relapseCard(data.sources, autoload, ctx, rerender), { id: "autoload" }),
+      UI.fold(runningCard(data.sources, procs), { id: "running", sub: String(alive.length) }),
+      UI.fold(Accounts.githubCard(ctx), { id: "github" }),
+      tile ? UI.fold(tileCard(tile, ctx, rerender), { id: "tile" }) : null
     ]));
-    root.appendChild(el("div", { class: "grid" }, sortSources(data.sources.filter(s => !s.group || s.active)).map(s => sourceCard(s, data.sources, ctx, rerender, configs.get(s.id)))));
     root.appendChild(el("div", { class: "menu mt-lg" }, UI.button(t("payloads.reset"), () => resetSources().then(rerender), { variant: "ghost", icon: "undo", small: true })));
   }
 });
+
+const PAYLOAD_GROUPS = [
+  { id: "loaded", key: "payloads.loaded" },
+  { id: "installed", key: "payloads.installed" },
+  { id: "available", key: "payloads.not_installed" }
+];
+
+function payloadGroup(s) {
+  return s.loaded === true || s.running === true ? "loaded" : onConsole(s) ? "installed" : "available";
+}
 
 function runningCard(sources, procs) {
   const el = UI.el;
@@ -84,6 +110,12 @@ async function stopPayload(s) {
   await API.runJob("/api/payloads/stop", { id: s.id });
   UI.toast(t("payloads.stopped_done", { name: s.name }), "ok");
   return true;
+}
+
+async function unloadKernel(s) {
+  if (!(await UI.confirm(t("payloads.stop_title", { name: s.name }), t("payloads.unload_restart"), "restart.console", "danger"))) return;
+  await API.post("/api/system/reboot");
+  UI.toast(t("restart.console_done"), "ok");
 }
 
 function configBlock(s, ctx, res) {
@@ -178,10 +210,10 @@ function stagesFor(s) {
 
 async function installJob(s, body) {
   const card = document.querySelector('[data-source="' + CSS.escape(s.id) + '"]');
-  const host = card && card.querySelector(".card-body");
-  if (!host) return API.runJob("/api/payloads/update", body);
+  const head = card && card.querySelector(".card-head");
+  if (!head) return API.runJob("/api/payloads/update", body);
   const tracker = UI.stages(stagesFor(s));
-  host.insertBefore(tracker.node, host.firstChild);
+  head.after(tracker.node);
   card.classList.add("card-busy");
   card.dataset.liveKeep = "1";
   card.scrollIntoView({ block: "nearest", behavior: window.Motion && Motion.reduced() ? "auto" : "smooth" });
@@ -256,8 +288,9 @@ function sourceCard(s, all, ctx, rerender, config) {
   const items = [
     { key: s.current ? "payloads.update" : "payloads.download", icon: "download", variant: "primary", when: () => upd || !onConsole(s), disabledWhen: () => needsGh, action: () => update(s).then(rerender) },
     { key: "payloads.apply", icon: "upload", action: () => applyToLoader(s, s.loader.path).then(rerender), when: () => loaderStale(s) && !upd },
-    { key: "payloads.load", icon: "play", compact: true, action: () => loadPayload(s), when: c => !!s.current && s.loadable && c.elfldr },
-    { key: "payloads.stop", icon: "x", compact: true, variant: "danger", action: () => stopPayload(s).then(ok => ok && rerender()), when: () => s.stoppable === true && s.running === true },
+    { key: "payloads.stop", icon: "x", action: () => stopPayload(s).then(ok => ok && rerender()), when: () => s.stoppable === true && s.running === true },
+    { key: "payloads.stop", icon: "x", action: () => unloadKernel(s), when: () => s.role === "kernel" && s.loaded === true },
+    { key: "payloads.load", icon: "play", action: () => loadPayload(s), when: c => !!s.current && s.loadable && c.elfldr },
     { key: "payloads.rollback", icon: "undo", compact: true, action: () => rollback(s).then(rerender), when: () => !!s.previous },
     { key: "payloads.sha", icon: "info", compact: true, action: () => shaDialog(s), when: () => !!s.current },
     { key: "payloads.versions", icon: "list", compact: true, when: () => s.type !== "url", action: () => pickVersion(s).then(v => v && rerender()) },
@@ -308,10 +341,13 @@ function sourceCard(s, all, ctx, rerender, config) {
     UI.toast(UI.errorText(e), "error");
   }));
   const ghOff = s.experimental && !((ctx.status && ctx.status.github) || {}).linked;
-  const badge = needsGh || ghOff ? { text: t("github.required"), kind: "warn" }
-    : upd ? { text: t("payloads.update_available"), kind: "warn" }
-    : s.autoload_ready ? { text: t("payloads.autoload_ready"), kind: "warn" }
-    : s.current || (consoleVersion(s) && s.latest) ? { text: t("payloads.up_to_date"), kind: "ok" } : null;
+  const badges = [
+    payloadGroup(s) === "loaded" ? stateBadge(s) || UI.badge(t("payloads.loaded"), "ok") : null,
+    needsGh || ghOff ? UI.badge(t("github.required"), "warn")
+      : s.autoload_ready && !upd ? UI.badge(t("payloads.autoload_ready"), "warn")
+      : s.kind === "files" && s.current ? UI.badge(t("payloads.up_to_date"), "ok") : null
+  ].filter(Boolean);
+  const quick = items.find(it => !it.compact && it.key !== "payloads.apply" && (!it.when || it.when(ctx)));
   const notes = s.notes ? el("details", { class: "notes" }, [el("summary", { text: t("payloads.notes") }), el("pre", { class: "code", text: s.notes })]) : null;
   const card = UI.card(s.group && all.filter(x => x.group === s.group).length > 1 ? s.group : s.name, [
     el("dl", { class: "kv" }, kv),
@@ -320,9 +356,17 @@ function sourceCard(s, all, ctx, rerender, config) {
     el("label", { class: "field field-inline flag mt" }, [el("span", { text: t("payloads.auto_this") }), auto]),
     onBoot ? el("label", { class: "field field-inline flag mt-sm" }, [el("span", { text: t("payloads.autoload_this") }), onBoot]) : null,
     exp ? el("label", { class: "field field-inline flag mt-sm" }, [el("span", { text: t("payloads.experimental") }), exp]) : null
-  ], { icon: s.kind === "files" ? "archive" : "chip", key: s.group || s.id, badge, actions: UI.menu(items, ctx, { small: true }) });
+  ], { icon: s.kind === "files" ? "archive" : "chip", key: s.group || s.id, actions: UI.menu(items.filter(it => it !== quick), ctx, { small: true }) });
   card.dataset.source = s.id;
-  return card;
+  const named = card.querySelector("h2").textContent.match(/^(.+?) \(([^()]+)\)$/);
+  if (quick && !onConsole(s)) quick.variant = null;
+  return UI.fold(card, {
+    id: "source-" + (s.group || s.id),
+    title: named ? named[1] : null,
+    sub: [named && named[2], consoleVersion(s) || (onConsole(s) ? t("payloads.on_console") : "")].filter(Boolean).join(" · "),
+    badges,
+    quick: quick ? UI.menu([quick], ctx, { small: true }) : null
+  });
 }
 
 function versionItem(v, close, newest) {

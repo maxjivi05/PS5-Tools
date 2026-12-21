@@ -474,7 +474,6 @@
   "payloads.sha256": "SHA-256",
   "payloads.sha_title": "Suma de verificación de {name}",
   "payloads.source": "Fuente",
-  "payloads.sources": "Fuentes",
   "payloads.state": "Estado",
   "payloads.stop": "Detener",
   "payloads.stop_message": "{name} se cerrará en la consola. Cárgalo de nuevo para reiniciarlo.",
@@ -702,5 +701,6 @@
   "credit.role.webkit": "Exploit de WebKit y entorno de Relapse (incluido)",
   "credit.role.kexp": "Paso al kernel que inicia el cargador ELF (incluido)",
   "credit.role.shared_saves": "Investigación sobre ID de partidas guardadas compartidas",
-  "credit.role.save_user_id": "Investigación sobre el ID de usuario en los metadatos de partidas"
+  "credit.role.save_user_id": "Investigación sobre el ID de usuario en los metadatos de partidas",
+  "payloads.unload_restart": "Un payload de kernel sigue cargado hasta que se reinicia la PS5. Después, ejecuta de nuevo el jailbreak."
 }
