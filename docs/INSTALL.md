@@ -33,7 +33,26 @@ Send `ps5-tools.elf` to the ELF loader:
 nc -q0 <ps5-ip> 9021 < ps5-tools.elf
 ```
 
-Then open `http://<ps5-ip>:8090` on your phone, or `http://127.0.0.1:8090` in the PS5 browser.
+On macOS, leave out `-q0`. On Windows, use PowerShell:
+
+```powershell
+$c = New-Object Net.Sockets.TcpClient("<ps5-ip>", 9021)
+$b = [IO.File]::ReadAllBytes("ps5-tools.elf"); $c.GetStream().Write($b, 0, $b.Length); $c.Close()
+```
+
+Then open `http://<ps5-ip>:8090` on your phone or computer, or `http://127.0.0.1:8090` in the PS5 browser.
+
+## On an iPhone or iPad
+
+iOS can't send a payload, so start PS5-Tools once from the Android app, a computer or the home screen app. Then:
+
+1. Join the same Wi-Fi as the PS5 and open `http://<ps5-ip>:8090` in Safari.
+2. Tap **Share → Add to Home Screen → Add**. PS5-Tools gets its own icon and opens full screen.
+3. To use it away from home, turn on **Servers → Remote access** in PS5-Tools, install
+   [Tailscale](https://tailscale.com/download/ios) on the iPhone or iPad with the same account, and open
+   `http://ps5-tools:8090` (or the device name you chose).
+
+Remote Play needs the Android app; everything else works in Safari.
 
 ## Home screen app
 
