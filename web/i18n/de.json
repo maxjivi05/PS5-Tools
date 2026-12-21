@@ -702,5 +702,17 @@
   "credit.role.kexp": "Kernel-Übergabe, die den ELF-Loader startet (enthalten)",
   "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs",
   "credit.role.save_user_id": "Recherche zur Benutzer-ID in Spielstand-Metadaten",
-  "payloads.unload_restart": "Eine Kernel-Payload bleibt bis zum Neustart der PS5 geladen. Führe danach den Jailbreak erneut aus."
+  "payloads.unload_restart": "Eine Kernel-Payload bleibt bis zum Neustart der PS5 geladen. Führe danach den Jailbreak erneut aus.",
+  "guard.removed": "{name} wurde aus der Autoload-Liste entfernt, weil die Konsole nach dem Laden abgestürzt ist.",
+  "guard.crashed": "Die Konsole ist nach dem Laden von {name} abgestürzt.",
+  "guard.suspect": "Die Konsole ging aus, ohne herunterzufahren, bevor PS5-Tools gestartet war. {name} steht in der Autoload-Liste und könnte die Ursache sein.",
+  "guard.put_back": "Wieder aufnehmen",
+  "guard.take_off": "Aus der Liste entfernen",
+  "guard.keep": "Behalten",
+  "guard.dismiss": "Ausblenden",
+  "guard.boot_title": "{name} zum Autoload hinzufügen?",
+  "guard.boot_add": "Trotzdem hinzufügen",
+  "error.kernel_unproven": "Diese Version ist auf dieser Konsole noch nicht 5 Minuten ohne Absturz gelaufen.",
+  "error.kernel_crashed": "Die Konsole ist nach dem Laden dieser Version abgestürzt.",
+  "notify.guard_removed": "{name} wurde nach einem Absturz aus der Autoload-Liste entfernt."
 }

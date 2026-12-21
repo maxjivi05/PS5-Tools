@@ -5,12 +5,12 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PREFIXES = ("hint", "games", "remote", "restart", "accounts", "recent", "time", "files", "servers", "account", "github", "login", "places", "app", "nav", "home", "saves", "payloads", "autoload", "settings", "about", "common", "error",
+PREFIXES = ("hint", "guard", "games", "remote", "restart", "accounts", "recent", "time", "files", "servers", "account", "github", "login", "places", "app", "nav", "home", "saves", "payloads", "autoload", "settings", "about", "common", "error",
             "job", "jobs", "jobtype", "notify", "provider", "status", "signin", "signout", "backup", "restore", "dests", "stage",
             "credit", "launcher")
 KEY_RE = re.compile(r'"((?:%s)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*)"' % "|".join(PREFIXES))
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
-NOT_KEYS = {"saves.scan", "games.scan", "payloads.auto", "payloads.boot_autoload", "payloads.send", "github.link", "github.token"}
+NOT_KEYS = {"saves.scan", "games.scan", "payloads.auto", "payloads.boot_autoload", "payloads.guard", "payloads.send", "github.link", "github.token"}
 FILE_SUFFIXES = (".h", ".c", ".js", ".json", ".html")
 
 

@@ -11,10 +11,11 @@ App.register({
     const st = ctx.status || {};
     const cloud = st.cloud || {};
     const tb = ctx.toolbox || {};
-    const [payloads, places, recent] = await Promise.all([
+    const [payloads, places, recent, guard] = await Promise.all([
       API.get("/api/payloads").catch(() => ({ sources: [] })),
       API.get("/api/fs/places").catch(() => ({ places: [] })),
-      Accounts.recentCard(ctx, 5)
+      Accounts.recentCard(ctx, 5),
+      API.get("/api/guard").catch(() => null)
     ]);
     if (!life.isCurrent()) return;
     const installed = payloads.sources.filter(s => s.current);
@@ -39,6 +40,8 @@ App.register({
       storage && storage.total ? stat("folder", UI.bytes(storage.free), t("home.free_space"), storage.free / storage.total < 0.1 ? "warn" : "info", () => App.show("files")) : null
     ].filter(Boolean);
     root.appendChild(UI.stats(tiles));
+    const crashed = Flows.guardNotice(guard, () => App.reload());
+    if (crashed) root.appendChild(crashed);
 
     const quick = [];
     quick.push({ key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0,

@@ -220,7 +220,7 @@ def main():
             time.sleep(0.5)
         GH.version = "v1.00"
         check(c.job("/api/payloads/update", {"id": "kstuff"})["state"] == "done", "kstuff downloaded")
-        check(c.job("/api/autoload/setup")["state"] == "done", "autoload written")
+        check(c.job("/api/autoload/setup", {"confirm": True})["state"] == "done", "autoload written")
         al = os.path.join(root, "data", "ps5_autoloader", "kstuff.elf")
         v1 = read(al)
         check(v1 == elf_blob("v1.00"), "autoload copy is v1.00")
@@ -238,7 +238,7 @@ def main():
         check(j["state"] == "done" and j["result"]["autoload_ready"] and not j["result"]["autoload_synced"], "update ready %s" % j)
         check(read(al) == v1, "autoload keeps last known good kernel payload")
         check(c.source("kstuff")["autoload_ready"], "source marked update ready")
-        check(c.job("/api/autoload/setup")["state"] == "done" and read(al) == elf_blob("v1.01"), "explicit apply replaces copy")
+        check(c.job("/api/autoload/setup", {"confirm": True})["state"] == "done" and read(al) == elf_blob("v1.01"), "explicit apply replaces copy")
         check(not c.source("kstuff")["autoload_ready"], "ready flag cleared")
 
         code, r = c.post("/api/cloud/link")

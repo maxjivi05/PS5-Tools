@@ -702,5 +702,17 @@
   "credit.role.kexp": "Paso al kernel que inicia el cargador ELF (incluido)",
   "credit.role.shared_saves": "Investigación sobre ID de partidas guardadas compartidas",
   "credit.role.save_user_id": "Investigación sobre el ID de usuario en los metadatos de partidas",
-  "payloads.unload_restart": "Un payload de kernel sigue cargado hasta que se reinicia la PS5. Después, ejecuta de nuevo el jailbreak."
+  "payloads.unload_restart": "Un payload de kernel sigue cargado hasta que se reinicia la PS5. Después, ejecuta de nuevo el jailbreak.",
+  "guard.removed": "{name} se quitó de la lista de autocarga porque la consola falló después de cargarlo.",
+  "guard.crashed": "La consola falló después de cargar {name}.",
+  "guard.suspect": "La consola se apagó de golpe antes de que se iniciara PS5-Tools. {name} está en la lista de autocarga y podría ser la causa.",
+  "guard.put_back": "Volver a poner",
+  "guard.take_off": "Quitar de la lista",
+  "guard.keep": "Mantener",
+  "guard.dismiss": "Descartar",
+  "guard.boot_title": "¿Añadir {name} a la autocarga?",
+  "guard.boot_add": "Añadir de todos modos",
+  "error.kernel_unproven": "Esta versión aún no ha funcionado 5 minutos sin fallos en esta consola.",
+  "error.kernel_crashed": "La consola falló después de cargar esta versión.",
+  "notify.guard_removed": "{name} se quitó de la lista de autocarga tras un fallo."
 }

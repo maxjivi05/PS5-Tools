@@ -702,5 +702,17 @@
   "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
   "credit.role.shared_saves": "Research on shared save IDs",
   "credit.role.save_user_id": "Research on the user ID in save metadata",
-  "payloads.unload_restart": "A kernel payload stays loaded until the PS5 restarts. Run the jailbreak again afterwards."
+  "payloads.unload_restart": "A kernel payload stays loaded until the PS5 restarts. Run the jailbreak again afterwards.",
+  "guard.removed": "{name} was taken off the autoload list because the console crashed after loading it.",
+  "guard.crashed": "The console crashed after loading {name}.",
+  "guard.suspect": "The console went off without shutting down before PS5-Tools started. {name} is on the autoload list and may be the cause.",
+  "guard.put_back": "Put back",
+  "guard.take_off": "Take off the list",
+  "guard.keep": "Keep",
+  "guard.dismiss": "Dismiss",
+  "guard.boot_title": "Add {name} to autoload?",
+  "guard.boot_add": "Add anyway",
+  "error.kernel_unproven": "This version has not yet run for 5 minutes on this console without a crash.",
+  "error.kernel_crashed": "The console crashed after loading this version.",
+  "notify.guard_removed": "{name} was taken off the autoload list after a crash."
 }

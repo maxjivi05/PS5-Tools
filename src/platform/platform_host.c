@@ -167,9 +167,26 @@ int plat_tile_unregister(const char *title_id)
     return rc ? rc : plat_uninstall_app(title_id);
 }
 
+static int64_t host_number(const char *name, int64_t none)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    ps5t_path(path, sizeof(path), "/%s", name);
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return none;
+    int64_t v = strtoll(text, NULL, 10);
+    free(text);
+    return v;
+}
+
 int64_t plat_boot_time(void)
 {
-    return g_boot;
+    return host_number("boot.time", g_boot);
+}
+
+int plat_kstuff_loaded(void)
+{
+    return (int)host_number("kstuff.loaded", 0);
 }
 
 static pthread_mutex_t g_proc_lock = PTHREAD_MUTEX_INITIALIZER;

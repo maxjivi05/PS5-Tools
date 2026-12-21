@@ -10,6 +10,7 @@
 #include "features/files.h"
 #include "features/games.h"
 #include "features/github.h"
+#include "features/guard.h"
 #include "features/payloads.h"
 #include "features/savedata.h"
 #include "features/tile.h"
@@ -799,7 +800,10 @@ static void h_autoload_preview(http_ctx *c)
 
 static void h_autoload_setup(http_ctx *c)
 {
-    reply_job(c, autoload_setup_submit());
+    jval *o = json_parse(c->body ? c->body : "", c->body_len);
+    int id = autoload_setup_submit(json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
 }
 
 static void h_autoload_toggle(http_ctx *c)
@@ -807,7 +811,25 @@ static void h_autoload_toggle(http_ctx *c)
     jval *o = body_json(c);
     if (!o)
         return;
-    int id = autoload_toggle_submit(json_str(o, "id", ""), json_bool(o, "on", 0));
+    int id = autoload_toggle_submit(json_str(o, "id", ""), json_bool(o, "on", 0), json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_guard(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    guard_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_guard_action(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = guard_action_submit(json_str(o, "action", ""));
     json_free(o);
     reply_job(c, id);
 }
@@ -956,6 +978,8 @@ static const http_route g_routes[] = {
     {"POST", "/api/autoload/setup", h_autoload_setup},
     {"POST", "/api/autoload/self", h_autoload_self},
     {"POST", "/api/autoload/toggle", h_autoload_toggle},
+    {"GET", "/api/guard", h_guard},
+    {"POST", "/api/guard", h_guard_action},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
     {"GET", "/api/icon", h_icon},

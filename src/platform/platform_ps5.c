@@ -356,6 +356,22 @@ int64_t plat_boot_time(void)
     return (int64_t)tv.tv_sec;
 }
 
+#define KSTUFF_CHECK_CALL 0xffffffff00000027ull
+
+int plat_kstuff_loaded(void)
+{
+    register uint64_t r10 __asm__("r10") = 0;
+    register uint64_t r8 __asm__("r8") = 0;
+    register uint64_t r9 __asm__("r9") = 0;
+    uint64_t result;
+    unsigned char failed;
+    __asm__ __volatile__("syscall"
+                         : "=a"(result), "=@ccc"(failed), "+r"(r10), "+r"(r8), "+r"(r9)
+                         : "a"(KSTUFF_CHECK_CALL), "D"(0ull), "S"(0ull), "d"(0ull)
+                         : "rcx", "r11", "memory");
+    return !failed && result == 0;
+}
+
 #define PROC_SNAPSHOT_MAX (16u << 20)
 #define PROC_SNAPSHOT_TRIES 3
 

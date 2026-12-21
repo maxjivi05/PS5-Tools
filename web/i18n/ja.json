@@ -702,5 +702,17 @@
   "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
   "credit.role.shared_saves": "共有セーブデータIDの調査",
   "credit.role.save_user_id": "セーブデータのメタデータ内のユーザーIDの調査",
-  "payloads.unload_restart": "カーネルペイロードはPS5を再起動するまで読み込まれたままです。再起動後にもう一度ジェイルブレイクを実行してください。"
+  "payloads.unload_restart": "カーネルペイロードはPS5を再起動するまで読み込まれたままです。再起動後にもう一度ジェイルブレイクを実行してください。",
+  "guard.removed": "{name}を読み込んだ後に本体がクラッシュしたため、オートロードのリストから外しました。",
+  "guard.crashed": "{name}を読み込んだ後に本体がクラッシュしました。",
+  "guard.suspect": "PS5-Toolsの起動前に、本体が正常に終了せずに切れました。オートロードのリストにある{name}が原因かもしれません。",
+  "guard.put_back": "元に戻す",
+  "guard.take_off": "リストから外す",
+  "guard.keep": "そのままにする",
+  "guard.dismiss": "閉じる",
+  "guard.boot_title": "{name}をオートロードに追加しますか？",
+  "guard.boot_add": "それでも追加",
+  "error.kernel_unproven": "このバージョンは、この本体でまだ5分間クラッシュせずに動作していません。",
+  "error.kernel_crashed": "このバージョンを読み込んだ後に本体がクラッシュしました。",
+  "notify.guard_removed": "クラッシュのため、{name}をオートロードのリストから外しました。"
 }

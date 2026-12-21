@@ -7,6 +7,7 @@
 #include "../src/net/https.h"
 #include "../src/net/dnsfb.h"
 #include "../src/features/awake.h"
+#include "../src/features/bootlog.h"
 
 #include <errno.h>
 #include <math.h>
@@ -611,6 +612,46 @@ static void test_dnsfb(void)
     CHECK(dns_public_a("127.0.0.1", ip, sizeof(ip)) != 0);
 }
 
+static void test_bootlog(void)
+{
+    static const char up[] = "Thu, 10 Dec 2026 12:00:00 -0500 Boot up (build#1777439, MAIN_SOC)\n";
+    static const char again[] = "Thu, 10 Dec 2026 12:10:00 -0500 Boot up (build#1777439, MAIN_SOC)\n";
+    const int64_t boot = 1796922000, loaded = boot + 120;
+    char log[1024];
+    CHECK(bootlog_after(NULL, loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after("", loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after("garbage\n\n\x01\x02 Boot up\nThu, 99 Foo 2026 Boot up (x)\n", loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after(up, loaded) == BOOTLOG_RUNNING);
+    CHECK(bootlog_after(up, boot - 1) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after(up, boot) == BOOTLOG_RUNNING);
+    snprintf(log, sizeof(log), "%s%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+    CHECK(bootlog_after(log, boot + 601) == BOOTLOG_RUNNING);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Shutdown\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 17:05:00 +0000 Shutdown for reboot\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Enter main-on-standby mode\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:00:30 -0500 Enter main-on-standby mode\nThu, 10 Dec 2026 12:01:00 -0500 Resume (build#1, EAP, CEC)\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+    snprintf(log, sizeof(log), "%sSomething new\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+
+    snprintf(log, sizeof(log), "%s%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 1);
+    CHECK(bootlog_short_boots(log, boot + 600, boot + 5, 900) == 0);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 300) == 0);
+    CHECK(bootlog_short_boots(log, boot + 90000, boot - 90000, 900) == 0);
+    CHECK(bootlog_short_boots(up, boot, boot - 90000, 900) == 0);
+    CHECK(bootlog_short_boots(NULL, boot, 0, 900) == 0);
+    snprintf(log, sizeof(log), "Thu, 10 Dec 2026 11:50:00 -0500 Boot up (b)\n%s%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 2);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 600, 900) == 1);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Shutdown\n%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 0);
+}
+
 int main(void)
 {
     char tmpl[] = "build/test-tmp-XXXXXX";
@@ -637,6 +678,7 @@ int main(void)
     test_threads();
     test_tar_modes(tmp);
     test_dnsfb();
+    test_bootlog();
     fs_remove_tree(tmp);
     printf("core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

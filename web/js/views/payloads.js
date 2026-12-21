@@ -8,7 +8,7 @@ App.register({
   skeleton: { grid: [6, 3, 5, 2, 3] },
   async render(root, ctx, life) {
     const el = UI.el;
-    const [data, autoload, procs, tile] = await Promise.all([API.get("/api/payloads"), API.get("/api/autoload"), API.get("/api/payloads/processes"), API.get("/api/system/tile").catch(() => null)]);
+    const [data, autoload, procs, tile, guard] = await Promise.all([API.get("/api/payloads"), API.get("/api/autoload"), API.get("/api/payloads/processes"), API.get("/api/system/tile").catch(() => null), API.get("/api/guard").catch(() => null)]);
     if (!life.isCurrent()) return;
     const configs = new Map(await Promise.all(data.sources.filter(s => s.config && (!s.group || s.active)).map(s =>
       API.get("/api/payloads/config?id=" + encodeURIComponent(s.id)).then(r => [s.id, r], e => [s.id, { error: e }]))));
@@ -46,6 +46,7 @@ App.register({
     ], { icon: "refresh" });
 
     const notices = [
+      Flows.guardNotice(guard, rerender),
       pending.self ? restartNotice("self") : null,
       pending.console ? restartNotice("console") : null,
       data.elfldr ? null : el("div", { class: "notice notice-warn split" }, [
@@ -333,7 +334,11 @@ function sourceCard(s, all, ctx, rerender, config) {
   const exp = s.type === "github" ? UI.toggle(!!s.experimental, { "aria-label": t("payloads.experimental") }) : null;
   if (exp) exp.addEventListener("change", () => saveFlag("experimental", exp, () => API.runJob("/api/payloads/check").then(rerender)));
   const onBoot = s.kind !== "files" ? UI.toggle((ctx.config.autoload || []).some(x => x.id === s.id || (s.group && all.some(y => y.id === x.id && y.group === s.group))), { "aria-label": t("payloads.autoload_this") }) : null;
-  if (onBoot) onBoot.addEventListener("change", () => API.runJob("/api/autoload/toggle", { id: s.id, on: onBoot.checked }).then(() => {
+  if (onBoot) onBoot.addEventListener("change", () => Flows.autoloadSwitch(s.id, s.name, onBoot.checked).then(ok => {
+    if (!ok) {
+      onBoot.checked = !onBoot.checked;
+      return null;
+    }
     UI.toast(t("common.saved"), "ok");
     return App.reload();
   }).catch(e => {

@@ -702,5 +702,17 @@
   "credit.role.kexp": "Passage au noyau qui lance le chargeur ELF (inclus)",
   "credit.role.shared_saves": "Recherche sur les ID de sauvegarde partagés",
   "credit.role.save_user_id": "Recherche sur l'ID utilisateur dans les métadonnées de sauvegarde",
-  "payloads.unload_restart": "Un payload noyau reste chargé jusqu’au redémarrage de la PS5. Relancez ensuite le jailbreak."
+  "payloads.unload_restart": "Un payload noyau reste chargé jusqu’au redémarrage de la PS5. Relancez ensuite le jailbreak.",
+  "guard.removed": "{name} a été retiré de la liste de chargement automatique, car la console a planté après son chargement.",
+  "guard.crashed": "La console a planté après le chargement de {name}.",
+  "guard.suspect": "La console s'est coupée sans s'éteindre normalement avant le démarrage de PS5-Tools. {name} est dans la liste de chargement automatique et pourrait en être la cause.",
+  "guard.put_back": "Remettre",
+  "guard.take_off": "Retirer de la liste",
+  "guard.keep": "Garder",
+  "guard.dismiss": "Ignorer",
+  "guard.boot_title": "Ajouter {name} au chargement automatique ?",
+  "guard.boot_add": "Ajouter quand même",
+  "error.kernel_unproven": "Cette version n'a pas encore tourné 5 minutes sans plantage sur cette console.",
+  "error.kernel_crashed": "La console a planté après le chargement de cette version.",
+  "notify.guard_removed": "{name} a été retiré de la liste de chargement automatique après un plantage."
 }
