@@ -1,0 +1,18 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D source;
+layout(binding = 1, rgb10_a2) uniform writeonly image2D target;
+layout(push_constant) uniform Push {
+    vec2 origin;
+    vec2 span;
+    ivec2 size;
+} push;
+
+void main()
+{
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, push.size)))
+        return;
+    vec2 uv = push.origin + (vec2(at) + 0.5) / vec2(push.size) * push.span;
+    imageStore(target, at, vec4(clamp(textureLod(source, uv, 0.0).rgb, 0.0, 1.0), 1.0));
+}

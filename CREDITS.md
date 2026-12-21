@@ -50,6 +50,7 @@ About.
 | XZ Utils (liblzma) | Lasse Collin and contributors | Archive support (zip, 7z, rar, tar, xz) | 0BSD | <https://github.com/tukaani-project/xz> |
 | Y2JB | Gezine | Jailbreak entry point | MIT | <https://github.com/Gezine/Y2JB> |
 | Y2JB Autoloader | itsPLK | autoload.txt format | GPL-3.0 / MIT | <https://github.com/itsPLK/ps5-y2jb-autoloader> |
+| ZeroFG | hy300leosquizz and the ZeroFG contributors | Frame generation for Remote Play in the Android app | Apache-2.0 / GPL-2.0-or-later | <https://github.com/hy300leosquizz-ctrl/ZeroFG> |
 | zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
 
 The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
@@ -59,4 +60,5 @@ Every other payload is downloaded on the console from the sources you choose. Se
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
 Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)
-and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files.
+and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files. ZeroFG 1.3.0
+is used unmodified under Apache-2.0, with its shaders compiled from source.

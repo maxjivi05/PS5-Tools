@@ -320,5 +320,12 @@
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
     "license": "GPL-3.0",
     "role": "credit.role.payload_source"
+  },
+  {
+    "name": "ZeroFG",
+    "author": "hy300leosquizz and the ZeroFG contributors",
+    "url": "https://github.com/hy300leosquizz-ctrl/ZeroFG",
+    "license": "Apache-2.0 / GPL-2.0-or-later",
+    "role": "credit.role.frame_gen"
   }
 ]
