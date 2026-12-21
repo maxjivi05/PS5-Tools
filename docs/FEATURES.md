@@ -79,8 +79,9 @@
 - ShadowMountPlus has a web page on port 10101 without a login that can delete games. Guided setup can limit it to the
   console (`bind_address = 127.0.0.1` in `/data/shadowmount/config.ini`). That is on for new installs and only an offer
   when you already have a settings file; the rest of the file is kept and a backup is made. The page then opens from
-  PS5-Tools on port 10102, behind the PS5-Tools password if you set one. Uploading packages from the browser may not work
-  there, because ShadowMountPlus uses a separate connection for it.
+  PS5-Tools on port 10102, behind the PS5-Tools password. Without a password this protects nothing on your own network;
+  guided setup says so and lets you set one. Uploading packages from the browser may not work there, because
+  ShadowMountPlus uses a separate connection for it.
 
 ### Crash guard
 

@@ -812,5 +812,7 @@
   "payloads.held": "Mise à jour hors chargement auto",
   "payloads.held_info": "Le chargement automatique garde la version précédente. Pour changer, désactivez-le, redémarrez la console, chargez la mise à jour une fois à la main, puis réactivez-le.",
   "payloads.held_use": "Utiliser la mise à jour",
-  "lossless.reason_no_pack": "Le pack lsfg4.ngp est absent. Créez-le sur un PC à partir de votre propre Lossless.dll avec le kit de FGNG, puis importez-le dans « Fichier Lossless Scaling »."
+  "lossless.reason_no_pack": "Le pack lsfg4.ngp est absent. Créez-le sur un PC à partir de votre propre Lossless.dll avec le kit de FGNG, puis importez-le dans « Fichier Lossless Scaling ».",
+  "setup.no_password": "PS5-Tools n'a pas de mot de passe : n'importe qui sur votre réseau peut toujours ouvrir la page par son intermédiaire.",
+  "setup.set_password": "Définir un mot de passe"
 }

@@ -812,5 +812,7 @@
   "payloads.held": "更新版は未登録",
   "payloads.held_info": "オートロードには以前のバージョンが残っています。切り替えるには、オートロードをオフにして本体を再起動し、更新版を一度手動で読み込んでから、オートロードをオンに戻してください。",
   "payloads.held_use": "更新版を今すぐ使う",
-  "lossless.reason_no_pack": "lsfg4.ngpパックがありません。PCでFGNGのキットを使ってお手持ちのLossless.dllから作成し、「Lossless Scalingのファイル」でインポートしてください。"
+  "lossless.reason_no_pack": "lsfg4.ngpパックがありません。PCでFGNGのキットを使ってお手持ちのLossless.dllから作成し、「Lossless Scalingのファイル」でインポートしてください。",
+  "setup.no_password": "PS5-Toolsにパスワードがないため、同じネットワークの誰でもPS5-Tools経由でページを開けます。",
+  "setup.set_password": "パスワードを設定"
 }

@@ -258,6 +258,8 @@ static void put_checks(sbuf *b, const setup_view *v)
             put_check(b, &n, "backpork", "conflict");
         if (v->config.enabled && !smp_is_local(&v->config) && (v->smp.running || v->smp.installed))
             put_check(b, &n, "smp_open", "warn");
+        else if (smp_proxy_port() && !smp_has_login())
+            put_check(b, &n, "smp_password", "warn");
     }
     if (g && g->kstuff && conflicts(v))
         put_check(b, &n, "kstuff_other", "conflict");

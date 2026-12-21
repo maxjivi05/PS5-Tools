@@ -109,11 +109,16 @@ static int same_origin(const http_ctx *c)
     return c->has_csrf_header || (strncasecmp(c->origin, "http://", 7) == 0 && c->host[0] && strcasecmp(c->origin + 7, c->host) == 0);
 }
 
-static int signed_in(const http_ctx *c)
+int smp_has_login(void)
 {
     ps5t_config cfg;
     config_get(&cfg);
-    return !cfg.web_auth || !auth_configured() || auth_session_valid(c->session);
+    return cfg.web_auth && auth_configured();
+}
+
+static int signed_in(const http_ctx *c)
+{
+    return !smp_has_login() || auth_session_valid(c->session);
 }
 
 static void to_login(http_ctx *c)

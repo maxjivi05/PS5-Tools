@@ -15,6 +15,7 @@ const Setup = (() => {
     smp_config: { broken: "setup.smp_broken" },
     backpork: { conflict: "setup.backpork" },
     smp_open: { warn: "setup.smp_open" },
+    smp_password: { warn: "setup.no_password" },
     kstuff_other: { conflict: "setup.other_kstuff" }
   };
 
@@ -47,7 +48,7 @@ const Setup = (() => {
     };
   }
 
-  function plan(state, id, choice) {
+  function plan(state, id, choice, ctx, redraw) {
     const goal = goalOf(state, id);
     const k = state.kstuff;
     const rows = [];
@@ -65,10 +66,25 @@ const Setup = (() => {
       if (goal.kstuff) rows.push(el("p", { class: "muted setup-order", text: t("setup.order", { n: state.order.wait_ms / 1000 }) }));
       if (state.smp.can_bind) rows.push(switchRow(choice, "bind", t("setup.bind"), t("setup.bind_why", { port: state.smp.port })));
       else if (!state.smp.local) rows.push(el("div", { class: "notice notice-warn", text: t("setup.bind_why", { port: state.smp.port }) }));
+      if ((state.smp.can_bind || state.smp.local) && !App.locked()) rows.push(noPassword(ctx, redraw));
       if (state.backpork) rows.push(switchRow(choice, "fix_backpork", t("setup.fix_backpork"), t("setup.backpork")));
     }
     if (goal.kstuff && state.others.length) rows.push(switchRow(choice, "fix_kstuff", t("setup.fix_kstuff", { name: state.others.join(", ") }), t("setup.other_kstuff")));
     return rows;
+  }
+
+  function noPassword(ctx, redraw) {
+    const set = async () => {
+      const acct = ctx.account || {};
+      if (!acct.set && !(await editAccount(acct))) return;
+      await API.post("/api/config", { web_auth: true });
+      await App.refresh();
+      redraw();
+    };
+    return el("div", { class: "notice notice-warn split" }, [
+      el("span", { class: "grow", text: t("setup.no_password") }),
+      UI.button(t("setup.set_password"), set, { small: true, icon: "key" })
+    ]);
   }
 
   function bothOnBoot(state, choice) {
@@ -129,7 +145,7 @@ const Setup = (() => {
         b.classList.toggle("btn-primary", on);
         b.setAttribute("aria-pressed", String(on));
       });
-      list.replaceChildren(...plan(state, id, choice));
+      list.replaceChildren(...plan(state, id, choice, ctx, draw));
       showOrder();
     };
     draw();

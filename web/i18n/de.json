@@ -812,5 +812,7 @@
   "payloads.held": "Update nicht im Autoload",
   "payloads.held_info": "Autoload behält die bisherige Version. Zum Wechseln: Autoload ausschalten, Konsole neu starten, das Update einmal von Hand laden, dann Autoload wieder einschalten.",
   "payloads.held_use": "Update jetzt verwenden",
-  "lossless.reason_no_pack": "Das Paket lsfg4.ngp fehlt. Erstelle es am PC mit dem Kit von FGNG aus deiner eigenen Lossless.dll und importiere es dann unter „Lossless-Scaling-Datei“."
+  "lossless.reason_no_pack": "Das Paket lsfg4.ngp fehlt. Erstelle es am PC mit dem Kit von FGNG aus deiner eigenen Lossless.dll und importiere es dann unter „Lossless-Scaling-Datei“.",
+  "setup.no_password": "PS5-Tools hat kein Passwort. Jeder in deinem Netzwerk kann die Seite darüber weiterhin öffnen.",
+  "setup.set_password": "Passwort festlegen"
 }

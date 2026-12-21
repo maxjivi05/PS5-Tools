@@ -671,5 +671,5 @@ const App = (() => {
     return false;
   }
 
-  return { register, start, show, reload, refresh, logout, back, applyLanguage, ctx, JOB_LABELS };
+  return { register, start, show, reload, refresh, locked, logout, back, applyLanguage, ctx, JOB_LABELS };
 })();
