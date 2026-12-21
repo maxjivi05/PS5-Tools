@@ -858,6 +858,17 @@ def main():
             except Exception:
                 time.sleep(0.1)
         check(st["platform"] == "host" and st["cloud"]["configured"] and not st["cloud"]["linked"], "initial status")
+        with urllib.request.urlopen(c.base + "/", timeout=10) as r:
+            page = r.read().decode()
+        check('rel="apple-touch-icon" href="/img/icon-180.png"' in page and 'rel="manifest" href="/manifest.webmanifest"' in page
+              and 'name="apple-mobile-web-app-capable" content="yes"' in page, "page can be added to an iPhone or Android home screen")
+        with urllib.request.urlopen(c.base + "/manifest.webmanifest", timeout=10) as r:
+            man = json.loads(r.read())
+            check(r.headers["Content-Type"] == "application/manifest+json" and man["display"] == "standalone" and man["start_url"] == "/",
+                  "web app manifest served %s" % man)
+        for icon in ["/img/icon-180.png"] + [i["src"] for i in man["icons"]]:
+            with urllib.request.urlopen(c.base + icon, timeout=10) as r:
+                check(r.headers["Content-Type"] == "image/png" and r.read()[:8] == b"\x89PNG\r\n\x1a\n", "home screen icon served %s" % icon)
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
