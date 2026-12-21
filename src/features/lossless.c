@@ -84,8 +84,7 @@ static void all_locked(lossless_all *a)
     ps5t_path(path, sizeof(path), LOSSLESS_PACK);
     int fd = fs_open_regular(path, O_RDONLY | O_NOFOLLOW, 0);
     if (fd < 0) {
-        a->reason = errno != ENOENT && errno != ENOTDIR ? "lossless.reason_pack" : !a->n ? "lossless.reason_missing"
-                    : a->lsfg3 || a->lsfg4 ? "lossless.reason_convert" : "lossless.checking_support";
+        a->reason = errno != ENOENT && errno != ENOTDIR ? "lossless.reason_pack" : a->n ? "lossless.reason_convert" : "lossless.reason_missing";
         return;
     }
     a->reason = lossless_pack_ok(fd) ? NULL : "lossless.reason_pack";

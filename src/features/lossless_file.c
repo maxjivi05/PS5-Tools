@@ -34,14 +34,15 @@ typedef struct {
     const char *name;
     const char *product;
     shader_format format;
-    id_range required[RANGES_MAX];
+    int lsfg3_named;
     id_range lsfg3[RANGES_MAX];
     id_range lsfg4[RANGES_MAX];
 } dll_kind;
 
 static const dll_kind KINDS[LOSSLESS_KINDS] = {
     [LOSSLESS_MAIN] = {.name = "Lossless.dll", .format = SHADER_DXBC, .lsfg3 = {{255, 256}, {280, 302}}, .lsfg4 = {{401, 432}}},
-    [LOSSLESS_VK] = {.name = "lsfg-vk.dll", .product = "Lossless Scaling", .format = SHADER_SPIRV, .required = {{1, 98}, {101, 163}}},
+    [LOSSLESS_VK] = {.name = "lsfg-vk.dll", .product = "Lossless Scaling", .format = SHADER_SPIRV, .lsfg3_named = 1,
+                     .lsfg3 = {{1, 2}, {3, 26}, {27, 50}, {51, 98}}, .lsfg4 = {{101, 103}, {104, 133}, {134, 163}}},
 };
 
 const char *lossless_name(int kind)
@@ -63,6 +64,7 @@ typedef struct {
     pe_section sections[SECTIONS_MAX];
     uint64_t base;
     uint8_t found[ID_MAX + 1];
+    uint8_t named;
     char product[64];
     lossless_dll *out;
 } pe_file;
@@ -221,15 +223,15 @@ static void take_version(pe_file *p, uint64_t off, uint32_t len)
     }
 }
 
-static void take_shader(pe_file *p, uint32_t id, uint64_t off, uint32_t len)
+static void take_shader(pe_file *p, uint8_t *found, uint64_t off, uint32_t len)
 {
     uint8_t b[4];
     if (len <= 32 || pe_read(p, off, b, sizeof(b)) != 0)
         return;
     if (memcmp(b, "DXBC", 4) == 0)
-        p->found[id] = SHADER_DXBC;
+        *found = SHADER_DXBC;
     else if (le32(b) == SPIRV_MAGIC && len % 4 == 0)
-        p->found[id] = SHADER_SPIRV;
+        *found = SHADER_SPIRV;
 }
 
 static int walk_names(pe_file *p, uint32_t type, uint32_t dir)
@@ -241,7 +243,8 @@ static int walk_names(pe_file *p, uint32_t type, uint32_t dir)
         uint32_t id, langs, nlangs, lang, leaf;
         if (pe_entry(p, dir, i, &id, &langs) != 0)
             return -1;
-        if ((id & SUBDIR) || !(langs & SUBDIR) || (type == TYPE_RCDATA && id > ID_MAX))
+        int named = type == TYPE_RCDATA && (id & SUBDIR);
+        if (!(langs & SUBDIR) || (!named && id > (type == TYPE_RCDATA ? ID_MAX : SUBDIR - 1)))
             continue;
         if (pe_count(p, langs & ~SUBDIR, &nlangs) != 0)
             return -1;
@@ -255,7 +258,7 @@ static int walk_names(pe_file *p, uint32_t type, uint32_t dir)
             if (type == TYPE_VERSION)
                 take_version(p, off, le32(b + 4));
             else
-                take_shader(p, id, off, le32(b + 4));
+                take_shader(p, named ? &p->named : &p->found[id], off, le32(b + 4));
         }
     }
     return 0;
@@ -298,9 +301,9 @@ const char *lossless_dll_read(int fd, lossless_dll *out)
         if (k->product && strcmp(k->product, p.product) != 0)
             continue;
         out->kind = i;
-        out->lsfg3 = holds(&p, k, k->lsfg3);
+        out->lsfg3 = holds(&p, k, k->lsfg3) && (!k->lsfg3_named || p.named == k->format);
         out->lsfg4 = holds(&p, k, k->lsfg4);
-        if (k->required[0].last ? holds(&p, k, k->required) : out->lsfg3 || out->lsfg4)
+        if (out->lsfg3 || out->lsfg4)
             return NULL;
     }
     return "lossless.not_lossless";

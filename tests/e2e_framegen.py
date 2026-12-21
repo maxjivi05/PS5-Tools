@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e import Client, ElfSink, elf_blob, free_port
-from lossless_files import VK, dll, pack, vk
+from lossless_files import VK, VK3, VK4, dll, pack, vk
 
 PASS = 0
 FGNG_GAME = "PPSA38500"
@@ -352,7 +352,8 @@ def lossless(con):
         "one shader short": (dll(lsfg3=[255, 256] + list(range(280, 302)), lsfg4=range(401, 432)), "lossless.not_lossless"),
         "LSFG 4 without shaders": (dll(lsfg3=(), blob=b"XXXX" + b"\0" * 60), "lossless.not_lossless"),
         "shaders in the wrong format": (dll(blob=vk()[-64:]), "lossless.not_lossless"),
-        "lsfg-vk with one shader short": (vk(VK[:-1]), "lossless.not_lossless"),
+        "lsfg-vk with one shader short in each": (vk([i for i in VK if i not in (98, 163)]), "lossless.not_lossless"),
+        "lsfg-vk without its shaders": (vk((1, 2, 3)), "lossless.not_lossless"),
         "lsfg-vk by another maker": (vk(product="Something Else"), "lossless.not_lossless"),
         "lsfg-vk without a product name": (vk(product=None), "lossless.not_lossless"),
         "lsfg-vk with other shaders": (vk(blob=None), "lossless.not_lossless"),
@@ -416,9 +417,15 @@ def lossless(con):
     check(os.stat(os.path.join(box, "lsfg-vk.dll")).st_mode & 0o777 == 0o600, "second file stored privately")
     os.remove(stored)
     alone = c.get("/api/lossless")
-    check(alone["imported"] and not alone["lsfg3"] and not alone["lsfg4"] and alone["reason"] == "lossless.checking_support" and alone["files"] == [second]
+    check(alone["imported"] and alone["lsfg3"] and alone["lsfg4"] and alone["reason"] == "lossless.reason_convert" and alone["files"] == [second]
           and (alone["size"], alone["version"], alone["sha256"]) == (second["size"], second["version"], second["sha256"]), "lsfg-vk.dll alone %s" % alone)
-    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.checking_support")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_convert")
+    for name, data, holds in (("LSFG 3.1 only", vk(VK3), (True, False)), ("LSFG 4 only", vk(VK4, named=None), (False, True)),
+                              ("no named mipmaps shader", vk(named=None), (False, True)), ("a named entry that is no shader", vk(named=b"XXXX" + b"\0" * 60), (False, True)),
+                              ("one LSFG 3.1 shader short", vk(VK[1:]), (False, True)), ("one LSFG 4 shader short", vk(VK[:-1]), (True, False))):
+        code, r = put(con, data)
+        check(code == 200 and (r["lsfg3"], r["lsfg4"]) == holds, "lsfg-vk.dll with %s %s" % (name, r))
+    check(put(con, other)[0] == 200, "full file back")
     write(stored, other)
     check(c.get("/api/lossless") == alone, "a file under the wrong name is not used")
     write(con.path("mnt", "usb0", "renamed.bin"), good)

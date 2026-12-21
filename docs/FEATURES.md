@@ -116,8 +116,8 @@
   downloads none of them. Import from a PC or phone, or open the file in Files on the console and choose **Import for
   frame generation**:
   - `Lossless.dll` and `lsfg-vk.dll` (up to 64 MB each) are recognised by their content, checked and stored in
-    `/data/ps5-tools/lossless`. PS5-Tools can't convert them for the console yet, so on their own they don't start
-    LSFG. Which LSFG versions `lsfg-vk.dll` contains is still being checked.
+    `/data/ps5-tools/lossless`. Both hold LSFG 3.1 and LSFG 4 in version 3.3. PS5-Tools can't convert them for the
+    console yet, so on their own they don't start LSFG.
   - `lsfg4.ngp` is the pack that FGNG's LSFG build loads. You make it on a PC from `Lossless.dll` version 3.3.0.0 with
     [FGNG's kit](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md). PS5-Tools checks it and stores it as
     `/data/ps5-fg-ng/lsfg4.ngp`. FGNG + LSFG 4.0 can start once it is there.
