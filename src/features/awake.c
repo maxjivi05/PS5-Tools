@@ -48,8 +48,7 @@ static void *awake_thread(void *arg)
         }
         mono = m;
         wall = w;
-        if (resume_until && route_ready()) {
-            remote_woke();
+        if (resume_until && route_ready() && remote_woke()) {
             resume_until = 0;
         } else if (resume_until && m > resume_until) {
             resume_until = 0;

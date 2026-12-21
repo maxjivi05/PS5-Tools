@@ -6,7 +6,7 @@
 
 void remote_reload(void);
 void remote_stop(void);
-void remote_woke(void);
+int remote_woke(void);
 int remote_logout(void);
 int remote_reauth(void);
 int remote_orbit_available(void);
