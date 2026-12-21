@@ -20,13 +20,15 @@ App.register({
   id: "games",
   key: "nav.games",
   icon: "gamepad",
-  topics: ["games", "places", "saves"],
+  topics: ["games", "places", "saves", "ingame"],
   skeleton: { label: "games.scanning", stats: 2, stack: [6, 4] },
   async render(root, ctx, life) {
     const el = UI.el;
     let scan;
+    let ingame;
     try {
       scan = await Games.scan();
+      ingame = await Ingame.load();
     } catch (e) {
       if (!life.isCurrent()) return;
       root.appendChild(UI.empty(UI.errorText(e), "info"));
@@ -45,6 +47,7 @@ App.register({
     })));
     const host = el("div", { class: "stack" });
     root.appendChild(host);
+    if (scan.games.some(g => !g.ps4)) host.appendChild(Ingame.card(ingame));
     if (!scan.games.length) {
       host.appendChild(UI.empty(t("games.none"), "gamepad"));
       return;
@@ -52,7 +55,7 @@ App.register({
     scan.storage.forEach(s => {
       const list = scan.games.filter(g => g.place === s.id);
       if (!list.length) return;
-      host.appendChild(UI.card(t(GAME_PLACES[s.id]), list.map(g => gameRow(g, ctx)), {
+      host.appendChild(UI.card(t(GAME_PLACES[s.id]), list.map(g => gameRow(g, ctx, ingame)), {
         icon: "folder",
         key: s.id,
         badge: { text: t("games.count", { n: list.length }), kind: "info" }
@@ -61,10 +64,13 @@ App.register({
   }
 });
 
-function gameRow(g, ctx) {
+function gameRow(g, ctx, ingame) {
   const sub = [g.title, g.ps4 ? t("saves.ps4") : t("saves.ps5"), UI.bytes(g.size)].join(" · ");
-  const items = [{ key: "games.uninstall", icon: "trash", variant: "danger", action: () => uninstallGame(g), disabledWhen: () => g.running || g.mounted }];
-  const badges = [g.running ? UI.badge(t("saves.running"), "warn") : null, g.mounted ? UI.badge(t("games.mounted"), "info") : null];
+  const items = [
+    { key: "ingame.title", icon: "gamepad", action: () => Ingame.open(g.title, g.name), when: () => !g.ps4 },
+    { key: "games.uninstall", icon: "trash", variant: "danger", action: () => uninstallGame(g), disabledWhen: () => g.running || g.mounted }
+  ];
+  const badges = [g.running ? UI.badge(t("saves.running"), "warn") : null, g.mounted ? UI.badge(t("games.mounted"), "info") : null, Ingame.badge(ingame, g.title)];
   return UI.row(g.name, sub, badges.concat(UI.menu(items, ctx, { small: true, squeeze: true })).filter(Boolean),
     { media: UI.thumb(g.title, g.name), key: g.title });
 }

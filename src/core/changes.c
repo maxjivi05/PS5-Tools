@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char *const g_names[CH_COUNT] = {"jobs", "config", "cloud", "saves", "games", "payloads",
-                                              "fs", "places", "toolbox", "remote", "github", "auth"};
+                                              "fs", "places", "toolbox", "remote", "github", "auth", "ingame"};
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;

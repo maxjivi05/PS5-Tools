@@ -50,6 +50,8 @@
 
 - Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.
 - Uninstalls through the console's own installer. A running game can't be removed.
+- An optional HUD strip and in-game menu for PS5 games (hold **L3 + R3**), off by default and switched on per game. For
+  offline play only, and not tried on a console yet. See [INGAME.md](INGAME.md).
 
 ## Toolbox
 

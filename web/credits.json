@@ -320,5 +320,47 @@
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
     "license": "GPL-3.0",
     "role": "credit.role.payload_source"
+  },
+  {
+    "name": "ps5-fgng",
+    "author": "Swordpdf",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame"
+  },
+  {
+    "name": "ps5-mvfg",
+    "author": "2ax4",
+    "url": "https://github.com/2ax4/ps5-mvfg",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame"
+  },
+  {
+    "name": "ViceTuner",
+    "author": "HSgod",
+    "url": "https://github.com/HSgod/ViceTuner",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame"
+  },
+  {
+    "name": "etaHEN 11.00-13.60",
+    "author": "GronedWaffel",
+    "url": "https://github.com/GronedWaffel/etahen-11.00-13.60",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame_attach"
+  },
+  {
+    "name": "DroidDeck HUD",
+    "author": "Droid-Deck",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame_hud"
+  },
+  {
+    "name": "Noto fonts",
+    "author": "Google and Adobe",
+    "url": "https://github.com/notofonts",
+    "license": "OFL-1.1",
+    "role": "credit.role.ingame_font"
   }
 ]

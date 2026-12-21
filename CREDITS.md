@@ -9,8 +9,10 @@ About.
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
+| etaHEN 11.00-13.60 | GronedWaffel | Loading into a running game | GPL-3.0 | <https://github.com/GronedWaffel/etahen-11.00-13.60> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
@@ -25,6 +27,7 @@ About.
 | Mbed TLS | Mbed TLS contributors | TLS for HTTPS | Apache-2.0 | <https://github.com/Mbed-TLS/mbedtls> |
 | Monocypher | Loup Vaillant and contributors | Cryptography for remote access | CC0-1.0 / BSD-2-Clause | <https://monocypher.org> |
 | Mozilla CA certificate list | Mozilla, extracted by the curl project | Trusted certificate authorities | MPL-2.0 | <https://curl.se/docs/caextract.html> |
+| Noto fonts | Google and Adobe | Lettering of the in-game menu | OFL-1.1 | <https://github.com/notofonts> |
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
@@ -32,6 +35,8 @@ About.
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
+| ps5-fgng | Swordpdf | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
+| ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
 | ps5-unified-autoloader | itsPLK | autoload.txt format | GPL-3.0 | <https://github.com/itsPLK/ps5-unified-autoloader> |
 | PS5Upload | phantomptr | Save backup design and stability research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
@@ -42,6 +47,7 @@ About.
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
 | Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
 | TLG's Jailbreak | thelogicalgate | Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled) | MIT | <https://github.com/thelogicalgate/PS5-TLG-Jailbreak> |
+| ViceTuner | HSgod | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/HSgod/ViceTuner> |
 | websrv | ps5-payload-dev | Homebrew launcher | GPL-3.0 | <https://github.com/ps5-payload-dev/websrv> |
 | WireGuard | WireGuard LLC | Remote access protocol | MIT | <https://git.zx2c4.com/wireguard-go> |
 | Wobkot | ufm42 | WebKit exploit and Relapse runtime (bundled) | MIT | <https://github.com/ufm42/wobkot> |
@@ -58,5 +64,5 @@ and on 14.10 it also offers TLG's Jailbreak as a second chain.
 Every other payload is downloaded on the console from the sources you choose. See
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
-Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)
-and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files.
+Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC),
+the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/` keep their own licence files.

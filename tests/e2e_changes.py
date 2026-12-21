@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e import Client, ElfSink, free_port
 
 PASS = 0
-TOPICS = ["jobs", "config", "cloud", "saves", "games", "payloads", "fs", "places", "toolbox", "remote", "github", "auth"]
+TOPICS = ["jobs", "config", "cloud", "saves", "games", "payloads", "fs", "places", "toolbox", "remote", "github", "auth", "ingame"]
 
 
 def check(cond, msg):

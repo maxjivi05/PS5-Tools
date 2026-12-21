@@ -32,8 +32,8 @@ def render():
         "Every other payload is downloaded on the console from the sources you choose. See",
         "[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.",
         "",
-        "Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)",
-        "and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files.",
+        "Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC),",
+        "the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/` keep their own licence files.",
         "",
     ]
     return "\n".join(lines)

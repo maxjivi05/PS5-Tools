@@ -7,10 +7,19 @@ DEPS := ../build/host/deps
 
 .PHONY: all clean
 
-all: test_core test_rp test_rp_av
+all: test_core test_rp test_rp_av test_ingame
 	cd .. && tests/test_core
 	cd .. && tests/test_rp
 	cd .. && tests/test_rp_av
+	cd .. && tests/test_ingame
+
+INGAME := $(addprefix ../src/ingame/,ig_core.c ig_ui.c ig_draw.c ig_pad.c ig_stats.c ig_gpu.c)
+
+test_ingame: test_ingame.c ../src/ingame/ig_inject.c $(INGAME) $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter %.c,$^)
+
+ingame_preview: ingame_preview.c $(INGAME) $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter-out ../src/ingame/ig_core.c ../src/ingame/ig_gpu.c,$(filter %.c,$^))
 
 test_rp_av: test_rp_av.c ../src/rp/rp_fec.c ../src/rp/rp_av.c
 	$(CC) $(CFLAGS) -o $@ $^
@@ -22,7 +31,7 @@ test_core: test_core.c $(CORE)
 	$(CC) $(CFLAGS) -o $@ $^
 
 clean:
-	rm -f test_core test_rp test_rp_av
+	rm -f test_core test_rp test_rp_av test_ingame ingame_preview
 
 include ../toolbox.mk
 

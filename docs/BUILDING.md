@@ -65,6 +65,7 @@ src/core        config, background jobs, JSON, tar, SHA-256, logging, translatio
 src/net         web server and HTTPS client (curl with Mbed TLS)
 src/cloud       backup destinations: Google Drive, SMB, FTP, SFTP
 src/features    saves, backups, payloads, autoload, games, home screen app
+src/ingame      the module loaded into a game: HUD, menu and hooks (see INGAME.md)
 src/platform    console-specific code and its desktop stand-ins
 launcher/       the offline home screen launcher page
 android/        PS5-Tools Remote

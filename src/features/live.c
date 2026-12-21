@@ -2,6 +2,7 @@
 #include "backup.h"
 #include "files.h"
 #include "github.h"
+#include "ingame.h"
 #include "payloads.h"
 #include "remote.h"
 #include "../core/auth.h"
@@ -57,6 +58,7 @@ static const struct {
     {CH_GITHUB, github_status_json},
     {CH_AUTH, probe_auth},
     {CH_CLOUD, cloud_status_json},
+    {CH_INGAME, ingame_json},
 };
 
 #define NPROBES (sizeof(g_probes) / sizeof(g_probes[0]))

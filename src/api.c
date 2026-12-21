@@ -10,6 +10,7 @@
 #include "features/files.h"
 #include "features/games.h"
 #include "features/github.h"
+#include "features/ingame.h"
 #include "features/payloads.h"
 #include "features/savedata.h"
 #include "features/tile.h"
@@ -846,6 +847,27 @@ static void h_games_uninstall(http_ctx *c)
     reply_job(c, id);
 }
 
+static void h_ingame(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    ingame_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_ingame_set(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int rc = ingame_apply(o);
+    json_free(o);
+    if (rc == 0)
+        h_ingame(c);
+    else
+        http_error(c, rc == -1 ? 400 : 500, rc == -1 ? "error.bad_request" : "error.save_failed");
+}
+
 static void h_log(http_ctx *c)
 {
     sbuf b;
@@ -958,6 +980,8 @@ static const http_route g_routes[] = {
     {"POST", "/api/autoload/toggle", h_autoload_toggle},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
+    {"GET", "/api/ingame", h_ingame},
+    {"POST", "/api/ingame", h_ingame_set},
     {"GET", "/api/icon", h_icon},
     {"GET", "/api/log", h_log},
 };

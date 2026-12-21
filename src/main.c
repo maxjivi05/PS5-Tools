@@ -7,6 +7,7 @@
 #include "features/services.h"
 #include "features/backup.h"
 #include "features/live.h"
+#include "features/ingame.h"
 #include "features/awake.h"
 #include "features/payloads.h"
 #include "features/remote.h"
@@ -108,6 +109,7 @@ int main(int argc, char **argv)
     jobs_start();
     live_start();
     awake_start();
+    ingame_start();
     plat_boot_mark("jobs");
     payloads_init();
     payloads_set_restart_hook(api_restart_self);
@@ -136,6 +138,7 @@ int main(int argc, char **argv)
     int power = api_power_action();
     log_msg("shutting down");
     live_stop();
+    ingame_stop();
     httpd_stop();
     remote_stop();
     services_stop();
