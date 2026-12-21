@@ -68,6 +68,9 @@
   | 14.00 and 14.10 | Kstuff NG no-TF test build | off, not selected |
   | anything else | none | |
 
+  On 12.00 to 13.60 a kstuff-lite dr or Kstuff NG p2k that is already on your autoload list is kept. Neither is proven
+  stable there yet, and neither is recommended.
+
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
   has to be there first to stop kstuff-lite from mounting the same folders.
 - It finds a second kstuff on the autoload list, and BackPork next to ShadowMountPlus, and offers to fix both. The list

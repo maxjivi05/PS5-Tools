@@ -680,6 +680,8 @@ static void test_setup_rules(void)
     CHECK(!setup_kstuff_fits(NULL, "kstuff"));
     CHECK(!setup_kstuff_fits(setup_kstuff(0x1320), "kstuff"));
     CHECK(setup_kstuff_fits(setup_kstuff(0x1320), "kstuff-dr"));
+    CHECK(setup_kstuff_fits(setup_kstuff(0x1200), "kstuff-ng-p2k") && setup_kstuff_fits(setup_kstuff(0x1360), "kstuff-ng-p2k"));
+    CHECK(!setup_kstuff_fits(setup_kstuff(0x1160), "kstuff-ng-p2k") && !setup_kstuff_fits(setup_kstuff(0x1400), "kstuff-ng-p2k"));
     const setup_goal *g = setup_goal_find("games");
     CHECK(g && g->kstuff && g->smp);
     g = setup_goal_find("apps");

@@ -9,7 +9,7 @@
 
 static const kstuff_rule g_kstuff[] = {
     {0x0100, 0x1160, "kstuff", KSTUFF_TRUSTED, {"kstuff-ng", "kstuff-dr"}},
-    {0x1200, 0x1360, "kstuff-ng", KSTUFF_UNPROVEN, {"kstuff-dr", NULL}},
+    {0x1200, 0x1360, "kstuff-ng", KSTUFF_UNPROVEN, {"kstuff-dr", "kstuff-ng-p2k"}},
     {0x1400, 0x1410, "kstuff-ng-notf", KSTUFF_TEST, {NULL, NULL}},
 };
 

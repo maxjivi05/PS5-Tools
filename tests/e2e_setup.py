@@ -252,6 +252,25 @@ def conflicts(binary):
     k.close()
 
 
+def other_variant(binary):
+    k = console(binary, "13.20")
+    p2k = k.payload("kstuff-ng-p2k", "p2k1")
+    k.lists("kstuff-ng-p2k.elf\nps5-tools.elf\n", files={"kstuff-ng-p2k.elf": p2k})
+    k.start()
+    s = setup(k)
+    check(s["kstuff"]["id"] == "kstuff-ng-p2k" and s["kstuff"]["trust"] == "unproven" and s["others"] == [], "kstuff-ng-p2k is kept and marked as not proven %s" % s["kstuff"])
+    j = apply(k, "apps", kstuff=True, boot_kstuff=True)
+    check(j["state"] == "done" and Repos.asked == [] and k.list() == "kstuff-ng-p2k.elf\nps5-tools.elf\n", "no second kstuff is brought in %s" % j)
+    k.die()
+    ng = k.payload("kstuff-ng", "ng1")
+    k.lists("kstuff-ng-p2k.elf\nkstuff-ng.elf\nps5-tools.elf\n", files={"kstuff-ng.elf": ng})
+    k.start()
+    check(len(setup(k)["others"]) == 1, "next to kstuff-ng it is a conflict")
+    j = apply(k, "apps", kstuff=True, boot_kstuff=True, fix_kstuff=True)
+    check(j["state"] == "done" and k.list().count("kstuff") == 1, "one of them is left %s %r" % (j, k.list()))
+    k.close()
+
+
 def settings_file(binary):
     mine = "; notes\r\n[config]\r\nversion = 2\r\n[scan]\r\npath = /mnt/usb0/games\r\n[api]\r\nport = 9191\r\n"
     k = console(binary, "9.00")
@@ -339,7 +358,7 @@ def page(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (firmware_bands, choices, not_proven, failures, conflicts, settings_file, page):
+    for part in (firmware_bands, choices, not_proven, failures, conflicts, other_variant, settings_file, page):
         part(binary)
     print("setup tests: %d passed" % PASS)
 
