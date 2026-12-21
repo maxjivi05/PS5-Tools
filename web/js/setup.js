@@ -61,13 +61,19 @@ const Setup = (() => {
     }
     if (goal.smp) {
       rows.push(switchRow(choice, "smp", version(state.smp), t("setup.smp_why")));
-      rows.push(switchRow(choice, "boot_smp", t("setup.boot", { name: "ShadowMountPlus" }), t("setup.order", { n: state.order.wait_ms / 1000 })));
+      rows.push(switchRow(choice, "boot_smp", t("setup.boot", { name: "ShadowMountPlus" })));
+      if (goal.kstuff) rows.push(el("p", { class: "muted setup-order", text: t("setup.order", { n: state.order.wait_ms / 1000 }) }));
       if (state.smp.can_bind) rows.push(switchRow(choice, "bind", t("setup.bind"), t("setup.bind_why", { port: state.smp.port })));
       else if (!state.smp.local) rows.push(el("div", { class: "notice notice-warn", text: t("setup.bind_why", { port: state.smp.port }) }));
       if (state.backpork) rows.push(switchRow(choice, "fix_backpork", t("setup.fix_backpork"), t("setup.backpork")));
     }
     if (goal.kstuff && state.others.length) rows.push(switchRow(choice, "fix_kstuff", t("setup.fix_kstuff", { name: state.others.join(", ") }), t("setup.other_kstuff")));
     return rows;
+  }
+
+  function bothOnBoot(state, choice) {
+    const k = state.kstuff;
+    return choice.smp && choice.boot_smp && !!k && (k.own ? k.listed : choice.kstuff && choice.boot_kstuff);
   }
 
   async function apply(state, id, choice, host) {
@@ -112,6 +118,11 @@ const Setup = (() => {
       id = g.id;
       draw();
     }));
+    const showOrder = () => {
+      const line = list.querySelector(".setup-order");
+      if (line) line.hidden = !bothOnBoot(state, choice);
+    };
+    list.addEventListener("change", showOrder);
     const draw = () => {
       picks.forEach((b, i) => {
         const on = state.goals[i].id === id;
@@ -119,6 +130,7 @@ const Setup = (() => {
         b.setAttribute("aria-pressed", String(on));
       });
       list.replaceChildren(...plan(state, id, choice));
+      showOrder();
     };
     draw();
     const done = await UI.dialog({

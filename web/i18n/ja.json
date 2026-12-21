@@ -730,7 +730,7 @@
   "setup.no_kstuff_fw": "ファームウェア{fw}に推奨できるkstuffはありません。",
   "setup.unknown": "不明",
   "setup.boot": "脱獄のたびに{name}を読み込む",
-  "setup.order": "kstuffの{n}秒前に読み込みます。",
+  "setup.order": "ShadowMountPlusはkstuffの{n}秒前に読み込まれます。",
   "setup.smp_why": "ゲームフォルダーとディスクイメージをマウントし、バックポートを適用します。",
   "setup.bind": "ShadowMountPlusのページをPS5-Tools経由でのみ開く",
   "setup.bind_why": "ポート{port}のページにはログインがありません。同じネットワークの誰でもゲームを削除できます。",

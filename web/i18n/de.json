@@ -730,7 +730,7 @@
   "setup.no_kstuff_fw": "Für Firmware {fw} wird kein kstuff empfohlen.",
   "setup.unknown": "unbekannt",
   "setup.boot": "{name} nach jedem Jailbreak laden",
-  "setup.order": "Lädt {n} Sekunden vor kstuff.",
+  "setup.order": "ShadowMountPlus lädt {n} Sekunden vor kstuff.",
   "setup.smp_why": "Bindet Spielordner und Disc-Images ein und wendet Backports an.",
   "setup.bind": "ShadowMountPlus-Seite nur über PS5-Tools öffnen",
   "setup.bind_why": "Die Seite auf Port {port} hat keine Anmeldung. Jeder in deinem Netzwerk kann dort Spiele löschen.",
