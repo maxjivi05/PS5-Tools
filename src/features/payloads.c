@@ -2725,6 +2725,30 @@ static int pin_for(const char *id, const char *want, const char *resolved, job *
     return strcmp(t.latest, resolved) != 0;
 }
 
+static int idle_daemon(const pl_source *s)
+{
+    int pid;
+    return is_role(s, "daemon") && s->nprocs > 0 && source_pids(s, &pid, 1) == 0;
+}
+
+static void settle_change(const pl_source *s, const char *file, job *j, sbuf *res)
+{
+    int synced = autoload_after_change(s);
+    int self = strcmp(s->id, SELF_ID) == 0;
+    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
+    int swapped = place_on_console(s, file, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
+    int live = self ? 0 : reload_live(s, j);
+    int restart = self || live < 0 || (swapped && live == 0 && !idle_daemon(s));
+    if (restart)
+        mark_restart(s->id);
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
+              self ? "self" : restart ? "console" : "", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
+              autoload_held(s->id) ? "true" : "false");
+    sb_json_str(res, placed_at);
+    sb_puts(res, ",\"console_pending\":");
+    sb_json_str(res, pending);
+}
+
 static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *res, char *err, size_t cap)
 {
     pl_source s;
@@ -2828,19 +2852,7 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     }
     store_versions(s.id, &nv, &pv, pinned);
     sweep_dir(s.id, &nv, &pv);
-    int synced = autoload_after_change(&s);
-    int self = strcmp(s.id, SELF_ID) == 0;
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    int swapped = place_on_console(&s, fin, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    int live = self ? 0 : reload_live(&s, j);
-    if (self || swapped || live < 0)
-        mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
-              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
-              autoload_held(s.id) ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, fin, j, res);
     sb_putc(res, ',');
     sb_puts(res, "\"changed\":true,\"sha256\":");
     sb_json_str(res, sha);
@@ -3122,19 +3134,7 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     }
     store_versions(s.id, &nc, &np, 1);
     sweep_dir(s.id, &nc, &np);
-    int synced = autoload_after_change(&s);
-    int self = strcmp(s.id, SELF_ID) == 0;
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    int swapped = place_on_console(&s, b, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    int live = self ? 0 : reload_live(&s, j);
-    if (self || swapped || live < 0)
-        mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
-              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
-              autoload_held(s.id) ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, b, j, res);
     sb_putc(res, '}');
     return 0;
 }
