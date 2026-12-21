@@ -3514,18 +3514,7 @@ static void note_launch(const char *id_or_file)
     if (!id[0])
         return;
     framegen_mods_started(id);
-    pl_source s;
-    if (get_source(id, &s) == 0) {
-        services_launched(s.id, s.name);
-        return;
-    }
-    const char *b = strrchr(id_or_file, '/');
-    b = b ? b + 1 : id_or_file;
-    const char *dot = strrchr(b, '.');
-    size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
-    char name[64];
-    snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
-    services_launched(id, name);
+    services_launched();
 }
 
 int payloads_info(const char *id, payload_info *out)

@@ -15,7 +15,7 @@ typedef struct {
 
 void services_start(void);
 void services_stop(void);
-void services_launched(const char *id, const char *name);
+void services_launched(void);
 void services_wanted(void);
 int services_web(svc_web *out, int max);
 int services_tunnel_allowed(int port);

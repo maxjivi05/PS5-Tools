@@ -234,8 +234,8 @@ def main():
         pg = gee.server_address[1]
         listen([pa, pb, pc, pd, pe, closed, pg])
         s = wait_for(c, lambda s: pg in s, timeout=30)
-        check(s.get(pg, {}).get("id") == "gee-server" and s[pg]["name"] == "gee-server",
-              "a page that appears right after a payload starts is named after that payload %s" % s.get(pg))
+        check(s.get(pg, {}).get("id") == "port-%d" % pg and s[pg]["name"] == "Gee Server",
+              "a page that appears right after a payload starts is named after itself, not after that payload %s" % s.get(pg))
 
         listen([pb, pc, pd, pe, closed, pg])
         s = wait_for(c, lambda s: pa not in s, timeout=40)
@@ -244,10 +244,12 @@ def main():
         proc.terminate()
         proc.wait(timeout=10)
         saved = json.load(open(os.path.join(cfgdir, "services.json")))
-        check(any(x["port"] == pg and x["owner"] == "gee-server" for x in saved), "learned names are kept on disk")
+        check(any(x["port"] == pg and x["title"] == "Gee Server" for x in saved), "learned names are kept on disk")
+        with open(os.path.join(cfgdir, "services.json"), "w") as f:
+            json.dump([dict(x, owner="gee-server", owner_name="gee-server") for x in saved], f)
         proc = start()
         s = wait_for(c, lambda s: pg in s)
-        check(s.get(pg, {}).get("name") == "gee-server", "the learned name survives a restart %s" % s.get(pg))
+        check(s.get(pg, {}).get("name") == "Gee Server", "a payload name guessed by an earlier version is dropped %s" % s.get(pg))
         print("e2e services: %d checks passed" % PASS)
     except AssertionError as e:
         print("e2e services FAILED: %s (after %d checks)" % (e, PASS))
