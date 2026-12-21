@@ -872,7 +872,7 @@ def main():
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
-                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
+                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader", "fgng-lsfg", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
         notf = [x for x in c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
         check(notf["type"] == "url" and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"]
               and notf["url"].startswith("https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"),
@@ -1108,6 +1108,10 @@ def main():
         j = c.job("/api/cloud/backup", timeout=60)
         check(j["state"] == "done" and not [x for x in j["result"]["uploaded"] if x["user"] == "homebrew"], "homebrew skipped while off %s" % j)
         check(not [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps"], "no homebrew folder while off")
+        marker = b"LOSSLESS-MARKER"
+        for f in (("ps5-tools", "lossless", "Lossless.dll"), ("ps5-fg-ng", "lsfg4.ngp")):
+            os.makedirs(os.path.join(root, "data", *f[:-1]), exist_ok=True)
+            write(os.path.join(root, "data", *f), marker, "wb")
         check(c.post("/api/config", {"backup_homebrew": True})[0] == 200 and c.get("/api/config")["backup_homebrew"] is True, "homebrew toggle saved")
         scan = c.job("/api/saves/scan")["result"]
         hbu = [u for u in scan["users"] if u["homebrew"]]
@@ -1121,6 +1125,7 @@ def main():
         j = c.job("/api/cloud/backup", timeout=60)
         hbup = sorted(x["title"] for x in j["result"]["uploaded"] if x["user"] == "homebrew")
         check(j["state"] == "done" and hbup == ["My App", "PPSA99923", "PS5-Tools"], "homebrew apps backed up %s" % j)
+        check(not [f for f in DRIVE.files.values() if marker in (f.get("data") or b"")], "Lossless Scaling files are in no backup")
         check(not [f for f in DRIVE.files.values() if f["name"].startswith("Some Game")], "retail game dump not uploaded")
         hbf = [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps" and f["mimeType"] == FOLDER]
         appf = [f for f in DRIVE.files.values() if f["name"] == "My App" and f["mimeType"] == FOLDER]

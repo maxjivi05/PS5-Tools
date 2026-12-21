@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e import Client, ElfSink, elf_blob, free_port
+from lossless_files import VK, dll, pack, vk
 
 PASS = 0
 FGNG_GAME = "PPSA38500"
@@ -128,10 +131,11 @@ class Console:
     def procs(self, *names):
         write(self.path("proc.list"), "".join("%d %s\n" % (100 + i, n) for i, n in enumerate(names)).encode())
 
-    def option(self, tid):
+    def option(self, tid, sid=None):
         g = self.c.get("/api/framegen?title=" + tid)["games"][0]
-        check(g["title"] == tid and len(g["options"]) == 1, "one option for %s" % tid)
-        o = g["options"][0]
+        ids = [o["id"] for o in g["options"]]
+        check(g["title"] == tid and ids == (["fgng-lsfg", "fgng"] if tid == FGNG_GAME else ["pbz-fg"]), "options for %s %s" % (tid, ids))
+        o = g["options"][ids.index(sid or ids[-1])]
         o["states"] = {x["check"]: x["state"] for x in o["checks"]}
         o["reasons"] = {x["check"]: x["reason"] for x in o["checks"]}
         return o
@@ -143,7 +147,7 @@ class Console:
 def refused(con, tid, sid, what, reason):
     sent = len(con.elf.received)
     fetched = len(Releases.fetched)
-    o = con.option(tid)
+    o = con.option(tid, sid)
     check(not o["ready"] and o["states"][what] == "fail" and o["reasons"][what] == reason, "%s reported as %s %s" % (what, reason, o))
     check([x["check"] for x in o["checks"] if x["state"] == "fail"] == [what], "only %s fails %s" % (what, o))
     j = con.begin(tid, sid)
@@ -153,12 +157,11 @@ def refused(con, tid, sid, what, reason):
 
 def catalogue(con):
     src = {x["id"]: x for x in con.c.get("/api/payloads")["sources"]}
-    for sid, repo in (("fgng", "Swordpdf/ps5-fgng"), ("pbz-fg", "newHeath/pbz-fg")):
+    for sid, repo in (("fgng-lsfg", "Swordpdf/ps5-fgng"), ("fgng", "Swordpdf/ps5-fgng"), ("pbz-fg", "newHeath/pbz-fg")):
         s = src[sid]
         check(s["type"] == "github" and s["repo"] == repo and s["role"] == "daemon" and s["procs"] == ["ps5-fg-ng.elf"], "catalogue entry %s" % s)
         check(not s["picked"] and not s["auto_update"] and not s["kernel"] and s["current"] is None and s["stoppable"],
               "%s is offered, not picked, not updated by itself" % sid)
-    check(not any("lsfg" in json.dumps(x).lower() for x in src.values()), "the build that needs Lossless Scaling files is not offered")
 
 
 def boot_result(c):
@@ -298,6 +301,192 @@ def run(con):
         check(res["launched"] == launched and res["skipped"] == 1 - launched, "a mod the user put on autoload follows the same checks %s" % res)
 
 
+def put(con, data, length=None):
+    with socket.create_connection(("127.0.0.1", con.port), timeout=20) as s:
+        head = "PUT /api/lossless HTTP/1.1\r\nHost: 127.0.0.1\r\nX-PS5T: 1\r\nContent-Length: %d\r\n\r\n" % (len(data) if length is None else length)
+        s.sendall(head.encode() + data)
+        if length is not None and length > len(data):
+            s.shutdown(socket.SHUT_WR)
+        raw = b""
+        while True:
+            part = s.recv(65536)
+            if not part:
+                break
+            raw += part
+    if not raw:
+        return 0, None
+    top, body = raw.split(b"\r\n\r\n", 1)
+    return int(top.split()[1]), json.loads(body)
+
+
+def lossless(con):
+    c = con.c
+    box = con.path("data", "ps5-tools", "lossless")
+    stored = os.path.join(box, "Lossless.dll")
+    ngp = con.path("data", "ps5-fg-ng", "lsfg4.ngp")
+    none = {"imported": False, "size": 0, "version": "", "sha256": "", "lsfg3": False, "lsfg4": False, "console_ready": False,
+            "reason": "lossless.reason_missing", "files": []}
+    check(c.get("/api/lossless") == none, "nothing imported at first")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_missing")
+    check(con.option(FGNG_GAME)["ready"] and con.option(FGNG_GAME, "fgng-lsfg")["preferred"] and not con.option(FGNG_GAME)["preferred"],
+          "the standard build is still offered")
+    check(not os.path.exists(box), "asking creates nothing")
+
+    good = dll()
+    digest = hashlib.sha256(good).hexdigest()
+    code, r = put(con, good)
+    want = {"imported": True, "size": len(good), "version": "3.3.0.0", "sha256": digest, "lsfg3": True, "lsfg4": True, "console_ready": False,
+            "reason": "lossless.reason_convert", "files": [{"name": "Lossless.dll", "size": len(good), "version": "3.3.0.0", "sha256": digest}]}
+    check(code == 200 and r == want and c.get("/api/lossless") == want, "valid DLL imported, conversion said to be missing %s" % r)
+    check(open(stored, "rb").read() == good and os.stat(stored).st_mode & 0o777 == 0o600 and os.stat(box).st_mode & 0o777 == 0o700, "stored privately")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_convert")
+
+    bad = {
+        "empty": (b"", "lossless.not_dll"),
+        "text": (b"hello" * 1000, "lossless.not_dll"),
+        "only MZ": (b"MZ", "lossless.not_dll"),
+        "cut in the headers": (good[:0x100], "lossless.not_dll"),
+        "cut in the resources": (good[:0x500], "lossless.not_dll"),
+        "cut in the shaders": (good[:-1], "lossless.not_dll"),
+        "another DLL": (dll(lsfg3=(), lsfg4=(), extra=(1, 2, 3)), "lossless.not_lossless"),
+        "one shader short": (dll(lsfg3=[255, 256] + list(range(280, 302)), lsfg4=range(401, 432)), "lossless.not_lossless"),
+        "LSFG 4 without shaders": (dll(lsfg3=(), blob=b"XXXX" + b"\0" * 60), "lossless.not_lossless"),
+        "shaders in the wrong format": (dll(blob=vk()[-64:]), "lossless.not_lossless"),
+        "lsfg-vk with one shader short": (vk(VK[:-1]), "lossless.not_lossless"),
+        "lsfg-vk by another maker": (vk(product="Something Else"), "lossless.not_lossless"),
+        "lsfg-vk without a product name": (vk(product=None), "lossless.not_lossless"),
+        "lsfg-vk with other shaders": (vk(blob=None), "lossless.not_lossless"),
+        "cut lsfg-vk": (vk()[:-1], "lossless.not_dll"),
+        "damaged pack": (pack()[:-1] + b"\x01", "lossless.bad_pack"),
+        "short pack": (pack()[:-8], "lossless.bad_pack"),
+        "pack header only": (b"NGP1", "lossless.bad_pack"),
+        "pack too large": (pack(0xa0004), "lossless.bad_pack"),
+    }
+    for name, (at, value) in {
+        "PE offset past the end": (0x3c, 0xfffffff0), "PE offset at the end": (0x3c, len(good) - 2), "section count": (0x86, 0xffffffff),
+        "optional header size": (0x94, 0xffff),
+    }.items():
+        bad[name] = (good[:at] + struct.pack("<I", value) + good[at + 4:], "lossless.not_dll")
+    for name, change in {
+        "resource address": {"rva": 0xfffffff0}, "no resources": {"rva": 0}, "entry count": {"count": 0xffff}, "directory loop": {"loop": True},
+        "directory offset": {"child": 0x7ffffff0}, "data address": {"data_rva": 0xffffff00}, "data size": {"data_size": 0xffffffff},
+        "section too small": {"raw_size": 0x400}, "empty data": {"data_size": 0},
+    }.items():
+        bad[name] = (dll(**change), "lossless.not_lossless")
+    for name, (data, key) in bad.items():
+        code, r = put(con, data)
+        check(code == 400 and r == {"ok": False, "error": key}, "%s refused %s %s" % (name, code, r))
+        check(c.get("/api/lossless") == want and os.listdir(box) == ["Lossless.dll"] and not os.path.exists(ngp), "%s leaves the import alone" % name)
+    code, r = put(con, dll(raw_size=0xffffffff, raw=0xfffffff0))
+    check(code == 400 and r["error"] == "lossless.not_dll", "section past the end refused %s" % r)
+    code, r = put(con, b"MZ", 64 * 1024 * 1024 + 1)
+    check(code == 413 and r == {"ok": False, "error": "lossless.too_large"}, "too large refused before it is read %s" % r)
+    check(put(con, good[:3000], len(good)) == (0, None), "interrupted upload has no answer")
+    check(c.get("/api/lossless") == want and os.listdir(box) == ["Lossless.dll"], "interrupted upload leaves nothing behind")
+    seed = 1
+    for _ in range(300):
+        seed = seed * 1103515245 + 12345 & 0x7fffffff
+        at = seed % 0x1800
+        seed = seed * 1103515245 + 12345 & 0x7fffffff
+        code, r = put(con, good[:at] + struct.pack("<I", seed * 3 & 0xffffffff) + good[at + 4:])
+        if code not in (200, 400):
+            raise AssertionError("mutated DLL answered %s %s" % (code, r))
+    check(con.proc.poll() is None, "300 mutated files handled")
+
+    older = dll(lsfg4=(), version=(3, 1, 0, 2), pe32=True)
+    code, r = put(con, older)
+    check(code == 200 and r["version"] == "3.1.0.2" and r["lsfg3"] and not r["lsfg4"] and r["sha256"] == hashlib.sha256(older).hexdigest(), "replaced %s" % r)
+    code, r = put(con, dll(version=None))
+    check(code == 200 and r["version"] == "" and r["imported"], "missing version is left empty %s" % r)
+    write(con.path("mnt", "usb0", "Lossless.dll"), good)
+    check(c.post("/api/lossless/import", {"path": "/mnt/usb0/Lossless.dll"}) == (200, want), "imported from a drive")
+    for path in ("", "/mnt/usb0/none.dll", "/mnt/usb0", "/data/ps5-tools/secure/auth.json", "/data/ps5-tools/lossless/Lossless.dll"):
+        check(c.post("/api/lossless/import", {"path": path}) == (400, {"ok": False, "error": "error.invalid_path"}), "import of %r refused" % path)
+    write(con.path("mnt", "usb0", "other.dll"), b"nope")
+    check(c.post("/api/lossless/import", {"path": "/mnt/usb0/other.dll"}) == (400, {"ok": False, "error": "lossless.not_dll"}), "wrong file on a drive refused")
+    with open(con.path("mnt", "usb0", "big.dll"), "wb") as f:
+        f.truncate(64 * 1024 * 1024 + 1)
+    check(c.post("/api/lossless/import", {"path": "/mnt/usb0/big.dll"})[0] == 413, "too large file on a drive refused")
+
+    other = vk()
+    second = {"name": "lsfg-vk.dll", "size": len(other), "version": "3.3.0.0", "sha256": hashlib.sha256(other).hexdigest()}
+    code, r = put(con, other)
+    want = dict(want, files=want["files"] + [second])
+    check(code == 200 and r == want and sorted(os.listdir(box)) == ["Lossless.dll", "lsfg-vk.dll"], "lsfg-vk.dll recognised and kept beside the first file %s" % r)
+    check(os.stat(os.path.join(box, "lsfg-vk.dll")).st_mode & 0o777 == 0o600, "second file stored privately")
+    os.remove(stored)
+    alone = c.get("/api/lossless")
+    check(alone["imported"] and not alone["lsfg3"] and not alone["lsfg4"] and alone["reason"] == "lossless.checking_support" and alone["files"] == [second]
+          and (alone["size"], alone["version"], alone["sha256"]) == (second["size"], second["version"], second["sha256"]), "lsfg-vk.dll alone %s" % alone)
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.checking_support")
+    write(stored, other)
+    check(c.get("/api/lossless") == alone, "a file under the wrong name is not used")
+    write(con.path("mnt", "usb0", "renamed.bin"), good)
+    check(c.post("/api/lossless/import", {"path": "/mnt/usb0/renamed.bin"}) == (200, want) and open(stored, "rb").read() == good, "recognised by content, not by name")
+
+    data = pack()
+    code, r = put(con, data)
+    check(code == 200 and r == dict(want, console_ready=True, reason=""), "pack imported %s" % r)
+    check(open(ngp, "rb").read() == data and os.stat(os.path.dirname(ngp)).st_mode & 0o777 == 0o777 and os.stat(ngp).st_mode & 0o777 == 0o644,
+          "pack is where the game reads it")
+    hidden(con)
+
+    write(ngp, data[:-1])
+    check(c.get("/api/lossless")["reason"] == "lossless.reason_pack", "damaged pack noticed")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_pack")
+    write(ngp, data)
+
+    j = con.begin(FGNG_GAME, "fgng-lsfg")
+    check(j["state"] == "done" and Releases.fetched[-1] == "ps5-fg-ng-1.0.0-lsfg4.elf" and con.elf.received[-1] == FGNG_LSFG, "LSFG build downloaded and sent %s" % j)
+    con.procs("ps5-fg-ng.elf")
+    check(con.option(FGNG_GAME, "fgng-lsfg")["active"] and not con.option(FGNG_GAME)["active"], "the LSFG build is the one shown as loaded")
+    refused(con, FGNG_GAME, "fgng", "conflict", "error.framegen_active")
+    check(c.job("/api/framegen/stop", {"title": FGNG_GAME, "id": "fgng-lsfg"})["state"] == "done", "LSFG build stopped")
+    write(ngp, data[:-1])
+    j = c.job("/api/payloads/load", {"id": "fgng-lsfg", "force": True})
+    check(j["state"] == "failed" and j["error"] == "lossless.reason_pack", "Load on the payload card is refused too %s" % j)
+    write(ngp, data)
+
+    write(os.path.join(box, ".ps5t-0011223344556677.tmp"), good)
+    con.stop()
+    con.start()
+    check(sorted(os.listdir(box)) == ["Lossless.dll", "lsfg-vk.dll"], "leftover of a power cut removed at start")
+    check(c.get("/api/lossless")["console_ready"], "kept over a restart")
+    check(c.req("DELETE", "/api/lossless", csrf=False)[0] == 403 and c.req("PUT", "/api/lossless", {}, csrf=False)[0] == 403
+          and c.req("POST", "/api/lossless/import", {"path": "/mnt/usb0/Lossless.dll"}, csrf=False)[0] == 403, "csrf header required")
+    write(con.path("data", "ps5-fg-ng", "settings.txt"), b"a=1")
+    check(c.req("DELETE", "/api/lossless") == (200, none) and not os.path.exists(box) and not os.path.exists(ngp), "all files removed")
+    check(os.path.exists(con.path("data", "ps5-fg-ng", "settings.txt")), "FGNG's own files stay")
+    check(c.req("DELETE", "/api/lossless") == (200, none), "removing twice is fine")
+    code, r = put(con, data)
+    check(code == 200 and not r["imported"] and r["console_ready"], "a pack alone is enough %s" % r)
+    c.req("DELETE", "/api/lossless")
+
+    check(c.post("/api/auth/account", {"user": "max", "password": "hunter2hunter2"})[0] == 200 and c.post("/api/config", {"web_auth": True})[0] == 200, "login on")
+    denied = (401, {"ok": False, "error": "error.login_required"})
+    check(c.req("GET", "/api/lossless") == denied and put(con, b"MZ") == denied and c.req("DELETE", "/api/lossless") == denied
+          and c.post("/api/lossless/import", {"path": "/mnt/usb0/Lossless.dll"}) == denied and not os.path.exists(box), "login required for every route")
+    text = open(os.path.join(con.cfg, "ps5-tools.log"), errors="replace").read()
+    check(digest not in text and "Lossless.dll" not in text and "lsfg-vk" not in text, "nothing about the file in the log")
+
+
+def hidden(con):
+    c = con.c
+    os.makedirs(con.path("data", "out"), exist_ok=True)
+    files = ["/data/ps5-tools/lossless/Lossless.dll", "/data/ps5-tools/lossless/lsfg-vk.dll", "/data/ps5-fg-ng/lsfg4.ngp"]
+    for f in files + ["/user" + x for x in files] + ["/data/x/../ps5-tools/lossless/Lossless.dll", "/data/PS5-Tools/Lossless/Lossless.dll"]:
+        for route in ("download", "read", "archive"):
+            check(c.req("GET", "/api/fs/%s?path=%s" % (route, f))[0] == 400, "%s refuses %s" % (route, f))
+    for f in files + ["/data/ps5-tools/lossless", "/data/ps5-tools", "/data/ps5-fg-ng"]:
+        for route, body in (("copy", {"paths": [f], "to": "/data/out"}), ("move", {"paths": [f], "to": "/data/out"}),
+                            ("compress", {"paths": [f], "to": "/data/out/a.zip", "format": "zip"})):
+            check(c.post("/api/fs/" + route, body)[0] == 400, "%s refuses %s" % (route, f))
+    names = [e["name"] for d in ("/data/ps5-tools", "/data/ps5-fg-ng") for e in c.get("/api/fs/list?path=" + d)["entries"]]
+    check("lossless" not in names and "lsfg4.ngp" not in names, "not listed %s" % names)
+    check(c.req("GET", "/api/fs/list?path=/data/ps5-tools/lossless")[0] == 400, "folder not opened")
+    check(os.listdir(con.path("data", "out")) == [], "nothing copied out")
+
+
 def main():
     binary = os.path.abspath(sys.argv[1])
     work = tempfile.mkdtemp(prefix="ps5t-framegen-", dir=os.path.abspath("build"))
@@ -310,6 +499,7 @@ def main():
     con.start()
     try:
         run(con)
+        lossless(con)
     finally:
         con.stop()
         con.log.close()

@@ -81,6 +81,10 @@ def write_account(root):
 
 def make_root(root, http_port, ftp_port, ssh_port):
     write_account(root)
+    for parts in (("ps5-tools", "lossless", "Lossless.dll"), ("ps5-fg-ng", "lsfg4.ngp")):
+        os.makedirs(os.path.join(root, "data", *parts[:-1]))
+        with open(os.path.join(root, "data", *parts), "wb") as f:
+            f.write(b"PRIVATE-DATA")
     with open(os.path.join(root, "data", "ps5-tools", "config.json"), "w") as f:
         json.dump({"http_port": http_port, "language": "en", "ftp_enabled": True, "ftp_port": ftp_port,
                    "ssh_enabled": True, "ssh_port": ssh_port}, f)
@@ -183,7 +187,8 @@ def ftp_tests(root, port, work):
 
     for cmd in ("CWD /data/ps5-tools/secure", "SIZE /data/ps5-tools/secure/auth.json",
                 "DELE /data/ps5-tools/secure/auth.json", "RNFR /data", "RNFR /data/ps5-tools",
-                "MKD /data/ps5-tools/secure/x"):
+                "MKD /data/ps5-tools/secure/x", "CWD /data/ps5-tools/lossless", "SIZE /data/ps5-tools/lossless/Lossless.dll",
+                "SIZE /data/ps5-fg-ng/lsfg4.ngp"):
         try:
             f.sendcmd(cmd)
             check(False, "private refused: " + cmd)
@@ -194,6 +199,13 @@ def ftp_tests(root, port, work):
         check(False, "private RETR refused")
     except ftplib.error_perm:
         check(True, "private RETR refused")
+    for path in ("/data/ps5-tools/lossless/Lossless.dll", "/data/ps5-fg-ng/lsfg4.ngp"):
+        try:
+            f.retrbinary("RETR " + path, lambda b: None)
+            check(False, "RETR refused: " + path)
+        except ftplib.error_perm:
+            check(True, "RETR refused: " + path)
+    check("lossless" not in f.nlst("/data/ps5-tools") and "lsfg4.ngp" not in f.nlst("/data/ps5-fg-ng"), "Lossless Scaling files hidden in listing")
     check("secure" not in f.nlst("/data/ps5-tools"), "private dir hidden in listing")
     check(os.path.exists(os.path.join(root, "data", "ps5-tools", "secure", "auth.json")), "auth file intact")
 
@@ -541,6 +553,11 @@ def ssh_tests(root, port, work, http_port):
     check(r.returncode == 0 and not os.path.exists(os.path.join(root, "data", "a")), "rm -r")
     r = ssh_exec(port, "rm -r /data")
     check(r.returncode == 1 and os.path.isdir(os.path.join(root, "data", "ps5-tools", "secure")), "rm -r over private refused")
+    for path in ("/data/ps5-tools/lossless/Lossless.dll", "/data/ps5-fg-ng/lsfg4.ngp"):
+        r = ssh_exec(port, "cat " + path)
+        check(r.returncode == 1 and b"PRIVATE-DATA" not in r.stdout, "ssh cat refused: " + path)
+        sftp(port, "get %s %s\n" % (path, os.path.join(work, "stolen.dll")), work)
+        check(not os.path.exists(os.path.join(work, "stolen.dll")), "sftp get refused: " + path)
     r = ssh_exec(port, "cat /data/ps5-tools/secure/auth.json")
     check(r.returncode == 1 and b"hash" not in r.stdout, "ssh cat private refused")
     r = ssh_exec(port, "cd ../../..; pwd; df; uptime; uname -a; echo hi there")
