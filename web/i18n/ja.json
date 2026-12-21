@@ -835,5 +835,9 @@
   "jobtype.lossless_convert": "Lossless Scaling のファイルを変換",
   "credit.role.lsfg_converter": "Lossless Scaling のファイルを本体上で変換（別途ダウンロード）",
   "credit.role.lsfg_compiler": "LSFG 変換ツールのシェーダーコンパイラー",
+  "time.soon": "まもなく",
+  "time.in_min": "{n} 分後",
+  "time.in_h": "{n} 時間後",
+  "time.in_d": "{n}日後",
   "lossless.no_converter": "変換ツールをダウンロードできませんでした。"
 }

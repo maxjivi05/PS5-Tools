@@ -835,5 +835,9 @@
   "jobtype.lossless_convert": "Converting the Lossless Scaling file",
   "credit.role.lsfg_converter": "Converts your Lossless Scaling file on the console, as a separate download",
   "credit.role.lsfg_compiler": "Shader compiler in the LSFG converter",
+  "time.soon": "Soon",
+  "time.in_min": "In {n} min",
+  "time.in_h": "In {n} h",
+  "time.in_d": "In {n} d",
   "lossless.no_converter": "The converter could not be downloaded."
 }

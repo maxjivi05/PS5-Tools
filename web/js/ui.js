@@ -397,10 +397,18 @@ const UI = (() => {
     return t(units[i], { n: i ? v.toFixed(1) : v });
   }
 
-  function when(ts) {
+  function until(ts) {
+    const s = ts - Math.floor(Date.now() / 1000);
+    if (s < 90) return t("time.soon");
+    if (s < 3600) return t("time.in_min", { n: Math.round(s / 60) });
+    if (s < 86400) return t("time.in_h", { n: Math.round(s / 3600) });
+    return t("time.in_d", { n: Math.round(s / 86400) });
+  }
+
+  function when(ts, future) {
     if (!ts) return t("common.never");
-    const d = new Date(ts * 1000);
-    return d.toLocaleString(I18N.lang);
+    if (document.documentElement.classList.contains("console")) return future ? until(ts) : ago(ts);
+    return new Date(ts * 1000).toLocaleString(I18N.lang);
   }
 
   function empty(message, iconName) {

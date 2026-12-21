@@ -164,6 +164,7 @@ test:
 	$(PYTHON) tests/e2e_changes.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_guard.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_setup.py build/host/ps5-tools
+	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
 
 upstream-status:
