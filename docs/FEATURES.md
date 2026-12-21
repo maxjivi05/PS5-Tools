@@ -45,6 +45,9 @@
   existing file is backed up first.
 - Each payload card has an **Autoload** switch that adds it to, or removes it from, the autoload list your console uses.
   Kernel payloads such as kstuff go first, and switching to another kstuff build swaps it in place.
+- Updating a payload also updates the copy your autoload list loads. A running background service is stopped and started
+  again on the new version straight away. A kernel payload such as kstuff can't be swapped while it is loaded, so the
+  app asks you to restart the console, and keeps asking until you do.
 - **Keep console awake** (Settings) stops rest mode during transfers by default. Choose **Always** to never let the
   console sleep, or **Off**.
 

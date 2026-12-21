@@ -310,7 +310,6 @@ function sourceCard(s, all, ctx, rerender, config) {
   const ghOff = s.experimental && !((ctx.status && ctx.status.github) || {}).linked;
   const badge = needsGh || ghOff ? { text: t("github.required"), kind: "warn" }
     : upd ? { text: t("payloads.update_available"), kind: "warn" }
-    : s.autoload_ready ? { text: t("payloads.autoload_ready"), kind: "warn" }
     : s.current || (consoleVersion(s) && s.latest) ? { text: t("payloads.up_to_date"), kind: "ok" } : null;
   const notes = s.notes ? el("details", { class: "notes" }, [el("summary", { text: t("payloads.notes") }), el("pre", { class: "code", text: s.notes })]) : null;
   const card = UI.card(s.group && all.filter(x => x.group === s.group).length > 1 ? s.group : s.name, [
@@ -427,9 +426,10 @@ async function update(s) {
 }
 
 function offerRestart(s, res) {
-  if (!res || res.changed === false || s.role !== "kernel") return null;
-  if (res.console_pending) return applyToLoader(s, res.console_pending);
-  return res.console_copy || res.autoload_synced || res.autoload_ready ? Flows.restart("console") : null;
+  if (!res || res.changed === false) return null;
+  if (res.reloaded) UI.toast(t("payloads.reloaded", { name: s.name }), "ok");
+  if (s.role === "kernel" && res.console_pending) return applyToLoader(s, res.console_pending);
+  return res.reboot || (s.role === "kernel" && res.console_copy) ? Flows.restart("console") : null;
 }
 
 async function applyToLoader(s, path) {

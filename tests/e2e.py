@@ -585,7 +585,8 @@ def runtime_checks(c, root, proc, elf):
              {"id": "ps5-tools", "name": "PS5-Tools", "type": "github", "repo": "maxjivi05/PS5-Tools", "asset": "ps5-tools.elf",
               "role": "daemon", "procs": ["ps5-tools.elf"]},
              {"id": "vip", "name": "VI-Patch", "type": "github", "repo": "test/vip", "asset": "*.elf", "role": "oneshot",
-              "config": "/data/vipatch/config.txt"}]
+              "config": "/data/vipatch/config.txt"},
+             {"id": "zsrv", "name": "zsrv", "type": "github", "repo": "test/zsrv", "asset": "*.elf", "role": "daemon", "procs": ["zsrv.elf"]}]
     keep = [x for x in srcs if x["id"] != "shadowmountplus"]
     for bad, why in (({"role": "weird"}, "unknown role"), ({"procs": ["a/b.elf"]}, "bad process name"), ({"ports": [70000]}, "bad port"),
                      ({"procs": ["a", "b", "c", "d", "e"]}, "too many procs"), ({"role": "files"}, "files role needs files kind")):
@@ -647,6 +648,19 @@ def runtime_checks(c, root, proc, elf):
     check(j["state"] == "done" and j["result"]["killed"] == 1 and open(sigs).read() == "4242 15\n4343 15\n4343 9\n",
           "SIGKILL after an ignored SIGTERM %s" % j)
     check("4343" not in open(plist).read() and "77 other.elf" in open(plist).read(), "only the target process removed")
+    GH.extra["zsrv"] = ("z1", "zsrv.elf", elf_blob("zsrv1"))
+    asked = c.get("/api/payloads")["restart"]["console"]
+    j = c.job("/api/payloads/update", {"id": "zsrv"})
+    check(j["state"] == "done" and not j["result"]["reloaded"] and not j["result"]["reboot"], "update of a stopped service needs no restart %s" % j)
+    check(c.get("/api/payloads")["restart"]["console"] is asked, "no console restart asked for a stopped service")
+    write(plist, open(plist).read() + "5151 zsrv.elf\n")
+    n = len(elf.received)
+    GH.extra["zsrv"] = ("z2", "zsrv.elf", elf_blob("zsrv2"))
+    j = c.job("/api/payloads/update", {"id": "zsrv"})
+    check(j["state"] == "done" and j["result"]["reloaded"] and not j["result"]["reboot"], "running service restarted on update %s" % j)
+    check("5151 15" in open(sigs).read() and elf_blob("zsrv2") in elf.received[n:],
+          "old service process stopped and the update started")
+    check(c.get("/api/payloads")["restart"]["console"] is asked, "live restart needs no console restart")
     os.remove(plist)
     os.remove(sigs)
 
@@ -1350,8 +1364,8 @@ def main():
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_synced"] is False and j["result"]["autoload_ready"], "kernel update marked ready %s" % j)
-        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "autoloader keeps last known good kernel payload")
+        check(j["state"] == "done" and j["result"]["autoload_synced"] is True and j["result"]["reboot"], "kernel update asks for a console restart %s" % j)
+        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == new, "kernel update written to the autoloader")
         check(len([n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]) == 1, "unchanged autoload.txt not rewritten")
         j = c.job("/api/autoload/self")
         check(j["state"] == "done" and j["result"]["added"] is False, "self already listed %s" % j)
@@ -1427,8 +1441,8 @@ def main():
                 os.remove(os.path.join(al, n))
         open(os.path.join(al, "autoload.txt"), "w").write(kept)
         j = c.job("/api/payloads/rollback", {"id": "kstuff"})
-        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == data1,
-              "autoloader copy untouched by a rollback")
+        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == elf_blob("v3.00") and j["result"]["reboot"],
+              "rollback written to the autoloader and asks for a console restart %s" % j)
         p = c.source("kstuff")
         check(p["pinned"] and p["current"]["version"] == "v3.00", "rollback pins the source")
         srcs = c.get("/api/payloads")["sources"]

@@ -80,7 +80,6 @@ typedef struct {
     int auto_update;
     int pinned;
     int kernel;
-    int autoload_ready;
     char role[8];
     char procs[MAX_PROCS][PROC_NAME_MAX];
     int nprocs;
@@ -1140,8 +1139,7 @@ static void source_json(sbuf *b, const pl_source *s, int with_state, const plat_
         sb_puts(b, ",\"latest_date\":");
         sb_json_str(b, s->latest_date);
         sb_printf(b, ",\"latest_experimental\":%s", s->latest_actions ? "true" : "false");
-        sb_printf(b, ",\"pinned\":%s,\"autoload_ready\":%s", s->pinned ? "true" : "false",
-                  s->autoload_ready ? "true" : "false");
+        sb_printf(b, ",\"pinned\":%s", s->pinned ? "true" : "false");
         sb_printf(b, ",\"needs_github\":%s,\"loadable\":%s", strcmp(s->type, "actions") == 0 && !github_linked() ? "true" : "false",
                   strcmp(s->kind, "files") != 0 ? "true" : "false");
         sb_printf(b, ",\"latest_size\":%lld,\"checked\":%lld,\"check_error\":", (long long)s->latest_size,
@@ -1323,7 +1321,6 @@ int payloads_set_sources(const jval *arr, char *err, size_t cap)
                 tmp[i].latest_actions = tmp[i].experimental == g_src[k].experimental ? g_src[k].latest_actions : 0;
                 tmp[i].latest_size = g_src[k].latest_size;
                 tmp[i].checked = g_src[k].checked;
-                tmp[i].autoload_ready = g_src[k].autoload_ready;
             }
     }
     memcpy(g_src, tmp, sizeof(pl_source) * (size_t)n);
@@ -1395,6 +1392,9 @@ static void elfldr_seen_locked(int up)
 static void sweep_dir(const char *id, const pl_version *cur, const pl_version *prev);
 
 static int autoload_sync(const char *id);
+static int reload_live(const pl_source *s, job *j);
+static int same_boot(int64_t a, int64_t b);
+static int restart_pending_saved(void);
 static int autoload_override(char *out, size_t cap);
 typedef struct {
     char entry[24];
@@ -1437,23 +1437,11 @@ static void self_autoload_refresh(void)
     pldmgr_refresh(src, fname);
 }
 
-static int autoload_after_change(const pl_source *s, int *ready)
+static int autoload_after_change(const pl_source *s)
 {
-    *ready = 0;
     if (strcmp(s->id, SELF_ID) == 0)
         self_autoload_refresh();
-    if (!s->kernel)
-        return autoload_sync(s->id);
-    if (!autoload_listed(s->id))
-        return 0;
-    *ready = 1;
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < g_nsrc; i++)
-        if (strcmp(g_src[i].id, s->id) == 0)
-            g_src[i].autoload_ready = 1;
-    pthread_mutex_unlock(&g_lock);
-    log_msg("autoload: %s updated, autoload copy kept until it is written again", s->id);
-    return 0;
+    return autoload_sync(s->id);
 }
 
 static int probe_elfldr(void)
@@ -1593,6 +1581,7 @@ int payloads_init(void)
     }
     for (int i = 0; i < g_nsrc; i++)
         load_meta_locked(&g_src[i]);
+    g_restart_console = restart_pending_saved();
     int merged = merge_defaults_locked(n > 0);
     int first = self_auto_once_locked();
     if ((merged || (first & 1)) && save_sources_locked() != 0)
@@ -2647,15 +2636,46 @@ static int place_on_console(const pl_source *s, const char *file, int force, cha
     return 1;
 }
 
+static void restart_path(char *out, size_t cap)
+{
+    config_path(out, cap, "restart-pending.json");
+}
+
 static void mark_restart(const char *id)
 {
+    int console = strcmp(id, SELF_ID) != 0;
     pthread_mutex_lock(&g_lock);
-    if (strcmp(id, SELF_ID) == 0)
-        g_restart_self = 1;
-    else
+    if (console)
         g_restart_console = 1;
+    else
+        g_restart_self = 1;
     pthread_mutex_unlock(&g_lock);
+    int64_t boot = plat_boot_time();
+    if (console && boot > 0) {
+        char path[PS5T_PATH_MAX], text[48];
+        restart_path(path, sizeof(path));
+        int n = snprintf(text, sizeof(text), "{\"boot\":%lld}", (long long)boot);
+        if (fs_write_atomic(path, text, (size_t)n, 0644) != 0)
+            log_msg("payloads: restart notice not saved");
+    }
     changes_bump(CH_PAYLOADS);
+}
+
+static int restart_pending_saved(void)
+{
+    char path[PS5T_PATH_MAX];
+    restart_path(path, sizeof(path));
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 4096) != 0)
+        return 0;
+    jval *o = json_parse(text, len);
+    free(text);
+    int same = same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time());
+    json_free(o);
+    if (!same)
+        unlink(path);
+    return same;
 }
 
 static int pin_for(const char *id, const char *want, const char *resolved, job *j)
@@ -2775,15 +2795,15 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     }
     store_versions(s.id, &nv, &pv, pinned);
     sweep_dir(s.id, &nv, &pv);
-    int ready = 0;
-    int synced = autoload_after_change(&s, &ready);
+    int synced = autoload_after_change(&s);
     int self = strcmp(s.id, SELF_ID) == 0;
     char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
     int swapped = place_on_console(&s, fin, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    if (self || swapped || synced || ready || autoload_listed(s.id))
+    int live = self ? 0 : reload_live(&s, j);
+    if (self || swapped || live < 0)
         mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"autoload_ready\":%s,\"console_copy\":", self ? "self" : "console",
-              synced ? "true" : "false", ready ? "true" : "false");
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"console_copy\":", self ? "self" : "console",
+              synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false");
     sb_json_str(res, placed_at);
     sb_puts(res, ",\"console_pending\":");
     sb_json_str(res, pending);
@@ -3068,13 +3088,15 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     }
     store_versions(s.id, &nc, &np, 1);
     sweep_dir(s.id, &nc, &np);
-    int ready = 0;
-    int synced = autoload_after_change(&s, &ready);
+    int synced = autoload_after_change(&s);
+    int self = strcmp(s.id, SELF_ID) == 0;
     char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    place_on_console(&s, b, 0, placed_at, sizeof(placed_at), pending, sizeof(pending));
-    mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"autoload_ready\":%s,\"console_copy\":",
-              strcmp(s.id, SELF_ID) == 0 ? "self" : "console", synced ? "true" : "false", ready ? "true" : "false");
+    int swapped = place_on_console(&s, b, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
+    int live = self ? 0 : reload_live(&s, j);
+    if (self || swapped || live < 0)
+        mark_restart(s.id);
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"console_copy\":",
+              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false");
     sb_json_str(res, placed_at);
     sb_puts(res, ",\"console_pending\":");
     sb_json_str(res, pending);
@@ -3605,9 +3627,7 @@ static int build_autoload(sbuf *out, int copy, char *err, size_t cap)
         if (copy) {
             char dst[PS5T_PATH_MAX];
             snprintf(dst, sizeof(dst), "%s/%s", dir, fname);
-            pl_source ks;
-            int keep = copy == 2 && fs_is_file(dst) && get_source(c.autoload[i].id, &ks) == 0 && ks.kernel;
-            if (!keep && strcmp(src, dst) != 0 && fs_copy(src, dst, 0644) != 0) {
+            if (strcmp(src, dst) != 0 && fs_copy(src, dst, 0644) != 0) {
                 str_copy(err, cap, "error.io");
                 return -1;
             }
@@ -3673,7 +3693,7 @@ static int autoload_sync(const char *id)
     char err[64];
     sbuf text;
     sb_init(&text);
-    int ok = build_autoload(&text, 2, err, sizeof(err)) == 0;
+    int ok = build_autoload(&text, 1, err, sizeof(err)) == 0;
     if (ok && (len != text.len || memcmp(old, text.p, len) != 0))
         ok = fs_write_atomic(path, text.p, text.len, 0644) == 0 &&
              fs_write_atomic(managed, text.p, text.len, 0644) == 0;
@@ -3734,8 +3754,6 @@ static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         sb_putc(res, '}');
         pthread_mutex_lock(&g_lock);
         g_autoload_written = now_unix();
-        for (int i = 0; i < g_nsrc; i++)
-            g_src[i].autoload_ready = 0;
         pthread_mutex_unlock(&g_lock);
         i18n_notify("notify.autoload_written", NULL, 0);
     } else {
@@ -4432,6 +4450,73 @@ static int wait_gone(const pl_source *s, const int *pids, int n, int polls)
     return 1;
 }
 
+static int stop_source(const pl_source *s, job *j, int *stopped, int *killed_out, char *err, size_t cap)
+{
+    int pids[64];
+    int n = source_pids(s, pids, 64);
+    if (n < 0) {
+        str_copy(err, cap, "error.process_list");
+        return -1;
+    }
+    if (n == 0) {
+        str_copy(err, cap, "error.not_running");
+        return -1;
+    }
+    int self = (int)getpid();
+    for (int i = 0; i < n; i++)
+        if (pids[i] <= 1 || pids[i] == self) {
+            str_copy(err, cap, "error.stop_refused");
+            return -1;
+        }
+    job_progress(j, 30, "job.stopping", s->name);
+    for (int i = 0; i < n; i++)
+        if (plat_proc_signal(pids[i], SIGTERM) != 0)
+            log_msg("payloads: SIGTERM to %d failed", pids[i]);
+    int killed = 0;
+    if (wait_gone(s, pids, n, STOP_POLLS)) {
+        int now[64];
+        int nn = source_pids(s, now, 64);
+        for (int i = 0; i < n && nn > 0; i++)
+            if (pid_alive(now, nn, pids[i]) && pids[i] > 1 && pids[i] != self && plat_proc_signal(pids[i], SIGKILL) == 0)
+                killed++;
+        job_progress(j, 80, "job.stopping", s->name);
+        if (wait_gone(s, pids, n, STOP_POLLS)) {
+            str_copy(err, cap, "error.stop_failed");
+            return -1;
+        }
+    }
+    *stopped = n;
+    *killed_out = killed;
+    return 0;
+}
+
+static int reload_live(const pl_source *s, job *j)
+{
+    if (s->kernel) {
+        char fam[32];
+        family_of(s, fam, sizeof(fam));
+        return (fam[0] && kload_seen(fam)) || autoload_listed(s->id) ? -1 : 0;
+    }
+    if (!is_role(s, "daemon") || s->nprocs == 0)
+        return autoload_listed(s->id) ? -1 : 0;
+    int pids[64];
+    int n = source_pids(s, pids, 64);
+    if (n == 0)
+        return 0;
+    if (n < 0 || !stoppable(s))
+        return -1;
+    char file[PS5T_PATH_MAX], e[64] = "";
+    int stopped = 0, killed = 0;
+    if (payloads_file(s->id, file, sizeof(file)) != 0 || stop_source(s, j, &stopped, &killed, e, sizeof(e)) != 0 ||
+        launch_file(file, j, e, sizeof(e)) != 0) {
+        log_msg("payloads: %s could not be restarted (%s)", s->id, e[0] ? e : "error.io");
+        return -1;
+    }
+    note_launch(s->id);
+    log_msg("payloads: %s restarted with the update", s->id);
+    return 1;
+}
+
 static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     const char *id = arg;
@@ -4452,39 +4537,9 @@ static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.stop_refused");
         return -1;
     }
-    int pids[64];
-    int n = source_pids(&s, pids, 64);
-    if (n < 0) {
-        str_copy(err, cap, "error.process_list");
+    int n = 0, killed = 0;
+    if (stop_source(&s, j, &n, &killed, err, cap) != 0)
         return -1;
-    }
-    if (n == 0) {
-        str_copy(err, cap, "error.not_running");
-        return -1;
-    }
-    int self = (int)getpid();
-    for (int i = 0; i < n; i++)
-        if (pids[i] <= 1 || pids[i] == self) {
-            str_copy(err, cap, "error.stop_refused");
-            return -1;
-        }
-    job_progress(j, 30, "job.stopping", s.name);
-    for (int i = 0; i < n; i++)
-        if (plat_proc_signal(pids[i], SIGTERM) != 0)
-            log_msg("payloads: SIGTERM to %d failed", pids[i]);
-    int killed = 0;
-    if (wait_gone(&s, pids, n, STOP_POLLS)) {
-        int now[64];
-        int nn = source_pids(&s, now, 64);
-        for (int i = 0; i < n && nn > 0; i++)
-            if (pid_alive(now, nn, pids[i]) && pids[i] > 1 && pids[i] != self && plat_proc_signal(pids[i], SIGKILL) == 0)
-                killed++;
-        job_progress(j, 80, "job.stopping", s.name);
-        if (wait_gone(&s, pids, n, STOP_POLLS)) {
-            str_copy(err, cap, "error.stop_failed");
-            return -1;
-        }
-    }
     sb_printf(res, "{\"stopped\":%d,\"killed\":%d}", n, killed);
     i18n_arg args[] = {{"name", s.name}};
     i18n_notify("notify.payload_stopped", args, 1);

@@ -235,11 +235,11 @@ def main():
         check(rec["sent"] == ["kstuff"] and rec["boot"] > 0, "load recorded with boot time %s" % rec)
         GH.version = "v1.01"
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_ready"] and not j["result"]["autoload_synced"], "update ready %s" % j)
-        check(read(al) == v1, "autoload keeps last known good kernel payload")
-        check(c.source("kstuff")["autoload_ready"], "source marked update ready")
-        check(c.job("/api/autoload/setup")["state"] == "done" and read(al) == elf_blob("v1.01"), "explicit apply replaces copy")
-        check(not c.source("kstuff")["autoload_ready"], "ready flag cleared")
+        check(j["state"] == "done" and j["result"]["autoload_synced"] and j["result"]["reboot"] and not j["result"]["reloaded"],
+              "loaded kernel update asks for a console restart %s" % j)
+        check(read(al) == elf_blob("v1.01"), "kernel update written to the autoloader")
+        check(c.get("/api/payloads")["restart"]["console"] is True, "console restart notice shown")
+        check(json.load(open(os.path.join(cfgdir, "restart-pending.json")))["boot"] > 0, "console restart notice saved for this boot")
 
         code, r = c.post("/api/cloud/link")
         for _ in range(50):
