@@ -809,7 +809,7 @@
   "framegen.need_4k": "Set the console's output to the pack's resolution, normally 4K.",
   "framegen.need_motion": "In the game, set Generator to MOTION in FGNG Settings.",
   "credit.role.lossless_reader": "Reference for reading LSFG shaders from Lossless.dll",
-  "payloads.held": "Update not in autoload",
+  "payloads.held": "On hold",
   "payloads.held_info": "Autoload keeps the previous version. To switch, turn Autoload off, restart the console, load the update by hand once, then turn Autoload on again.",
   "payloads.held_use": "Use the update now",
   "lossless.reason_no_pack": "The lsfg4.ngp pack is missing. Make it on a PC from your own Lossless.dll with FGNG's kit, then import it under Lossless Scaling file.",
