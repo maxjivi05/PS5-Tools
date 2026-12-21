@@ -105,6 +105,8 @@ button:disabled { opacity: .45; }
 
 body.jb { justify-content: flex-start; padding-top: 6vh; }
 
+.chain-done { position: fixed; top: 6vh; left: 50%; transform: translateX(-50%); z-index: 2147483647; }
+
 #console {
   width: min(1100px, 94vw);
   height: 46vh;

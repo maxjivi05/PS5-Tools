@@ -329,6 +329,15 @@ static int build_defaults(pl_source *list)
     s = add_default(list, &n, "kstuff-dr", "kstuff-lite dr (drakmor)", "github", "drakmor/kstuff-lite", "kstuff*.elf", 1);
     if (s)
         str_copy(s->group, sizeof(s->group), "kstuff");
+    s = add_default(list, &n, "kstuff-ng-notf", "Kstuff NG no-TF for 14.00/14.10 (test build)", "url", "", "", 0);
+    if (s) {
+        str_copy(s->url, sizeof(s->url),
+                 "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"
+                 "artifacts/kstuff/kstuff-ng-14.10-notf-fpkgp2.elf");
+        str_copy(s->group, sizeof(s->group), "kstuff");
+        s->kernel = 1;
+        settle_role(s);
+    }
     s = add_default(list, &n, "etahen", "etaHEN", "github", "etaHEN/etaHEN", "etaHEN*.bin", 0);
     if (s)
         str_copy(s->member, sizeof(s->member), "etaHEN*.bin");

@@ -132,6 +132,8 @@ void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out
         int keep = !known || !offsets_line(m + i, ll, &name, &nlen) || (nlen == strlen(want) && memcmp(name, want, nlen) == 0);
         if (keep && known && legacy && line_has(m + i, ll, "/m14/"))
             keep = 0;
+        if (keep && known && strcmp(fw, "14.10") != 0 && line_has(m + i, ll, "/tlg/"))
+            keep = 0;
         if (keep) {
             sb_putn(out, m + i, ll);
             if (known && line_no == 1)

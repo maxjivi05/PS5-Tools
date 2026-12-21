@@ -315,10 +315,24 @@
     "role": "credit.role.save_user_id"
   },
   {
-    "name": "PS5 Galberik Userland",
+    "name": "Kraken Jailbreak",
     "author": "MotoSquid (Andrew-dll)",
-    "url": "https://github.com/MotoSquid/PS5-14.00-Debug-Menu",
+    "url": "https://github.com/MotoSquid/PS5-Kraken-Jailbreak",
     "license": "MIT",
     "role": "credit.role.launcher14"
+  },
+  {
+    "name": "TLG's Jailbreak",
+    "author": "thelogicalgate",
+    "url": "https://github.com/thelogicalgate/PS5-TLG-Jailbreak",
+    "license": "MIT",
+    "role": "credit.role.launcher1410"
+  },
+  {
+    "name": "kstuff-ng no-TF (feat/14.00-no-tf)",
+    "author": "mja00, EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko",
+    "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
   }
 ]

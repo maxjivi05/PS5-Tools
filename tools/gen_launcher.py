@@ -10,6 +10,15 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
 GALBERIK = os.path.join(ROOT, "third_party", "ps5-galberik", "document", "en", "ps5")
+TLG = os.path.join(ROOT, "third_party", "tlg-jailbreak", "work", "TLG-Tile", "page", "app", "1.1.0", "m14")
+CHAIN_LOADER = re.compile(
+    r"\(function \(\) \{(\s*const script = document\.createElement\('script'\);\s*script\.src = 'src/main\.js)(?:\?v=' \+ Date\.now\(\))?'?;"
+    r"(\s*script\.async = false;\s*document\.body\.appendChild\(script\);\s*)\}\)\(\);")
+KRAKEN_PAGE = [
+    (r"window\.AUTO_JAILBREAK = q\.get\('auto'\) === '1';", "window.AUTO_JAILBREAK = true;", 1),
+    (r"window\.HEN_AUTO_LOAD = q\.get\('auto_hen'\) === '1' \|\| q\.get\('auto'\) === '1';", "window.HEN_AUTO_LOAD = false;", 1),
+]
+TLG_HEN = re.compile(r"(async function launchHen\(\) \{\n.*?TCP 9021 listener did not come up'\);\n).*?\n\}\n", re.S)
 GALBERIK_FILES = (
     "src/main.js", "src/core.js", "src/userland.js", "src/firmware/impl.js",
     "src/firmware/offsets/14.00.js", "src/firmware/offsets/14.10.js",
@@ -23,6 +32,7 @@ GALBERIK_REWRITES = {
         (r"\?v=\$\{CACHE_TAG\}`", "`", 1),
         (r"\?v=' \+ Date\.now\(\)\)", "')", 8),
         (r"\?v=\$\{Date\.now\(\)\}`\)", "`)", 2),
+        (r"/hen/status\?t=' \+ Date\.now\(\)", "/hen/status'", 1),
     ],
     "src/native/boot.js": [(r"\?v=\$\{Date\.now\(\)\}_\$\{attempt\}`", "`", 1)],
     "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
@@ -33,6 +43,7 @@ RETIRED = ("firmware.js", "rop.js", "webkit.js", "socket_test.js", "lua-vm.js", 
 METHODS = [
     {"id": "relapse", "name": "Relapse", "min": 3.00, "max": 13.60, "payload": "payloads/relapse.js"},
     {"id": "galberik", "name": "Galberik", "min": 14.00, "max": 14.10, "experimental": True, "page": "m14/index.html"},
+    {"id": "tlg", "name": "TLG", "min": 14.10, "max": 14.10, "experimental": True, "page": "tlg/index.html"},
 ]
 
 
@@ -57,6 +68,46 @@ def copy_galberik(dst):
         with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
     copy(os.path.join(ROOT, "third_party", "ps5-galberik", "LICENSE"), os.path.join(dst, "LICENSE"))
+    copy(os.path.join(GALBERIK, "assets", "kraken-banner.jpg"), os.path.join(dst, "assets", "kraken-banner.jpg"))
+    page = read(os.path.join(GALBERIK, "index.html"))
+    for pattern, repl, want in KRAKEN_PAGE:
+        page, n = re.subn(pattern, lambda m: repl, page)
+        if n != want:
+            raise SystemExit("gen_launcher: index.html: expected %d of %s, found %d" % (want, pattern, n))
+    write(os.path.join(dst, "index.html"), chain_page(page, "Kraken index.html"))
+
+
+def chain_page(page, what):
+    page, n = CHAIN_LOADER.subn(lambda m: "window.PS5T_CHAIN = function () {" + m.group(1) + "';" + m.group(2) + "};", page)
+    if n != 1:
+        raise SystemExit("gen_launcher: %s: main.js loader not found" % what)
+    hand_off = '<script src="/app/i18n.js"></script><script src="/app/net.js"></script><script src="./chain.js"></script>\n'
+    if page.count("</body>") != 1:
+        raise SystemExit("gen_launcher: %s: no single </body>" % what)
+    return page.replace("</body>", hand_off + "</body>")
+
+
+def copy_tlg(dst):
+    if not os.path.isfile(os.path.join(TLG, "src", "poc", "offline.js")):
+        raise SystemExit("gen_launcher: run git submodule update --init third_party/tlg-jailbreak")
+    copy_tree(TLG, dst)
+    offline = os.path.join(dst, "src", "poc", "offline.js")
+    text, n = TLG_HEN.subn(lambda m: m.group(1) + "  tlgLog('[OK] ELF loader is up');\n}\n", read(offline))
+    if n != 1:
+        raise SystemExit("gen_launcher: offline.js: launchHen not found")
+    write(offline, text)
+    write(os.path.join(dst, "index.html"), chain_page(read(os.path.join(TLG, "index.html")), "TLG index.html"))
+
+
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
 
 
 def copy_tree(src, dst):
@@ -150,8 +201,9 @@ def main():
         if "payload" in m:
             copy(os.path.join(LOADER, m["payload"]), os.path.join(ver_dir, m["payload"]))
     copy_galberik(os.path.join(ver_dir, "m14"))
-    copy(os.path.join(src, "m14.html"), os.path.join(ver_dir, "m14", "index.html"))
-    copy(os.path.join(src, "m14.js"), os.path.join(ver_dir, "m14", "m14.js"))
+    copy(os.path.join(src, "chain.js"), os.path.join(ver_dir, "m14", "chain.js"))
+    copy_tlg(os.path.join(ver_dir, "tlg"))
+    copy(os.path.join(src, "chain.js"), os.path.join(ver_dir, "tlg", "chain.js"))
     copy(os.path.join(src, "launch.js"), os.path.join(ver_dir, "payloads", "launch.js"))
     copy(os.path.join(src, "jailbreak.html"), os.path.join(ver_dir, "jailbreak.html"))
     copy(os.path.join(src, "jailbreak.js"), os.path.join(ver_dir, "jailbreak.js"))

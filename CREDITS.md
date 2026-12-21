@@ -15,9 +15,11 @@ About.
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
+| Kraken Jailbreak | MotoSquid (Andrew-dll) | Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled) | MIT | <https://github.com/MotoSquid/PS5-Kraken-Jailbreak> |
 | kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
 | kstuff-lite (dr builds) | drakmor | Default download source | Not stated | <https://github.com/drakmor/kstuff-lite> |
 | kstuff-ng | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-ng> |
+| kstuff-ng no-TF (feat/14.00-no-tf) | mja00, EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko | Default download source | GPL-3.0 | <https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf> |
 | kstuff-ng-p2k | Pharaoh2k | Default download source | GPL-3.0 | <https://github.com/Pharaoh2k/kstuff-ng-p2k> |
 | libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
 | libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
@@ -28,7 +30,6 @@ About.
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
-| PS5 Galberik Userland | MotoSquid (Andrew-dll) | Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled) | MIT | <https://github.com/MotoSquid/PS5-14.00-Debug-Menu> |
 | PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
@@ -42,6 +43,7 @@ About.
 | QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
 | Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
+| TLG's Jailbreak | thelogicalgate | Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled) | MIT | <https://github.com/thelogicalgate/PS5-TLG-Jailbreak> |
 | websrv | ps5-payload-dev | Homebrew launcher | GPL-3.0 | <https://github.com/ps5-payload-dev/websrv> |
 | WireGuard | WireGuard LLC | Remote access protocol | MIT | <https://git.zx2c4.com/wireguard-go> |
 | Wobkot | ufm42 | WebKit exploit and Relapse runtime (bundled) | MIT | <https://github.com/ufm42/wobkot> |
@@ -53,7 +55,8 @@ About.
 | zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
 
 The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
-without a network. On firmware 14.00 and 14.10 it uses PS5 Galberik Userland and its stock elfldr v0.28 instead.
+without a network. On firmware 14.00 and 14.10 it uses the Kraken Jailbreak chain and its stock elfldr v0.28 instead,
+and on 14.10 it also offers TLG's Jailbreak as a second chain.
 Every other payload is downloaded on the console from the sources you choose. See
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
