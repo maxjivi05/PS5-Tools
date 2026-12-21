@@ -1,4 +1,5 @@
 #include "lossless.h"
+#include "lossless_convert.h"
 #include "lossless_file.h"
 #include "../core/changes.h"
 #include "../core/fspolicy.h"
@@ -29,6 +30,7 @@ typedef struct {
     int n;
     int lsfg3;
     int lsfg4;
+    unsigned models;
     const char *reason;
 } lossless_all;
 
@@ -79,12 +81,14 @@ static void all_locked(lossless_all *a)
         a->files[a->n++] = d;
         a->lsfg3 |= d->dll.lsfg3;
         a->lsfg4 |= d->dll.lsfg4;
+        a->models |= (d->dll.convert3 ? 1u << LSFG_31_FAST | 1u << LSFG_31 : 0) | (d->dll.convert4 ? 1u << LSFG_4 : 0);
     }
     char path[PS5T_PATH_MAX];
     ps5t_path(path, sizeof(path), LOSSLESS_PACK);
     int fd = fs_open_regular(path, O_RDONLY | O_NOFOLLOW, 0);
     if (fd < 0) {
-        a->reason = errno != ENOENT && errno != ENOTDIR ? "lossless.reason_pack" : a->n ? "lossless.reason_convert" : "lossless.reason_missing";
+        a->reason = errno != ENOENT && errno != ENOTDIR ? "lossless.reason_pack" : a->models ? lossless_convert_reason()
+                    : a->n ? "lossless.reason_convert" : "lossless.reason_missing";
         return;
     }
     a->reason = lossless_pack_ok(fd) ? NULL : "lossless.reason_pack";
@@ -97,7 +101,48 @@ const char *lossless_blocked(void)
     pthread_mutex_lock(&g_lock);
     all_locked(&a);
     pthread_mutex_unlock(&g_lock);
-    return !a.reason || strcmp(a.reason, "lossless.reason_pack") == 0 ? a.reason : "lossless.reason_no_pack";
+    int shown = !a.reason || strcmp(a.reason, "lossless.reason_pack") == 0 || strcmp(a.reason, "lossless.reason_converting") == 0;
+    return shown ? a.reason : "lossless.reason_no_pack";
+}
+
+unsigned lossless_models(void)
+{
+    lossless_all a;
+    pthread_mutex_lock(&g_lock);
+    all_locked(&a);
+    pthread_mutex_unlock(&g_lock);
+    return a.models;
+}
+
+const char *lossless_source(int model, char sha[65])
+{
+    const char *name = NULL;
+    sha[0] = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = LOSSLESS_KINDS - 1; i >= 0 && !name; i--) {
+        const dll_state *d = dll_locked(i);
+        if (!d || !(model == LSFG_4 ? d->dll.convert4 : d->dll.convert3))
+            continue;
+        name = lossless_name(i);
+        str_copy(sha, 65, d->sha256);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return name;
+}
+
+int lossless_pack_sha(char sha[65])
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), LOSSLESS_PACK);
+    sha[0] = 0;
+    int fd = fs_open_regular(path, O_RDONLY | O_NOFOLLOW, 0);
+    if (fd < 0)
+        return 0;
+    int ok = lossless_pack_ok(fd) && sha256_file_hex(path, sha) == 0;
+    close(fd);
+    if (!ok)
+        sha[0] = 0;
+    return ok;
 }
 
 static void file_json(sbuf *b, const dll_state *d)
@@ -112,6 +157,7 @@ static void reply(http_ctx *c)
 {
     lossless_all a;
     sbuf b;
+    char pack[65] = "";
     sb_init(&b);
     pthread_mutex_lock(&g_lock);
     all_locked(&a);
@@ -128,7 +174,11 @@ static void reply(http_ctx *c)
         file_json(&b, a.files[i]);
         sb_putc(&b, '}');
     }
-    sb_puts(&b, "]}");
+    sb_puts(&b, "],\"convert\":");
+    if (!a.reason)
+        lossless_pack_sha(pack);
+    lossless_convert_json(&b, a.models, pack);
+    sb_putc(&b, '}');
     pthread_mutex_unlock(&g_lock);
     http_json(c, 200, &b);
     sb_free(&b);
@@ -175,6 +225,27 @@ static const char *place(const char *tmp, const char *dst, mode_t mode)
     return NULL;
 }
 
+static const char *place_pack(const char *tmp)
+{
+    char dst[PS5T_PATH_MAX];
+    ps5t_path(dst, sizeof(dst), LOSSLESS_PACK);
+    return pack_dir() != 0 ? "lossless.write_failed" : place(tmp, dst, 0644);
+}
+
+const char *lossless_take_pack(const char *tmp, unsigned order, char sha[65])
+{
+    int fd = fs_open_regular(tmp, O_RDONLY | O_NOFOLLOW, 0);
+    int ok = fd >= 0 && lossless_pack_ok(fd) && lossless_pack_sized(fd, LOSSLESS_PACK_W, LOSSLESS_PACK_H) && sha256_file_hex(tmp, sha) == 0;
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        return "lossless.convert_bad";
+    pthread_mutex_lock(&g_lock);
+    const char *why = lossless_convert_wanted(order) ? place_pack(tmp) : "error.cancelled";
+    pthread_mutex_unlock(&g_lock);
+    return why;
+}
+
 static const char *accept_file(const char *tmp)
 {
     int fd = fs_open_regular(tmp, O_RDONLY | O_NOFOLLOW, 0);
@@ -186,14 +257,19 @@ static const char *accept_file(const char *tmp)
     close(fd);
     if (why)
         return why;
-    char dst[PS5T_PATH_MAX];
     if (pack)
-        ps5t_path(dst, sizeof(dst), LOSSLESS_PACK);
-    else
-        dll_path(dll.kind, dst, sizeof(dst));
+        lossless_convert_forget(0);
     pthread_mutex_lock(&g_lock);
-    why = pack && pack_dir() != 0 ? "lossless.write_failed" : place(tmp, dst, pack ? 0644 : 0600);
+    if (pack) {
+        why = place_pack(tmp);
+    } else {
+        char dst[PS5T_PATH_MAX];
+        dll_path(dll.kind, dst, sizeof(dst));
+        why = place(tmp, dst, 0600);
+    }
     pthread_mutex_unlock(&g_lock);
+    if (!why && !pack)
+        lossless_convert_imported(lossless_models());
     return why;
 }
 
@@ -253,9 +329,10 @@ void h_lossless_delete(http_ctx *c)
     char dir[PS5T_PATH_MAX], pack[PS5T_PATH_MAX];
     ps5t_path(dir, sizeof(dir), LOSSLESS_DIR);
     ps5t_path(pack, sizeof(pack), LOSSLESS_PACK);
+    lossless_convert_forget(1);
     pthread_mutex_lock(&g_lock);
     struct stat st;
-    int failed = lstat(dir, &st) == 0 && fs_remove_tree(dir) != 0;
+    int failed = lstat(dir, &st) == 0 && fs_remove_tree(dir) != 0 && fs_remove_tree(dir) != 0;
     if (unlink(pack) != 0 && errno != ENOENT && errno != ENOTDIR)
         failed = 1;
     pthread_mutex_unlock(&g_lock);

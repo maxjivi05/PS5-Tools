@@ -2214,6 +2214,30 @@ static int download(const pl_source *s, const char *tmp, job *j, char *err, size
     return 0;
 }
 
+int payloads_fetch(job *j, const char *url, const char *sha, const char *dst, char *err, size_t cap)
+{
+    char tmp[PS5T_PATH_MAX], got[65];
+    pl_source *s = calloc(1, sizeof(*s));
+    if (!s) {
+        str_copy(err, cap, "error.out_of_memory");
+        return -1;
+    }
+    snprintf(tmp, sizeof(tmp), "%s.part", dst);
+    str_copy(s->type, sizeof(s->type), "url");
+    str_copy(s->latest_url, sizeof(s->latest_url), url);
+    job_progress(j, 20, "job.downloading", NULL);
+    int rc = download(s, tmp, j, err, cap);
+    free(s);
+    if (rc != 0)
+        return -1;
+    int same = sha256_file_hex(tmp, got) == 0 && strcasecmp(got, sha) == 0;
+    if (same && fs_rename(tmp, dst) == 0)
+        return 0;
+    unlink(tmp);
+    str_copy(err, cap, same ? "error.io" : "error.checksum_mismatch");
+    return -1;
+}
+
 static int is_elf(const char *path)
 {
     unsigned char m[4] = {0};
@@ -3312,7 +3336,7 @@ static int spawn_by_path(const char *real)
     return ok && strncmp(reply, "HTTP/1.1 200", 12) == 0 ? 0 : -1;
 }
 
-static int launch_file(const char *real, job *j, char *err, size_t cap)
+int payloads_run_file(const char *real, job *j, char *err, size_t cap)
 {
     if (spawn_by_path(real) == 0)
         return 0;
@@ -4592,7 +4616,7 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
         }
         if (family)
             guard_loading(file, "autoload");
-        if (launch_file(file, j, e, sizeof(e)) != 0) {
+        if (payloads_run_file(file, j, e, sizeof(e)) != 0) {
             if (family)
                 guard_load_failed(file);
             log_msg("autoload: %s failed (%s)", virt, e);
@@ -4776,7 +4800,7 @@ static int reload_live(const pl_source *s, job *j)
         return -1;
     int stopped = 0, killed = 0;
     if (payloads_file(s->id, file, sizeof(file)) != 0 || stop_source(s, j, &stopped, &killed, e, sizeof(e)) != 0 ||
-        launch_file(file, j, e, sizeof(e)) != 0) {
+        payloads_run_file(file, j, e, sizeof(e)) != 0) {
         log_msg("payloads: %s could not be restarted (%s)", s->id, e[0] ? e : "error.io");
         return -1;
     }

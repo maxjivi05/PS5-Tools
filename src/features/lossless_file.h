@@ -14,11 +14,14 @@ typedef struct {
     char version[32];
     int lsfg3;
     int lsfg4;
+    int convert3;
+    int convert4;
 } lossless_dll;
 
 const char *lossless_name(int kind);
 int lossless_is_pack(int fd);
 int lossless_pack_ok(int fd);
+int lossless_pack_sized(int fd, uint32_t width, uint32_t height);
 const char *lossless_dll_read(int fd, lossless_dll *out);
 
 #endif

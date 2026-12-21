@@ -17,6 +17,7 @@ const App = (() => {
     "games.scan": "jobtype.games_scan",
     "games.uninstall": "jobtype.games_uninstall",
     "framegen.start": "jobtype.framegen_start",
+    "lossless.convert": "jobtype.lossless_convert",
     "payloads.check": "jobtype.payloads_check",
     "payloads.update": "jobtype.payloads_update",
     "payloads.rollback": "jobtype.payloads_rollback",

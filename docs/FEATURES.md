@@ -117,11 +117,14 @@
   downloads none of them. Import from a PC or phone, or open the file in Files on the console and choose **Import for
   frame generation**:
   - `Lossless.dll` and `lsfg-vk.dll` (up to 64 MB each) are recognised by their content, checked and stored in
-    `/data/ps5-tools/lossless`. Both hold LSFG 3.1 and LSFG 4 in version 3.3. PS5-Tools can't convert them for the
-    console yet, so on their own they don't start LSFG.
-  - `lsfg4.ngp` is the pack that FGNG's LSFG build loads. You make it on a PC from `Lossless.dll` version 3.3.0.0 with
-    [FGNG's kit](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md). PS5-Tools checks it and stores it as
-    `/data/ps5-fg-ng/lsfg4.ngp`. FGNG + LSFG 4.0 can start once it is there.
+    `/data/ps5-tools/lossless`. After the import PS5-Tools converts the file on the console and stores the pack FGNG's
+    LSFG build loads as `/data/ps5-fg-ng/lsfg4.ngp`, for 3840x2160 output. The default is LSFG 3.1 (fast) at 50 % flow
+    scale. **Model** and **Flow scale** on the card change it later. LSFG 4 needs `lsfg-vk.dll`.
+  - The conversion runs in a separate program, [lsfg-convert](https://github.com/maxjivi05/lsfg-convert) (13 MB). It is
+    downloaded on the first conversion only, runs only if its SHA-256 is the one PS5-Tools knows, and exits when it is
+    done. Without a network, copy that exact `lsfg-convert.elf` to `/data/ps5-tools/`. Removing the files removes it too.
+  - `lsfg4.ngp` can still be imported directly if you made one on a PC, for example with
+    [FGNG's kit](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md). An import doesn't replace it.
 
   These files can be replaced or removed, but not opened, downloaded, copied or archived through the website, FTP or
   SSH. For the same reason the folder `/data/ps5-fg-ng` can't be copied, archived or deleted as a whole.

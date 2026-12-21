@@ -355,5 +355,33 @@
     "url": "https://github.com/Droid-Deck/DroidDeck",
     "license": "GPL-3.0",
     "role": "credit.role.lossless_reader"
+  },
+  {
+    "name": "lsfg-convert",
+    "author": "maxjivi05",
+    "url": "https://github.com/maxjivi05/lsfg-convert",
+    "license": "GPL-3.0",
+    "role": "credit.role.lsfg_converter"
+  },
+  {
+    "name": "Mesa",
+    "author": "Mesa contributors",
+    "url": "https://www.mesa3d.org/",
+    "license": "MIT",
+    "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "OpenGNM PSBC",
+    "author": "PS4-OpenGNM",
+    "url": "https://github.com/PS4-OpenGNM/opengnm-psbc",
+    "license": "MIT",
+    "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "ps5-opengl",
+    "author": "darkxex",
+    "url": "https://github.com/darkxex/ps5-opengl",
+    "license": "GPL-3.0",
+    "role": "credit.role.lsfg_compiler"
   }
 ]

@@ -70,6 +70,7 @@ void changes_job_done(const char *type)
         changes_bump(CH_GAMES);
         changes_bump(CH_SAVES);
     } else if ((prefixed(type, "payloads.") && strcmp(type, "payloads.versions") != 0) || prefixed(type, "autoload.") || prefixed(type, "framegen.") ||
+               prefixed(type, "lossless.") ||
                prefixed(type, "tile.") || strcmp(type, "boot.autoload") == 0) {
         changes_bump(CH_PAYLOADS);
     } else if (prefixed(type, "fs.")) {

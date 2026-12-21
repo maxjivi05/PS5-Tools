@@ -5,7 +5,12 @@ const Lossless = (() => {
   const FILES = /\.(dll|ngp)$/i;
   let picker = null;
 
-  async function done() {
+  function converted(res) {
+    if (res && res.running) UI.toast(t("lossless.next_start"), "info");
+  }
+
+  async function done(s) {
+    if (s.convert.job) API.watch(s.convert.job).then(j => converted(j.result));
     await App.reload();
     UI.toast(t("lossless.imported"), "ok");
   }
@@ -17,12 +22,13 @@ const Lossless = (() => {
     box.label.textContent = t("files.uploading_name", { name: file.name, size: UI.bytes(file.size) });
     const up = API.put("/api/lossless", file, p => box.tick(file.size * p / 100, file.size));
     box.cancelled.then(() => up.abort());
+    let res;
     try {
-      await up;
+      res = await up;
     } finally {
       await box.close();
     }
-    await done();
+    await done(res);
   }
 
   const attempt = file => send(file).catch(e => UI.toast(UI.errorText(e), "error"));
@@ -41,8 +47,7 @@ const Lossless = (() => {
   }
 
   async function importPath(path) {
-    await API.post("/api/lossless/import", { path });
-    await done();
+    await done(await API.post("/api/lossless/import", { path }));
   }
 
   async function remove() {
@@ -51,20 +56,58 @@ const Lossless = (() => {
     await App.reload();
   }
 
+  const MODELS = { "3.1-fast": () => t("lossless.model_31_fast"), "3.1": () => "LSFG 3.1", "4": () => "LSFG 4" };
+  const percent = n => (n / 100).toLocaleString(I18N.lang, { style: "percent" });
+
+  async function convert(model, flow) {
+    try {
+      converted(await API.runJob("/api/lossless/convert", { model, flow: Number(flow) }));
+    } catch (e) {
+      UI.toast(UI.errorText(e), "error");
+    }
+    await App.reload();
+  }
+
+  function badge(s) {
+    const state = s.convert.state;
+    if (state === "converting") return { text: t("lossless.converting"), kind: "info" };
+    if (state === "failed") return { text: t("lossless.failed"), kind: "err" };
+    if (s.console_ready) return { text: t("framegen.ready"), kind: "ok" };
+    return s.imported ? { text: t("lossless.imported"), kind: "info" } : { text: t("lossless.not_imported"), kind: "warn" };
+  }
+
+  function choices(c) {
+    if (!c.models.length) return null;
+    const model = UI.select(c.models.map(m => ({ value: m, label: MODELS[m]() })), c.model, { "aria-label": t("lossless.model") });
+    const flow = UI.select(c.flows.map(n => ({ value: String(n), label: percent(n) })), String(c.flow), { "aria-label": t("lossless.flow") });
+    const save = () => convert(model.value, flow.value);
+    model.addEventListener("change", save);
+    flow.addEventListener("change", save);
+    return [UI.field(t("lossless.model"), model), UI.field(t("lossless.flow"), flow)];
+  }
+
   function card(s) {
     const el = UI.el;
+    const c = s.convert;
+    const retry = c.state === "failed";
+    const idle = c.models.length > 0 && (retry || (!c.pack && c.state !== "converting"));
+    const note = retry ? UI.errorText({ key: c.error }) : c.state === "converting" || !s.reason ? "" : t(s.reason);
     const onConsole = document.documentElement.classList.contains("console");
     const versions = [s.lsfg4 ? "LSFG 4" : null, s.lsfg3 ? "LSFG 3.1" : null].filter(Boolean);
-    const badge = s.console_ready ? { text: t("framegen.ready"), kind: "ok" } : s.imported ? { text: t("lossless.imported"), kind: "info" } : { text: t("lossless.not_imported"), kind: "warn" };
     const node = UI.card(t("lossless.title"), [
-      s.reason ? el("p", { class: "notice", text: t(s.reason) }) : null,
+      note ? el("p", { class: "notice" + (retry ? " notice-warn" : ""), text: note }) : null,
       s.files.map(f => UI.row(f.name, [f.version, UI.bytes(f.size)].filter(Boolean).join(" · "))),
-      versions.length ? el("dl", { class: "kv kv-gap" }, [el("dt", { text: t("lossless.holds") }), el("dd", { text: versions.join(", ") })]) : null,
+      versions.length || s.console_ready ? el("dl", { class: "kv kv-gap" }, [
+        versions.length ? [el("dt", { text: t("lossless.holds") }), el("dd", { text: versions.join(", ") })] : null,
+        s.console_ready ? [el("dt", { text: t("lossless.pack") }), el("dd", { text: c.pack ? MODELS[c.pack.model]() + " · " + percent(c.pack.flow) : t("lossless.own_pack") })] : null
+      ]) : null,
+      choices(c),
       s.imported || s.console_ready ? null : el("p", { class: "muted", text: t("lossless.where") })
     ], {
-      icon: "frames", key: "lossless", badge,
+      icon: "frames", key: "lossless", badge: badge(s),
       actions: UI.menu([
-        { key: s.files.length > 1 ? "lossless.replace" : "lossless.import", icon: "upload", variant: "primary", when: () => !onConsole, action: pick },
+        { key: retry ? "common.retry" : "lossless.convert", icon: "refresh", variant: "primary", when: () => idle, action: () => convert(c.model, c.flow) },
+        { key: s.files.length > 1 ? "lossless.replace" : "lossless.import", icon: "upload", variant: idle ? "" : "primary", when: () => !onConsole, action: pick },
         { key: "lossless.from_files", icon: "folder", action: () => App.show("files") },
         { key: "common.remove", icon: "trash", variant: "danger", when: () => s.imported || s.console_ready || s.reason === "lossless.reason_pack", action: remove }
       ], {})
