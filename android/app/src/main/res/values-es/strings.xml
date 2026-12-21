@@ -146,6 +146,7 @@
     <string name="confirm">Confirmar</string>
     <string name="play_decoder">Este dispositivo no puede reproducir la transmisión</string>
     <string name="touch_controls">Controles táctiles</string>
+    <string name="play_frame_gen">Generación de fotogramas</string>
     <string name="reach_checking">Comprobando…</string>
     <string name="pad_sticks_fixed">Fijos</string>
     <string name="pad_sticks_adaptive">Adaptables</string>

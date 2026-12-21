@@ -70,6 +70,7 @@
     <string name="credit_ps5upload" translatable="false">PS5Upload tailnet</string>
     <string name="credit_tailscale" translatable="false">Tailscale</string>
     <string name="credit_wireguard" translatable="false">WireGuard</string>
+    <string name="credit_zerofg" translatable="false">ZeroFG</string>
     <string name="credit_chiaki" translatable="false">chiaki-ng</string>
     <string name="credit_material_icons" translatable="false">Material Icons</string>
     <string name="credit_mbedtls" translatable="false">Mbed TLS</string>
@@ -82,6 +83,7 @@
     <string name="author_playactor" translatable="false">Daniel Leong</string>
     <string name="lic_agpl3" translatable="false">AGPL-3.0</string>
     <string name="lic_isc" translatable="false">ISC</string>
+    <string name="author_zerofg" translatable="false">hy300leosquizz and the ZeroFG contributors</string>
     <string name="author_android" translatable="false">The Android Open Source Project</string>
     <string name="author_google" translatable="false">Google</string>
     <string name="author_bearssl" translatable="false">Thomas Pornin</string>
@@ -205,6 +207,7 @@
     <string name="confirm">Confirm</string>
     <string name="play_decoder">This device can\'t play the stream</string>
     <string name="touch_controls">Touch controls</string>
+    <string name="play_frame_gen">Frame generation</string>
     <string name="reach_checking">Checking…</string>
     <string name="pad_air_triggers" translatable="false">AirTriggers</string>
     <string name="pad_sticks_fixed">Fixed</string>

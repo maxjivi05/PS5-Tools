@@ -146,6 +146,7 @@
     <string name="confirm">Confirmer</string>
     <string name="play_decoder">Cet appareil ne peut pas lire le flux</string>
     <string name="touch_controls">Commandes tactiles</string>
+    <string name="play_frame_gen">Génération d\'images</string>
     <string name="reach_checking">Vérification…</string>
     <string name="pad_sticks_fixed">Fixes</string>
     <string name="pad_sticks_adaptive">Adaptatifs</string>

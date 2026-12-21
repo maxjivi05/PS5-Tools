@@ -35,6 +35,8 @@ class SettingsStore(context: Context) {
 
     val appUpdates: Flow<Boolean> = data.map { it[APP_UPDATES] ?: true }.distinctUntilChanged()
 
+    val frameGen: Flow<Boolean> = data.map { it[FRAME_GEN] ?: false }.distinctUntilChanged()
+
     val pad: Flow<PadConfig> = data.map { decodePad(it[PAD]) }.distinctUntilChanged()
 
     suspend fun savePad(config: PadConfig) {
@@ -55,6 +57,10 @@ class SettingsStore(context: Context) {
 
     suspend fun setAppUpdates(on: Boolean) {
         write { it[APP_UPDATES] = on }
+    }
+
+    suspend fun setFrameGen(on: Boolean) {
+        write { it[FRAME_GEN] = on }
     }
 
     suspend fun updateConsoles(change: (List<SavedConsole>) -> List<SavedConsole>) {
@@ -137,6 +143,7 @@ class SettingsStore(context: Context) {
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val PAD = stringPreferencesKey("pad_layout")
         val APP_UPDATES = booleanPreferencesKey("app_updates")
+        val FRAME_GEN = booleanPreferencesKey("frame_gen")
         const val MAX_PROBES = 128
     }
 }

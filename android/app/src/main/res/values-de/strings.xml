@@ -145,6 +145,7 @@
     <string name="confirm">Bestätigen</string>
     <string name="play_decoder">Dieses Gerät kann den Stream nicht abspielen</string>
     <string name="touch_controls">Touch-Steuerung</string>
+    <string name="play_frame_gen">Frame-Generierung</string>
     <string name="reach_checking">Wird geprüft…</string>
     <string name="pad_sticks_fixed">Fest</string>
     <string name="pad_sticks_adaptive">Adaptiv</string>

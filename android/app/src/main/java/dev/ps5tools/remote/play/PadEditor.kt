@@ -55,7 +55,14 @@ import kotlin.math.abs
 import kotlin.math.max
 
 @Composable
-fun PadEditor(config: PadConfig, onChange: (PadConfig) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun PadEditor(
+    config: PadConfig,
+    onChange: (PadConfig) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    frameGen: Boolean? = null,
+    onFrameGen: (Boolean) -> Unit = {},
+) {
     val density = LocalDensity.current.density
     val art = remember(density) { PadArt(density) }
     val live = remember { PadLive() }
@@ -140,6 +147,12 @@ fun PadEditor(config: PadConfig, onChange: (PadConfig) -> Unit, onDone: () -> Un
                         shape = SegmentedButtonDefaults.itemShape(i, modes.size),
                         icon = {},
                     ) { Text(stringResource(label), style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            if (frameGen != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AirLabel(stringResource(R.string.play_frame_gen))
+                    Switch(frameGen, onFrameGen)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

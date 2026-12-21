@@ -56,6 +56,7 @@ object Credits {
         Credit(R.string.credit_ps5upload, R.string.author_ps5upload, R.string.lic_gpl3),
         Credit(R.string.credit_tailscale, R.string.author_tailscale, R.string.lic_bsd3),
         Credit(R.string.credit_wireguard, R.string.author_wireguard, R.string.lic_mit),
+        Credit(R.string.credit_zerofg, R.string.author_zerofg, R.string.lic_apache),
     )
 }
 

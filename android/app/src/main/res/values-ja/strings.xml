@@ -144,6 +144,7 @@
     <string name="confirm">確定</string>
     <string name="play_decoder">このデバイスではストリームを再生できません</string>
     <string name="touch_controls">タッチ操作</string>
+    <string name="play_frame_gen">フレーム生成</string>
     <string name="reach_checking">確認中…</string>
     <string name="pad_sticks_fixed">固定</string>
     <string name="pad_sticks_adaptive">アダプティブ</string>
