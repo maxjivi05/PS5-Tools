@@ -5,8 +5,10 @@
 #include "core/jobs.h"
 #include "core/log.h"
 #include "features/services.h"
+#include "features/smp.h"
 #include "features/backup.h"
 #include "features/live.h"
+#include "features/guard.h"
 #include "features/awake.h"
 #include "features/payloads.h"
 #include "features/remote.h"
@@ -110,7 +112,9 @@ int main(int argc, char **argv)
     awake_start();
     plat_boot_mark("jobs");
     payloads_init();
+    guard_start(boot_autoload);
     payloads_set_restart_hook(api_restart_self);
+    smp_proxy_refresh();
     services_start();
     plat_boot_mark("payloads");
     backup_start_scheduler();
@@ -135,6 +139,7 @@ int main(int argc, char **argv)
     }
     int power = api_power_action();
     log_msg("shutting down");
+    guard_stop(power == 1);
     live_stop();
     httpd_stop();
     remote_stop();

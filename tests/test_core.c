@@ -7,6 +7,9 @@
 #include "../src/net/https.h"
 #include "../src/net/dnsfb.h"
 #include "../src/features/awake.h"
+#include "../src/features/bootlog.h"
+#include "../src/features/setup_rules.h"
+#include "../src/features/smp_ini.h"
 
 #include <errno.h>
 #include <math.h>
@@ -616,6 +619,151 @@ static void test_dnsfb(void)
     CHECK(dns_public_a("127.0.0.1", ip, sizeof(ip)) != 0);
 }
 
+static void test_bootlog(void)
+{
+    static const char up[] = "Thu, 10 Dec 2026 12:00:00 -0500 Boot up (build#1777439, MAIN_SOC)\n";
+    static const char again[] = "Thu, 10 Dec 2026 12:10:00 -0500 Boot up (build#1777439, MAIN_SOC)\n";
+    const int64_t boot = 1796922000, loaded = boot + 120;
+    char log[1024];
+    CHECK(bootlog_after(NULL, loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after("", loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after("garbage\n\n\x01\x02 Boot up\nThu, 99 Foo 2026 Boot up (x)\n", loaded) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after(up, loaded) == BOOTLOG_RUNNING);
+    CHECK(bootlog_after(up, boot - 1) == BOOTLOG_UNKNOWN);
+    CHECK(bootlog_after(up, boot) == BOOTLOG_RUNNING);
+    snprintf(log, sizeof(log), "%s%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+    CHECK(bootlog_after(log, boot + 601) == BOOTLOG_RUNNING);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Shutdown\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 17:05:00 +0000 Shutdown for reboot\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Enter main-on-standby mode\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CLEAN);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:00:30 -0500 Enter main-on-standby mode\nThu, 10 Dec 2026 12:01:00 -0500 Resume (build#1, EAP, CEC)\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+    snprintf(log, sizeof(log), "%sSomething new\n%s", up, again);
+    CHECK(bootlog_after(log, loaded) == BOOTLOG_CRASH);
+
+    snprintf(log, sizeof(log), "%s%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 1);
+    CHECK(bootlog_short_boots(log, boot + 600, boot + 5, 900) == 0);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 300) == 0);
+    CHECK(bootlog_short_boots(log, boot + 90000, boot - 90000, 900) == 0);
+    CHECK(bootlog_short_boots(up, boot, boot - 90000, 900) == 0);
+    CHECK(bootlog_short_boots(NULL, boot, 0, 900) == 0);
+    snprintf(log, sizeof(log), "Thu, 10 Dec 2026 11:50:00 -0500 Boot up (b)\n%s%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 2);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 600, 900) == 1);
+    snprintf(log, sizeof(log), "%sThu, 10 Dec 2026 12:05:00 -0500 Shutdown\n%s", up, again);
+    CHECK(bootlog_short_boots(log, boot + 600, boot - 90000, 900) == 0);
+}
+
+static void test_setup_rules(void)
+{
+    static const struct {
+        int fw;
+        const char *id;
+        kstuff_trust trust;
+    } want[] = {{0x0100, "kstuff", KSTUFF_TRUSTED}, {0x0550, "kstuff", KSTUFF_TRUSTED}, {0x1160, "kstuff", KSTUFF_TRUSTED},
+                {0x1200, "kstuff-ng", KSTUFF_UNPROVEN}, {0x1320, "kstuff-ng", KSTUFF_UNPROVEN}, {0x1360, "kstuff-ng", KSTUFF_UNPROVEN},
+                {0x1400, "kstuff-ng-notf", KSTUFF_TEST}, {0x1410, "kstuff-ng-notf", KSTUFF_TEST}};
+    for (size_t i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+        const kstuff_rule *r = setup_kstuff(want[i].fw);
+        CHECK(r && strcmp(r->id, want[i].id) == 0 && r->trust == want[i].trust);
+        CHECK(setup_kstuff_fits(r, want[i].id));
+    }
+    static const int none[] = {0, -1, 0x0099, 0x1161, 0x1199, 0x1361, 0x1399, 0x1411, 0x1500};
+    for (size_t i = 0; i < sizeof(none) / sizeof(none[0]); i++)
+        CHECK(setup_kstuff(none[i]) == NULL);
+    CHECK(!setup_kstuff_fits(NULL, "kstuff"));
+    CHECK(!setup_kstuff_fits(setup_kstuff(0x1320), "kstuff"));
+    CHECK(setup_kstuff_fits(setup_kstuff(0x1320), "kstuff-dr"));
+    const setup_goal *g = setup_goal_find("games");
+    CHECK(g && g->kstuff && g->smp);
+    g = setup_goal_find("apps");
+    CHECK(g && g->kstuff && !g->smp);
+    g = setup_goal_find("none");
+    CHECK(g && !g->kstuff && !g->smp);
+    CHECK(setup_goal_find("") == NULL);
+}
+
+static void order_is(const char *in, const char *out)
+{
+    sbuf b;
+    sb_init(&b);
+    int changed = setup_order_text(in, &b);
+    CHECK(changed == (out != NULL));
+    if (out)
+        CHECK(b.p && strcmp(b.p, out) == 0);
+    sb_free(&b);
+}
+
+static void test_setup_order(void)
+{
+    order_is("", NULL);
+    order_is("kstuff.elf\n", NULL);
+    order_is("shadowmountplus.elf\n", NULL);
+    order_is("shadowmountplus.elf\n!5000\nkstuff-ng.elf\n", NULL);
+    order_is("shadowmountplus.elf\nkstuff-ng.elf\n", "shadowmountplus.elf\n!3000\nkstuff-ng.elf\n");
+    order_is("a.elf\nkstuff.elf\n!1000\nb.elf\nshadowmountplus.elf", "a.elf\nshadowmountplus.elf\n!3000\nkstuff.elf\n!1000\nb.elf\n");
+    order_is("kstuff.elf\n!30000\nshadowmountplus.elf\n!500\nz.elf\n", "shadowmountplus.elf\n!3000\nkstuff.elf\n!500\nz.elf\n");
+    order_is("# shadowmountplus.elf\nkstuff.elf\n/data/x/ShadowMountPlus.elf\n", "# shadowmountplus.elf\n/data/x/ShadowMountPlus.elf\n!3000\nkstuff.elf\n");
+
+    autoload_item it[4] = {{.id = "kstuff-ng", .delay_ms = 100}, {.id = "ps5-tools", .delay_ms = 30000}, {.id = "shadowmountplus", .delay_ms = 7}};
+    CHECK(setup_order_items(it, 3) == 1);
+    CHECK(strcmp(it[0].id, "shadowmountplus") == 0 && it[0].delay_ms == 3000);
+    CHECK(strcmp(it[1].id, "kstuff-ng") == 0 && it[1].delay_ms == 100);
+    CHECK(strcmp(it[2].id, "ps5-tools") == 0 && it[2].delay_ms == 7);
+    CHECK(setup_order_items(it, 3) == 0);
+    it[0].delay_ms = 0;
+    CHECK(setup_order_items(it, 3) == 1 && it[0].delay_ms == 3000);
+    CHECK(setup_order_items(it, 1) == 0);
+    CHECK(setup_order_items(it, 0) == 0);
+}
+
+static void bind_is(const char *in, const char *out)
+{
+    sbuf b;
+    sb_init(&b);
+    smp_ini_bind_local(in, &b);
+    CHECK(b.p && strcmp(b.p, out) == 0);
+    smp_config c;
+    smp_ini_parse(b.p, &c);
+    CHECK(c.state == SMP_READY && strcmp(c.bind, "127.0.0.1") == 0);
+    sbuf again;
+    sb_init(&again);
+    smp_ini_bind_local(b.p, &again);
+    CHECK(again.p && strcmp(again.p, b.p) == 0);
+    sb_free(&again);
+    sb_free(&b);
+}
+
+static void test_smp_ini(void)
+{
+    smp_config c;
+    smp_ini_parse("", &c);
+    CHECK(c.state == SMP_LEGACY && c.port == 10101 && c.enabled && c.fakelib);
+    smp_ini_parse("[config]\nversion = 1\n", &c);
+    CHECK(c.state == SMP_LEGACY);
+    smp_ini_parse("; top\n[Config]\r\nVersion = \"2\" # x\r\n[API]\r\nport = 9000\r\nbind_address = 10.0.0.2 ; lan\r\nenabled = off\r\n[fakelib]\nenabled = no\n", &c);
+    CHECK(c.state == SMP_READY && c.port == 9000 && !c.enabled && !c.fakelib && strcmp(c.bind, "10.0.0.2") == 0);
+    static const char *const bad[] = {"[config]\nversion=2\n[api]\nbind_address = localhost\n", "[config]\nversion=2\n[api]\nport = 0\n",
+                                      "[config]\nversion=2\n[api\n", "[config]\nversion=2\nnonsense\n", "[config]\nversion=2\n[api]\nenabled = maybe\n",
+                                      "[config]\nversion=2\n[x]\na = \"open\n"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        smp_ini_parse(bad[i], &c);
+        CHECK(c.state == SMP_BROKEN);
+    }
+    bind_is(NULL, "[config]\nversion = 2\n\n[api]\nbind_address = 127.0.0.1\n");
+    bind_is("[config]\nversion = 2\n# mine\n[scan]\npath = /mnt/usb0/a b\n",
+            "[config]\nversion = 2\n# mine\n[scan]\npath = /mnt/usb0/a b\n\n[api]\nbind_address = 127.0.0.1\n");
+    bind_is("[config]\nversion = 2\n[api]\nport = 9\n[x]\nq=1", "[config]\nversion = 2\n[api]\nbind_address = 127.0.0.1\nport = 9\n[x]\nq=1");
+    bind_is("[config]\r\nversion = 2\r\n[api]\r\nbind_address = 0.0.0.0 # all\r\nport = 9\r\n",
+            "[config]\r\nversion = 2\r\n[api]\r\nbind_address = 127.0.0.1 # all\r\nport = 9\r\n");
+    bind_is("[config]\nversion = 2\n[api]", "[config]\nversion = 2\n[api]\nbind_address = 127.0.0.1\n");
+}
+
 int main(void)
 {
     char tmpl[] = "build/test-tmp-XXXXXX";
@@ -642,6 +790,10 @@ int main(void)
     test_threads();
     test_tar_modes(tmp);
     test_dnsfb();
+    test_bootlog();
+    test_setup_rules();
+    test_setup_order();
+    test_smp_ini();
     fs_remove_tree(tmp);
     printf("core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

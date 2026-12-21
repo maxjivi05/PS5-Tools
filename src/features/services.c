@@ -1,5 +1,6 @@
 #include "services.h"
 #include "payloads.h"
+#include "smp.h"
 #include "../core/config.h"
 #include "../core/json.h"
 #include "../core/log.h"
@@ -380,7 +381,8 @@ static int probe(int port, char *title, size_t tcap, char *path, size_t pcap)
 
 static int skip_port(int port, const int *known, int nknown, const ps5t_config *cfg)
 {
-    if (port == cfg->http_port || port == cfg->ssh_port || port == cfg->ftp_port || port == plat_launcher_port() || port == ORBIT_PORT)
+    if (port == cfg->http_port || port == cfg->ssh_port || port == cfg->ftp_port || port == plat_launcher_port() || port == ORBIT_PORT ||
+        smp_proxy_reserved(port))
         return 1;
     for (int i = 0; i < nknown; i++)
         if (known[i] == port)

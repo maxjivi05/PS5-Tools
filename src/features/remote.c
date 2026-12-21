@@ -1,6 +1,7 @@
 #include "remote.h"
 #include "payloads.h"
 #include "services.h"
+#include "smp.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/util.h"
@@ -104,10 +105,12 @@ static int serve_list(const ps5t_config *cfg, tn_serve *list)
     serve_add(list, &n, 17, REMOTE_RP_STREAM);
     serve_add(list, &n, 17, REMOTE_RP_WAKE);
     serve_add(list, &n, 6, REMOTE_ORBIT_PORT);
+    serve_add(list, &n, 6, smp_proxy_port());
     pl_web web[REMOTE_WEB_MAX];
     int nweb = payloads_web(web, REMOTE_WEB_MAX);
     for (int i = 0; i < nweb; i++)
-        serve_add(list, &n, 6, web[i].port);
+        if (!smp_guarded(web[i].port))
+            serve_add(list, &n, 6, web[i].port);
     return n;
 }
 

@@ -11,6 +11,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#define BOOT_SLACK_S 10
+
 int plat_user_name_lookup(uint32_t id, char *out, size_t cap);
 
 static int cmp_user(const void *a, const void *b)
@@ -135,6 +137,11 @@ int plat_title_running(const char *title_id)
         if (strcmp(ids[i], title_id) == 0)
             return 1;
     return 0;
+}
+
+int plat_same_boot(int64_t a, int64_t b)
+{
+    return a > 0 && b > 0 && (a > b ? a - b : b - a) <= BOOT_SLACK_S;
 }
 
 extern const unsigned char ps5t_icon0[];

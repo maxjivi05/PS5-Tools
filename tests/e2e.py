@@ -1309,18 +1309,18 @@ def main():
         al = os.path.join(root, "data", "ps5_autoloader")
         cfg_list = lambda: [(x["id"], x["delay_ms"]) for x in c.get("/api/config")["autoload"]]
         c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch applies to a list it did not write %s" % j)
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n",
               "switch puts a kernel payload first with a 3 second wait without touching other lines")
         check(os.path.isfile(os.path.join(al, "kstuff-dr-ci.elf")), "switched-on payload copied next to the list")
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switch takes the place of the other kstuff in the list %s" % cfg_list())
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n", "switching on twice adds nothing")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
         check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "old.elf\n", "switching off removes only its lines")
         check(cfg_list() == [("ps5-tools", 0)], "switching off removes the whole kstuff group %s" % cfg_list())
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switching kstuff back on puts it first again %s" % cfg_list())
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n", "kstuff back at the top of the list")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
@@ -1333,7 +1333,7 @@ def main():
         check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\n" and cfg_list() == [("ps5-tools", 0)],
               "switching the ordinary payload off restores both lists %s" % cfg_list())
         open(os.path.join(al, "autoload.txt"), "w").write("old.elf\nkstuff-ng.elf\n!3000\n")
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\nkstuff-dr-ci.elf\n!3000\n",
               "switching kstuff source swaps its line in someone else's list instead of adding a second kstuff")
         open(os.path.join(al, "autoload.txt"), "w").write("old.elf\n")
@@ -1345,13 +1345,13 @@ def main():
         check(c.post("/api/autoload/toggle", {"id": "nope", "on": True})[0] == 400, "autoload switch needs a known payload")
         prev = c.get("/api/autoload/preview")
         check(prev["ok"] and prev["text"] == "kstuff.elf\n!3000\nps5-tools.elf\n", "autoload preview %r" % prev)
-        j = c.job("/api/autoload/setup")
+        j = c.job("/api/autoload/setup", {"confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n", "autoload written")
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "kstuff copied")
         check(open(os.path.join(al, "ps5-tools.elf"), "rb").read() == b"\x7fELF self", "self copied")
         baks = [n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]
         check(len(baks) == 1 and open(os.path.join(al, baks[0])).read() == "old.elf\n", "old autoload backed up")
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch updates the list it wrote %s" % j)
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nkstuff-dr-ci.elf\n!3000\nps5-tools.elf\n",
               "switched-on kernel payload joins the kernel payloads before the rest in PS5-Tools' own list")
@@ -1359,7 +1359,7 @@ def main():
         check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n",
               "switching off restores PS5-Tools' own list")
         c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switching kstuff source keeps its place and wait %s" % cfg_list())
         c.post("/api/config", {"autoload": [{"id": "kstuff", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
         for name in ("autoload.txt", os.path.join("..", "ps5-tools", "autoload-managed.txt")):
@@ -1433,7 +1433,7 @@ def main():
               "the Autoload switch goes through Payload Manager when it runs autoload %s %s" % (j, PM.config))
         PM.files["kstuff-ng.elf"] = b"\x7fELF ng"
         PM.config["AUTOLOAD_LIST"] = "local/kstuff-ng.elf," + PM.config["AUTOLOAD_LIST"]
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and PM.config["AUTOLOAD_LIST"].startswith("local/kstuff-dr-ci.elf,")
               and "kstuff-ng" not in PM.config["AUTOLOAD_LIST"],
               "a kernel payload goes first in Payload Manager's list and replaces the other kstuff %s %s" % (j, PM.config))

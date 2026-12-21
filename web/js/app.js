@@ -27,6 +27,8 @@ const App = (() => {
     "tile.remove": "jobtype.tile_remove",
     "payloads.versions": "jobtype.payloads_versions",
     "payloads.auto": "jobtype.payloads_auto",
+    "payloads.guard": "jobtype.autoload_setup",
+    "payloads.setup": "setup.title",
     "payloads.boot_autoload": "jobtype.payloads_boot_autoload",
     "payloads.send": "jobtype.payloads_load",
     "payloads.stop": "jobtype.payloads_stop",
@@ -274,7 +276,7 @@ const App = (() => {
     const host = document.getElementById("view");
     const a = document.activeElement;
     if (a && host.contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable], select[data-open]")) return true;
-    return !!document.querySelector('[aria-expanded="true"]');
+    return !!document.querySelector('[aria-expanded="true"]:not(.fold-toggle)');
   }
 
   function hits(view, moved) {

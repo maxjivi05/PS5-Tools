@@ -220,7 +220,7 @@ def main():
             time.sleep(0.5)
         GH.version = "v1.00"
         check(c.job("/api/payloads/update", {"id": "kstuff"})["state"] == "done", "kstuff downloaded")
-        check(c.job("/api/autoload/setup")["state"] == "done", "autoload written")
+        check(c.job("/api/autoload/setup", {"confirm": True})["state"] == "done", "autoload written")
         al = os.path.join(root, "data", "ps5_autoloader", "kstuff.elf")
         v1 = read(al)
         check(v1 == elf_blob("v1.00"), "autoload copy is v1.00")

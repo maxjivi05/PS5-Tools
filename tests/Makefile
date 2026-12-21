@@ -1,6 +1,6 @@
 CC := cc
 CFLAGS := -O1 -g -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Wno-format-truncation -fsanitize=address,undefined -pthread
-CORE := ../src/core/util.c ../src/core/json.c ../src/core/sha256.c ../src/core/tar.c ../src/core/fspolicy.c ../src/core/vfs.c ../src/net/https_common.c ../src/net/dnsfb.c
+CORE := ../src/core/util.c ../src/core/json.c ../src/core/sha256.c ../src/core/tar.c ../src/core/fspolicy.c ../src/core/vfs.c ../src/net/https_common.c ../src/net/dnsfb.c ../src/features/bootlog.c ../src/features/smp_ini.c ../src/features/setup_rules.c
 
 RP := ../src/rp/rp_regist.c ../src/rp/rp_ddp.c ../src/rp/rp_net.c ../src/rp/rp_keys.c ../src/rp/rp_json.c ../src/rp/rp_crypt.c ../src/rp/rp_feedback.c ../src/rp/rp_proto.c
 DEPS := ../build/host/deps
