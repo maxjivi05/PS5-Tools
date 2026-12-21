@@ -3,9 +3,16 @@
 #include "../src/rp/rp_feedback.h"
 #include "../src/rp/rp_proto.h"
 
+#include "../src/rp/rp_session.h"
+
+#include <arpa/inet.h>
 #include <mbedtls/aes.h>
+#include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static int fails;
 
@@ -299,6 +306,51 @@ static void test_dualsense(void)
     CHECK(rp_haptics_level(pcm, 0, &l, &r) == -1);
 }
 
+static int late_listener(void)
+{
+    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(RP_PORT)};
+    int one = 1, s = socket(AF_INET, SOCK_STREAM, 0);
+    inet_pton(AF_INET, "127.0.0.77", &sa.sin_addr);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (bind(s, (struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(s, 1) != 0) {
+        close(s);
+        return -1;
+    }
+    return s;
+}
+
+static void *reopen_port(void *arg)
+{
+    static const char ok[] = "HTTP/1.1 200 OK\r\nRP-Version: 1.0\r\n\r\n";
+    char req[2048];
+    usleep(300000);
+    int s = late_listener();
+    if (s < 0)
+        return NULL;
+    int c = accept(s, NULL, NULL);
+    if (c >= 0 && recv(c, req, sizeof(req), 0) > 0)
+        *(int *)arg = send(c, ok, sizeof(ok) - 1, MSG_NOSIGNAL) == (ssize_t)sizeof(ok) - 1;
+    close(c);
+    close(s);
+    return NULL;
+}
+
+static void test_ctrl_port_reopens(void)
+{
+    static const uint8_t key[16] = {1}, nonce[16] = {2};
+    int served = 0;
+    char why[16];
+    pthread_t t;
+    rp_ctrl c;
+    CHECK(pthread_create(&t, NULL, reopen_port, &served) == 0);
+    CHECK(rp_ctrl_open(&c, "127.0.0.77", key, key, nonce, RP_CODEC_H264, why, 5000) == RP_OK);
+    rp_ctrl_close(&c);
+    pthread_join(t, NULL);
+    CHECK(served);
+    CHECK(rp_ctrl_open(&c, "127.0.0.77", key, key, nonce, RP_CODEC_H264, why, 200) == RP_E_NET && strcmp(why, "net") == 0);
+    rp_ctrl_close(&c);
+}
+
 int main(void)
 {
     test_feedback();
@@ -309,6 +361,7 @@ int main(void)
     test_wake();
     test_ddp();
     test_regist();
+    test_ctrl_port_reopens();
     printf("rp tests: %s\n", fails ? "FAILED" : "passed");
     return fails ? 1 : 0;
 }
