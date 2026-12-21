@@ -1,4 +1,5 @@
 #include "payloads.h"
+#include "framegen_mods.h"
 #include "services.h"
 #include "../core/arc.h"
 #include "../core/changes.h"
@@ -50,7 +51,6 @@
 #define DOWNLOAD_TIMEOUT_S 3600L
 #define ACTIONS_MAX_PAGES 5
 #define KLOAD_MAX 16
-#define BOOT_SLACK_S 10
 
 typedef struct {
     char version[64];
@@ -369,6 +369,10 @@ static int build_defaults(pl_source *list)
     set_runtime(s, "daemon", "shadowmountplus.elf", 10101);
     add_default(list, &n, "webkit-autoloader", "WebKit Autoloader (itsPLK)", "github", "itsPLK/ps5-webkit-autoloader",
                 "webkit-autoloader-installer*.elf", 0);
+    int mods = 0;
+    const framegen_mod *mod = framegen_mods(&mods);
+    for (int i = 0; i < mods; i++)
+        set_runtime(add_default(list, &n, mod[i].id, mod[i].name, "github", mod[i].repo, mod[i].asset, 0), "daemon", mod[i].proc, 0);
     return n;
 }
 
@@ -625,7 +629,7 @@ static int proc_matches(const pl_source *s, const char *name)
 {
     for (int i = 0; i < s->nprocs; i++)
         if (strcmp(s->procs[i], name) == 0)
-            return 1;
+            return framegen_mods_owns(s->id, name);
     return 0;
 }
 
@@ -3292,11 +3296,6 @@ static void kload_path(char *out, size_t cap)
     config_path(out, cap, "kernel-loads.json");
 }
 
-static int same_boot(int64_t a, int64_t b)
-{
-    return a > 0 && b > 0 && (a > b ? a - b : b - a) <= BOOT_SLACK_S;
-}
-
 static void kload_load_locked(void)
 {
     if (g_kload_loaded)
@@ -3310,7 +3309,7 @@ static void kload_load_locked(void)
         return;
     jval *o = json_parse(text, len);
     free(text);
-    if (same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time())) {
+    if (plat_same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time())) {
         jval *arr = json_get(o, "sent");
         for (jval *it = arr && arr->t == J_ARR ? arr->child : NULL; it && g_nkload < KLOAD_MAX; it = it->next)
             if (it->t == J_STR && valid_id(it->s))
@@ -3393,49 +3392,89 @@ static int send_guarded(const char *path, const char *family, int force, job *j,
     return 0;
 }
 
-static void note_launch(const char *id_or_file)
+static void launch_id(const char *id_or_file, char id[32])
 {
-    char id[32];
     size_t n = 0;
     const char *b = strrchr(id_or_file, '/');
     b = b ? b + 1 : id_or_file;
     const char *dot = strrchr(b, '.');
     size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
-    for (size_t i = 0; i < len && n + 1 < sizeof(id); i++) {
+    for (size_t i = 0; i < len && n + 1 < 32; i++) {
         char c = b[i];
         id[n++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ? c : '-';
     }
     id[n] = 0;
-    if (!n)
+}
+
+static void note_launch(const char *id_or_file)
+{
+    char id[32];
+    launch_id(id_or_file, id);
+    if (!id[0])
         return;
+    framegen_mods_started(id);
     pl_source s;
     if (get_source(id, &s) == 0) {
         services_launched(s.id, s.name);
         return;
     }
+    const char *b = strrchr(id_or_file, '/');
+    b = b ? b + 1 : id_or_file;
+    const char *dot = strrchr(b, '.');
+    size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
     char name[64];
     snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
     services_launched(id, name);
+}
+
+int payloads_installed(const char *id, char *version, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    pl_source s;
+    version[0] = 0;
+    if (payloads_file(id, path, sizeof(path)) != 0 || get_source(id, &s) != 0)
+        return 0;
+    str_copy(version, cap, s.current.version);
+    return 1;
+}
+
+int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap)
+{
+    char have[64];
+    if (payloads_installed(id, have, sizeof(have)))
+        return 0;
+    sbuf res;
+    sb_init(&res);
+    int rc = do_update(j, id, version, 0, &res, err, cap);
+    sb_free(&res);
+    return rc;
+}
+
+int payloads_start(job *j, const char *id, int force, char *err, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    if (payloads_file(id, path, sizeof(path)) != 0) {
+        str_copy(err, cap, "error.not_installed");
+        return -1;
+    }
+    if (framegen_mods_gate(id, err, cap) != 0)
+        return -1;
+    char fam[32];
+    source_family(id, fam, sizeof(fam));
+    job_progress(j, 50, "job.sending", id);
+    if (send_guarded(path, fam[0] ? fam : NULL, force, j, err, cap) != 0)
+        return -1;
+    note_launch(id);
+    i18n_arg args[] = {{"name", id}};
+    i18n_notify("notify.payload_sent", args, 1);
+    return 0;
 }
 
 static int load_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)res;
     const load_arg *a = arg;
-    char path[PS5T_PATH_MAX];
-    if (payloads_file(a->id, path, sizeof(path)) != 0) {
-        str_copy(err, cap, "error.not_installed");
-        return -1;
-    }
-    char fam[32];
-    source_family(a->id, fam, sizeof(fam));
-    job_progress(j, 50, "job.sending", a->id);
-    if (send_guarded(path, fam[0] ? fam : NULL, a->force, j, err, cap) != 0)
-        return -1;
-    note_launch(a->id);
-    i18n_arg args[] = {{"name", a->id}};
-    i18n_notify("notify.payload_sent", args, 1);
-    return 0;
+    return payloads_start(j, a->id, a->force, err, cap);
 }
 
 static int send_path_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
@@ -4313,7 +4352,13 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
             skipped++;
             continue;
         }
-        char e[64] = "";
+        char e[64] = "", id[32];
+        launch_id(base, id);
+        if (framegen_mods_gate(id, e, sizeof(e)) != 0) {
+            log_msg("autoload: %s skipped (%s)", virt, e);
+            skipped++;
+            continue;
+        }
         if (launch_file(file, j, e, sizeof(e)) != 0) {
             log_msg("autoload: %s failed (%s)", virt, e);
             missing++;

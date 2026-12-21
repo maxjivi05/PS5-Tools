@@ -8,6 +8,7 @@
 #include "cloud/dests.h"
 #include "features/backup.h"
 #include "features/files.h"
+#include "features/framegen.h"
 #include "features/games.h"
 #include "features/github.h"
 #include "features/payloads.h"
@@ -846,6 +847,43 @@ static void h_games_uninstall(http_ctx *c)
     reply_job(c, id);
 }
 
+static void h_framegen(http_ctx *c)
+{
+    char title[16] = "";
+    if (http_query(c, "title", title, sizeof(title)) == 0 && !is_title_id(title)) {
+        http_error(c, 400, "error.bad_request");
+        return;
+    }
+    sbuf b;
+    sb_init(&b);
+    if (framegen_json(title, &b) == 0 && title[0]) {
+        sb_free(&b);
+        http_error(c, 404, "error.framegen_unsupported");
+        return;
+    }
+    send_sbuf(c, &b);
+}
+
+static void framegen_submit(http_ctx *c, int (*fn)(const char *, const char *))
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = fn(json_str(o, "title", ""), json_str(o, "id", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_framegen_start(http_ctx *c)
+{
+    framegen_submit(c, framegen_start_submit);
+}
+
+static void h_framegen_stop(http_ctx *c)
+{
+    framegen_submit(c, framegen_stop_submit);
+}
+
 static void h_log(http_ctx *c)
 {
     sbuf b;
@@ -958,6 +996,9 @@ static const http_route g_routes[] = {
     {"POST", "/api/autoload/toggle", h_autoload_toggle},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
+    {"GET", "/api/framegen", h_framegen},
+    {"POST", "/api/framegen/start", h_framegen_start},
+    {"POST", "/api/framegen/stop", h_framegen_stop},
     {"GET", "/api/icon", h_icon},
     {"GET", "/api/log", h_log},
 };

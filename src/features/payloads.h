@@ -1,6 +1,7 @@
 #ifndef PS5T_PAYLOADS_H
 #define PS5T_PAYLOADS_H
 
+#include "../core/jobs.h"
 #include "../core/json.h"
 #include "../core/util.h"
 
@@ -30,6 +31,9 @@ int payloads_apply_submit(const char *id);
 int payloads_boot_autoload_submit(void);
 int payloads_load_submit(const char *id);
 int payloads_load_submit_ex(const char *id, int force);
+int payloads_installed(const char *id, char *version, size_t cap);
+int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap);
+int payloads_start(job *j, const char *id, int force, char *err, size_t cap);
 int payloads_elfldr_up(void);
 int payloads_file(const char *id, char *out, size_t cap);
 int payloads_restart_self(char *err, size_t cap);
