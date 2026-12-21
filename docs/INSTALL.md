@@ -44,7 +44,10 @@ Then open `http://<ps5-ip>:8090` on your phone or computer, or `http://127.0.0.1
 
 ## On an iPhone or iPad
 
-iOS can't send a payload, so start PS5-Tools once from the Android app, a computer or the home screen app. Then:
+Safari can't send a payload to port 9021, because browsers can't open that kind of connection. To start PS5-Tools the
+first time, download `ps5-tools.elf` to the Files app, open PS5 Payload Manager at `http://<ps5-ip>:8084` in Safari,
+upload the file and launch it. A terminal app that can send a file over the network, the Android app or a computer
+works too. Then:
 
 1. Join the same Wi-Fi as the PS5 and open `http://<ps5-ip>:8090` in Safari.
 2. Tap **Share → Add to Home Screen → Add**. PS5-Tools gets its own icon and opens full screen.

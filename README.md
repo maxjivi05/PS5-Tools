@@ -58,8 +58,7 @@ You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB, Kraken
 [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager). Pick the device you have:
 
 - 🤖 **Android**: install with one tap in the PS5-Tools Remote app, then use the app or any browser.
-- 🍎 **iPhone / iPad**: start PS5-Tools once from a computer, an Android phone or the PS5, then use Safari, added to
-  the home screen.
+- 🍎 **iPhone / iPad**: upload it through PS5 Payload Manager in Safari, then use Safari, added to the home screen.
 - 💻 **Windows / macOS / Linux**: send the ELF or copy the websrv folder, then use any browser.
 - 🎮 **PS5**: use the home screen tile or your autoload list, then the PS5 browser.
 
@@ -103,8 +102,19 @@ over Tailscale.
 
 <br>
 
-iOS can't send a payload to the console, so PS5-Tools has to be started once from somewhere else: the Android app, a
-computer (see below), or the PS5's own home screen tile. After that it starts with every jailbreak.
+**Install it**
+
+Safari can't send a payload to port 9021 the way a computer does, because browsers can't open that kind of
+connection. Use one of these instead:
+
+- **PS5 Payload Manager** (if your jailbreak starts it): download `ps5-tools.elf` from the
+  [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest) to the Files app, open
+  `http://<console-ip>:8084` in Safari, upload the file and launch it.
+- **A terminal app** from the App Store that can send a file over the network, with the same command as on a Mac
+  (see the computer guide below).
+- **Another device**: the Android app or a computer, once.
+
+After the first start, PS5-Tools adds itself to your autoload list, so it starts with every jailbreak.
 
 **Open it**
 
