@@ -811,5 +811,6 @@
   "credit.role.lossless_reader": "Referencia para leer los shaders de LSFG de Lossless.dll",
   "payloads.held": "Actualización fuera de la autocarga",
   "payloads.held_info": "La autocarga mantiene la versión anterior. Para cambiar, desactiva Carga automática, reinicia la consola, carga la actualización a mano una vez y vuelve a activarla.",
-  "payloads.held_use": "Usar ya la actualización"
+  "payloads.held_use": "Usar ya la actualización",
+  "lossless.reason_no_pack": "Falta el paquete lsfg4.ngp. Créalo en un PC a partir de tu propio Lossless.dll con el kit de FGNG e impórtalo después en «Archivo de Lossless Scaling»."
 }

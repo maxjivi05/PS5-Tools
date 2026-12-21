@@ -327,7 +327,7 @@ def lossless(con):
     none = {"imported": False, "size": 0, "version": "", "sha256": "", "lsfg3": False, "lsfg4": False, "console_ready": False,
             "reason": "lossless.reason_missing", "files": []}
     check(c.get("/api/lossless") == none, "nothing imported at first")
-    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_missing")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_no_pack")
     check(con.option(FGNG_GAME)["ready"] and con.option(FGNG_GAME, "fgng-lsfg")["preferred"] and not con.option(FGNG_GAME)["preferred"],
           "the standard build is still offered")
     check(not os.path.exists(box), "asking creates nothing")
@@ -339,7 +339,7 @@ def lossless(con):
             "reason": "lossless.reason_convert", "files": [{"name": "Lossless.dll", "size": len(good), "version": "3.3.0.0", "sha256": digest}]}
     check(code == 200 and r == want and c.get("/api/lossless") == want, "valid DLL imported, conversion said to be missing %s" % r)
     check(open(stored, "rb").read() == good and os.stat(stored).st_mode & 0o777 == 0o600 and os.stat(box).st_mode & 0o777 == 0o700, "stored privately")
-    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_convert")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_no_pack")
 
     bad = {
         "empty": (b"", "lossless.not_dll"),
@@ -419,7 +419,7 @@ def lossless(con):
     alone = c.get("/api/lossless")
     check(alone["imported"] and alone["lsfg3"] and alone["lsfg4"] and alone["reason"] == "lossless.reason_convert" and alone["files"] == [second]
           and (alone["size"], alone["version"], alone["sha256"]) == (second["size"], second["version"], second["sha256"]), "lsfg-vk.dll alone %s" % alone)
-    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_convert")
+    refused(con, FGNG_GAME, "fgng-lsfg", "lossless", "lossless.reason_no_pack")
     for name, data, holds in (("LSFG 3.1 only", vk(VK3), (True, False)), ("LSFG 4 only", vk(VK4, named=None), (False, True)),
                               ("no named mipmaps shader", vk(named=None), (False, True)), ("a named entry that is no shader", vk(named=b"XXXX" + b"\0" * 60), (False, True)),
                               ("one LSFG 3.1 shader short", vk(VK[1:]), (False, True)), ("one LSFG 4 shader short", vk(VK[:-1]), (True, False))):

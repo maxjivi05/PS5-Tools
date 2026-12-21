@@ -97,7 +97,7 @@ const char *lossless_blocked(void)
     pthread_mutex_lock(&g_lock);
     all_locked(&a);
     pthread_mutex_unlock(&g_lock);
-    return a.reason;
+    return !a.reason || strcmp(a.reason, "lossless.reason_pack") == 0 ? a.reason : "lossless.reason_no_pack";
 }
 
 static void file_json(sbuf *b, const dll_state *d)

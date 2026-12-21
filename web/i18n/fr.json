@@ -811,5 +811,6 @@
   "credit.role.lossless_reader": "Référence pour lire les shaders LSFG de Lossless.dll",
   "payloads.held": "Mise à jour hors chargement auto",
   "payloads.held_info": "Le chargement automatique garde la version précédente. Pour changer, désactivez-le, redémarrez la console, chargez la mise à jour une fois à la main, puis réactivez-le.",
-  "payloads.held_use": "Utiliser la mise à jour"
+  "payloads.held_use": "Utiliser la mise à jour",
+  "lossless.reason_no_pack": "Le pack lsfg4.ngp est absent. Créez-le sur un PC à partir de votre propre Lossless.dll avec le kit de FGNG, puis importez-le dans « Fichier Lossless Scaling »."
 }
