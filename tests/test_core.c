@@ -500,6 +500,7 @@ static void test_fs_hardening(const char *tmp)
     CHECK(!fsp_may_remove("/user/app/PPSA01234/eboot.bin") && fsp_system("/mnt/shadowmnt/PPSA01234"));
     CHECK(!fsp_may_write("/mnt/usb7/x") && !fsp_may_remove("/mnt/ext0/x") && fsp_may_write("/data/x"));
     CHECK(vfs_is_private("/user/data/ps5-tools/secure/gdrive.json") && vfs_is_private("/DATA/PS5-Tools/Secure"));
+    CHECK(vfs_is_private("/user/data/ps5-tools/lossless/lsfg-vk.dll") && vfs_is_private("/data/ps5-fg-ng/lsfg4.ngp") && !vfs_is_private("/data/ps5-fg-ng/settings.txt"));
     CHECK(vfs_is_private("/original_user/data/ps5-tools/secure") && vfs_covers_private("/user/data"));
     CHECK(fsp_locked("/original_user"));
 }

@@ -139,6 +139,39 @@ int plat_title_running(const char *title_id)
     return 0;
 }
 
+static int dir_populated(const char *path)
+{
+    DIR *d = opendir(path);
+    if (!d)
+        return 1;
+    int found = 0;
+    struct dirent *e;
+    while (!found && (e = readdir(d)) != NULL)
+        found = strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0;
+    closedir(d);
+    return found;
+}
+
+int plat_title_sandbox(const char *title_id, char *out, size_t cap)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    ps5t_path(dir, sizeof(dir), "/mnt/sandbox");
+    out[0] = 0;
+    DIR *d = opendir(dir);
+    if (!d)
+        return -1;
+    size_t n = strlen(title_id);
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL) {
+        if (strncmp(e->d_name, title_id, n) != 0 || (e->d_name[n] != 0 && e->d_name[n] != '_'))
+            continue;
+        if (snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path) && dir_populated(path) && strcmp(path, out) > 0)
+            str_copy(out, cap, path);
+    }
+    closedir(d);
+    return out[0] != 0;
+}
+
 int plat_same_boot(int64_t a, int64_t b)
 {
     return a > 0 && b > 0 && (a > b ? a - b : b - a) <= BOOT_SLACK_S;

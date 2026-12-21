@@ -2,6 +2,7 @@
 #include "savedata.h"
 #include "../core/jobs.h"
 #include "../core/fspolicy.h"
+#include "../core/json.h"
 #include "../core/log.h"
 #include "../platform/platform.h"
 
@@ -13,6 +14,7 @@
 #include <unistd.h>
 
 #define GAMES_MAX 1024
+#define META_DIRS 5
 
 typedef struct {
     const char *id;
@@ -130,10 +132,9 @@ static int app_mounted(const char *app)
 #endif
 }
 
-static int game_name(const char *title, int place, char *out, size_t cap, int *ps4)
+static int meta_dirs(const char *title, int place, char (*dirs)[PS5T_PATH_MAX])
 {
     const char *drive = place >= 0 && PLACES[place].external ? PLACES[place].mount : "";
-    char dirs[5][PS5T_PATH_MAX];
     int nd = 0;
     ps5t_path(dirs[nd++], PS5T_PATH_MAX, "/system_data/priv/appmeta/%s", title);
     if (drive[0])
@@ -142,6 +143,38 @@ static int game_name(const char *title, int place, char *out, size_t cap, int *p
     ps5t_path(dirs[nd++], PS5T_PATH_MAX, "/user/appmeta/external/%s", title);
     if (place >= 0)
         ps5t_path(dirs[nd++], PS5T_PATH_MAX, "%s/%s/sce_sys", PLACES[place].apps, title);
+    return nd;
+}
+
+static int param_version(const char *path, char *out, size_t cap)
+{
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 4 << 20) != 0)
+        return -1;
+    jval *o = json_parse(text, len);
+    free(text);
+    str_copy(out, cap, json_str(o, "contentVersion", ""));
+    json_free(o);
+    return out[0] ? 0 : -1;
+}
+
+int games_version(const char *title, char *out, size_t cap)
+{
+    char dirs[META_DIRS + 1][PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    ps5t_path(dirs[0], PS5T_PATH_MAX, "/system_ex/app/%s/sce_sys", title);
+    int nd = 1 + meta_dirs(title, installed_place(title), dirs + 1);
+    out[0] = 0;
+    for (int i = 0; i < nd; i++)
+        if (snprintf(path, sizeof(path), "%s/param.json", dirs[i]) < (int)sizeof(path) && param_version(path, out, cap) == 0)
+            return 0;
+    return -1;
+}
+
+static int game_name(const char *title, int place, char *out, size_t cap, int *ps4)
+{
+    char dirs[META_DIRS][PS5T_PATH_MAX];
+    int nd = meta_dirs(title, place, dirs);
     str_copy(out, cap, title);
     char path[PS5T_PATH_MAX];
     for (int i = 0; i < nd; i++) {
@@ -169,16 +202,10 @@ static int cmp_game(const void *a, const void *b)
     return c ? c : strcmp(x->title, y->title);
 }
 
-static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+static int collect(game_entry *games, int max)
 {
-    (void)argp;
-    game_entry *games = malloc(sizeof(game_entry) * GAMES_MAX);
-    if (!games) {
-        str_copy(err, cap, "error.out_of_memory");
-        return -1;
-    }
     int n = 0;
-    for (int p = 0; p < NPLACES && n < GAMES_MAX; p++) {
+    for (int p = 0; p < NPLACES && n < max; p++) {
         if (!place_mounted(p))
             continue;
         char dir[PS5T_PATH_MAX];
@@ -187,7 +214,7 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         if (!d)
             continue;
         struct dirent *e;
-        while ((e = readdir(d)) != NULL && n < GAMES_MAX) {
+        while ((e = readdir(d)) != NULL && n < max) {
             if (!is_title_id(e->d_name) || strncmp(e->d_name, "NPXS", 4) == 0)
                 continue;
             int dup = 0;
@@ -202,6 +229,36 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         }
         closedir(d);
     }
+    return n;
+}
+
+int games_titles(char (*ids)[16], int max)
+{
+    game_entry *games = malloc(sizeof(game_entry) * GAMES_MAX);
+    int n = games ? collect(games, GAMES_MAX) : 0;
+    if (n > max)
+        n = max;
+    for (int i = 0; i < n; i++)
+        str_copy(ids[i], 16, games[i].title);
+    free(games);
+    return n;
+}
+
+int games_installed(const char *title)
+{
+    int place = installed_place(title);
+    return place >= 0 && place_mounted(place);
+}
+
+static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+{
+    (void)argp;
+    game_entry *games = malloc(sizeof(game_entry) * GAMES_MAX);
+    if (!games) {
+        str_copy(err, cap, "error.out_of_memory");
+        return -1;
+    }
+    int n = collect(games, GAMES_MAX);
     for (int i = 0; i < n; i++) {
         if (job_cancelled(j)) {
             free(games);

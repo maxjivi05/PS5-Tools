@@ -363,6 +363,7 @@ select.input { appearance: auto; }
 .mt-lg { margin-top: 16px; }
 .field.flag { margin-bottom: 0; }
 .kv.kv-gap { margin: 6px 0 14px; }
+.needs { margin: -6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 0.94em; }
 .input.delay-input { width: 7.5em; }
 .selbar .grow { flex: 1; }
 .files-host { position: relative; }

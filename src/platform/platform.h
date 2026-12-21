@@ -1,6 +1,7 @@
 #ifndef PS5T_PLATFORM_H
 #define PS5T_PLATFORM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define PLAT_MAX_USERS 16
@@ -32,6 +33,8 @@ int plat_is_console(void);
 int plat_list_users(plat_user *out, int max);
 int plat_running_titles(char (*ids)[16], int max);
 int plat_title_running(const char *title_id);
+int plat_title_sandbox(const char *title_id, char *out, size_t cap);
+int plat_console_model(char *out, size_t cap);
 void plat_notify(const char *msg);
 const char *plat_self_elf(void);
 int plat_reboot(void);

@@ -334,5 +334,26 @@
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
     "license": "GPL-3.0",
     "role": "credit.role.payload_source"
+  },
+  {
+    "name": "FGNG",
+    "author": "Sword, bsk193",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
+    "license": "GPL-3.0",
+    "role": "credit.role.framegen_mod"
+  },
+  {
+    "name": "PBZ-FG",
+    "author": "newHeath",
+    "url": "https://github.com/newHeath/pbz-fg",
+    "license": "GPL-3.0",
+    "role": "credit.role.framegen_mod"
+  },
+  {
+    "name": "DroidDeck LSFG",
+    "author": "Camille LaVey, PancakeTAS, maxjivi05",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.lossless_reader"
   }
 ]

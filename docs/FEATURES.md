@@ -93,6 +93,31 @@
 
 - Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.
 - Uninstalls through the console's own installer. A running game can't be removed.
+- **Frame generation** on a supported game downloads and starts the open-source mod made for it. Each mod works with one
+  game at one exact version, so there is no mode that covers every game:
+
+  | Mod | Game | Version | Consoles |
+  | --- | --- | --- | --- |
+  | [FGNG + LSFG 4.0](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md) | Grand Theft Auto VI (PPSA38500) | 01.002.001 | PS5, PS5 Pro |
+  | [FGNG](https://github.com/Swordpdf/ps5-fgng) | Grand Theft Auto VI (PPSA38500) | 01.002.001 | PS5, PS5 Pro |
+  | [PBZ-FG](https://github.com/newHeath/pbz-fg) | Phantom Blade Zero (PPSA34579) | 01.304.642 | PS5 |
+
+  Before a mod starts, PS5-Tools checks that the game is installed at that version and closed, that the mod supports
+  the console, and that no other known frame generation mod is running. If something doesn't fit, it says what and
+  doesn't start the mod. Whether the game can read `/data` only shows while the game runs, and is reported as unknown
+  until then. Nothing is downloaded or added to autoload unless you choose it.
+- **Lossless Scaling file** on the Games page imports files from your own copy of Lossless Scaling. PS5-Tools ships and
+  downloads none of them. Import from a PC or phone, or open the file in Files on the console and choose **Import for
+  frame generation**:
+  - `Lossless.dll` and `lsfg-vk.dll` (up to 64 MB each) are recognised by their content, checked and stored in
+    `/data/ps5-tools/lossless`. PS5-Tools can't convert them for the console yet, so on their own they don't start
+    LSFG. Which LSFG versions `lsfg-vk.dll` contains is still being checked.
+  - `lsfg4.ngp` is the pack that FGNG's LSFG build loads. You make it on a PC from `Lossless.dll` version 3.3.0.0 with
+    [FGNG's kit](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md). PS5-Tools checks it and stores it as
+    `/data/ps5-fg-ng/lsfg4.ngp`. FGNG + LSFG 4.0 can start once it is there.
+
+  These files can be replaced or removed, but not opened, downloaded, copied or archived through the website, FTP or
+  SSH. For the same reason the folder `/data/ps5-fg-ng` can't be copied, archived or deleted as a whole.
 
 ## Toolbox
 

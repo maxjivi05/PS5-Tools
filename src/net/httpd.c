@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -19,6 +20,7 @@
 #define MAX_CONN 32
 #define MAX_HEADER 8192
 #define MAX_BODY (1 << 20)
+#define SAVE_BLOCK (256 * 1024)
 #define HEADER_DEADLINE_MS 20000
 #define BODY_DEADLINE_MS 60000
 #define ERR_NAP_MS 50
@@ -164,6 +166,41 @@ long http_read_body(http_ctx *c, void *buf, size_t cap)
         c->consumed += (size_t)r;
         return (long)r;
     }
+}
+
+static int write_block(int fd, const char *buf, size_t n)
+{
+    while (n > 0) {
+        ssize_t w = write(fd, buf, n);
+        if (w < 0 && errno == EINTR)
+            continue;
+        if (w < 0)
+            return errno;
+        buf += w;
+        n -= (size_t)w;
+    }
+    return 0;
+}
+
+int http_save_body(http_ctx *c, const char *path, mode_t mode)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
+    if (fd < 0)
+        return errno;
+    char *buf = malloc(SAVE_BLOCK);
+    int e = buf ? 0 : ENOMEM;
+    while (e == 0 && c->consumed < c->content_length) {
+        long r = http_read_body(c, buf, SAVE_BLOCK);
+        e = r <= 0 ? HTTP_BODY_CUT : write_block(fd, buf, (size_t)r);
+    }
+    free(buf);
+    if (e == 0 && fsync(fd) != 0)
+        e = errno;
+    if (close(fd) != 0 && e == 0)
+        e = errno;
+    if (e != 0)
+        unlink(path);
+    return e;
 }
 
 void http_send(http_ctx *c, int status, const char *mime, const void *data, size_t len, const char *extra)

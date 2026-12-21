@@ -10,6 +10,7 @@
 #include "features/live.h"
 #include "features/guard.h"
 #include "features/awake.h"
+#include "features/lossless.h"
 #include "features/payloads.h"
 #include "features/remote.h"
 #include "features/savedata.h"
@@ -99,6 +100,7 @@ int main(int argc, char **argv)
         return 1;
     }
     saves_recover();
+    lossless_init();
     api_set_ready();
     plat_boot_mark("saves");
     int nlauncher = 0;

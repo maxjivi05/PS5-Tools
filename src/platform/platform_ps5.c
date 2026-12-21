@@ -49,6 +49,20 @@ static intptr_t dyn_sym(const char *lib, const char *nid, const char *name)
     return p;
 }
 
+int plat_console_model(char *out, size_t cap)
+{
+    char model[256] = "";
+    int (*fn)(char *) = (int (*)(char *))dyn_sym("libkernel_sys.sprx", NULL, "sceKernelGetHwModelName");
+    if (!fn)
+        fn = (int (*)(char *))dyn_sym("libkernel.sprx", NULL, "sceKernelGetHwModelName");
+    out[0] = 0;
+    if (!fn || fn(model) != 0)
+        return -1;
+    model[sizeof(model) - 1] = 0;
+    str_copy(out, cap, model);
+    return strncmp(out, "CFI-", 4) == 0 ? 0 : -1;
+}
+
 static int install_title_dir(const char *title, const char *dir)
 {
     int (*fn)(const char *, const char *, void *) =

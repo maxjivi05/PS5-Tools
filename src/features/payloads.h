@@ -51,6 +51,8 @@ int payloads_apply_submit(const char *id);
 int payloads_boot_autoload_submit(void);
 int payloads_load_submit(const char *id);
 int payloads_load_submit_ex(const char *id, int force);
+int payloads_installed(const char *id, char *version, size_t cap);
+int payloads_start(job *j, const char *id, int force, char *err, size_t cap);
 int payloads_elfldr_up(void);
 int payloads_file(const char *id, char *out, size_t cap);
 int payloads_restart_self(char *err, size_t cap);

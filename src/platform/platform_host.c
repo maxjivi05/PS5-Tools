@@ -76,6 +76,20 @@ int64_t plat_wall_clock(void)
     return now_unix() + skew;
 }
 
+int plat_console_model(char *out, size_t cap)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    ps5t_path(path, sizeof(path), "/console.model");
+    out[0] = 0;
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return -1;
+    text[strcspn(text, "\r\n")] = 0;
+    str_copy(out, cap, text);
+    free(text);
+    return out[0] ? 0 : -1;
+}
+
 int plat_launcher_port(void)
 {
     const char *e = getenv("PS5T_LAUNCHER_PORT");

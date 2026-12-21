@@ -107,9 +107,9 @@ function stateBadge(s) {
   return null;
 }
 
-async function stopPayload(s) {
+async function stopPayload(s, path, body) {
   if (!(await UI.confirm(t("payloads.stop_title", { name: s.name }), t("payloads.stop_message", { name: s.name }), "payloads.stop", "danger"))) return false;
-  await API.runJob("/api/payloads/stop", { id: s.id });
+  await API.runJob(path || "/api/payloads/stop", body || { id: s.id });
   UI.toast(t("payloads.stopped_done", { name: s.name }), "ok");
   return true;
 }
