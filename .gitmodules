@@ -61,4 +61,7 @@
 	url = https://github.com/itsPLK/ps5-webkit-remote-loader.git
 [submodule "third_party/ps5-galberik"]
 	path = third_party/ps5-galberik
-	url = https://github.com/MotoSquid/PS5-14.00-Debug-Menu.git
+	url = https://github.com/MotoSquid/PS5-Kraken-Jailbreak.git
+[submodule "third_party/tlg-jailbreak"]
+	path = third_party/tlg-jailbreak
+	url = https://github.com/thelogicalgate/PS5-TLG-Jailbreak

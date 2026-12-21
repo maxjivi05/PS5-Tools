@@ -177,7 +177,7 @@ def main():
             got, o = manifest_for(ua)
             check(o == ["/app/%s/offsets/%s.js" % (VERSION, fw)], "firmware %s caches only its offsets %s" % (fw, o))
             check(got[1].endswith(" fw " + fw) and got[1].startswith(lines[1]), "firmware %s gets its own manifest version" % fw)
-            check([x for x in got if "/offsets/" not in x and not x.startswith("#")] == [x for x in lines if "/offsets/" not in x and "/m14/" not in x and not x.startswith("#")],
+            check([x for x in got if "/offsets/" not in x and not x.startswith("#")] == [x for x in lines if "/offsets/" not in x and "/m14/" not in x and "/tlg/" not in x and not x.startswith("#")],
                   "firmware %s keeps every other entry" % fw)
         got, o = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/5.50)")
         check(got == lines, "firmware without offsets gets the full manifest")
@@ -189,10 +189,27 @@ def main():
         check(g["min"] == 14.00 and g["max"] == 14.10 and g["experimental"] is True, "14.x method is experimental and 14.00-14.10 only %s" % g)
         for fw in (3.00, 9.05, 13.00, 13.60, 14.00, 14.10, 14.20):
             fits = sorted(m["id"] for m in conf["methods"] if m["min"] <= fw <= m["max"])
-            want = ["relapse"] if fw <= 13.60 else (["galberik"] if fw <= 14.10 else [])
+            want = ["relapse"] if fw <= 13.60 else (["galberik"] if fw < 14.10 else (["galberik", "tlg"] if fw == 14.10 else []))
             check(fits == want, "firmware %.2f is offered %s" % (fw, fits))
         m14 = "/app/%s/m14/" % VERSION
-        for rel in ("index.html", "m14.js", "LICENSE", "src/main.js", "src/core.js", "src/webkit/arw.js", "src/native/boot.js",
+        t = meth["tlg"]
+        check(t["min"] == 14.10 and t["max"] == 14.10 and t["experimental"] is True, "TLG method is experimental and 14.10 only %s" % t)
+        tlg = "/app/%s/tlg/" % VERSION
+        for rel in ("index.html", "chain.js", "LICENSE", "src/main.js", "src/poc/offline.js", "src/poc/payload.js", "src/poc/probe757_payload.elf",
+                    "src/firmware/offsets/14.10.js", "src/firmware/calibration/14.10.js"):
+            check(tlg + rel in cache, "manifest lists %s" % (tlg + rel))
+        offline = urllib.request.urlopen(lurl + tlg + "src/poc/offline.js").read().decode()
+        check("[OK] ELF loader is up" in offline and "bootstrapper.elf?pipe=0" not in offline.split("async function launchHen")[1].split("\n}\n")[0],
+              "TLG chain stops at the ELF loader instead of starting its own HEN")
+        for rel in (m14 + "index.html", tlg + "index.html"):
+            body = urllib.request.urlopen(lurl + rel).read().decode()
+            check("window.PS5T_CHAIN = function ()" in body and body.count('<script src="./chain.js"></script>') == 1,
+                  "%s waits for PS5-Tools to start its chain" % rel)
+        kraken = urllib.request.urlopen(lurl + m14 + "index.html").read().decode()
+        check("window.AUTO_JAILBREAK = true;" in kraken and "window.HEN_AUTO_LOAD = false;" in kraken, "Kraken page runs on its own and never loads its HEN")
+        got1410, _ = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/14.10) AppleWebKit/605.1.15")
+        check(tlg + "src/poc/offline.js" in got1410 and m14 + "index.html" in got1410, "14.10 consoles cache both 14.x chains")
+        for rel in ("index.html", "chain.js", "LICENSE", "src/main.js", "src/core.js", "src/webkit/arw.js", "src/native/boot.js",
                     "src/poc/payload.probe757.js", "src/poc/payload.probe1410.js", "src/poc/probe757_payload.elf",
                     "src/firmware/offsets/14.00.js", "src/firmware/calibration/14.10.js"):
             check(m14 + rel in cache, "manifest lists %s" % (m14 + rel))
@@ -205,6 +222,7 @@ def main():
         check("/app/%s/payloads/relapse.js" % VERSION in got13, "13.x consoles keep Relapse")
         got14, o14 = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/14.00) AppleWebKit/605.1.15")
         check(m14 + "src/poc/payload.probe757.js" in got14 and m14 + "index.html" in got14, "14.00 consoles cache the 14.x files")
+        check(not [x for x in got14 if "/tlg/" in x] and not [x for x in got13 if "/tlg/" in x], "only 14.10 consoles cache the TLG chain")
         check(o14 == [m14 + "src/firmware/offsets/14.00.js"], "14.00 caches only its offsets %s" % o14)
         menu = urllib.request.urlopen(lurl + "/app/menu.js").read().decode()
         check("chosen.page" in menu and "launcher.experimental" in menu, "menu opens a method's own page and marks experimental ones")

@@ -27,7 +27,8 @@ def render():
     lines += [
         "",
         "The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak",
-        "without a network. On firmware 14.00 and 14.10 it uses PS5 Galberik Userland and its stock elfldr v0.28 instead.",
+        "without a network. On firmware 14.00 and 14.10 it uses the Kraken Jailbreak chain and its stock elfldr v0.28 instead,",
+        "and on 14.10 it also offers TLG's Jailbreak as a second chain.",
         "Every other payload is downloaded on the console from the sources you choose. See",
         "[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.",
         "",
