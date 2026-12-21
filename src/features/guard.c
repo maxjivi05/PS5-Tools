@@ -18,6 +18,8 @@
 
 #define SETTLE_S 300
 #define EXTERNAL_UPTIME_S 900
+#define READY_POLLS 200
+#define READY_POLL_MS 50
 #define SHORT_BOOT_S 900
 #define LOADS_MAX 4
 #define KNOWN_MAX 48
@@ -84,7 +86,18 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
 static pthread_t g_thread;
 static int g_running;
+static int g_ready;
 static int g_pm_tries;
+
+static void lock_ready(void)
+{
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; !g_ready && i < READY_POLLS; i++) {
+        pthread_mutex_unlock(&g_lock);
+        sleep_ms(READY_POLL_MS);
+        pthread_mutex_lock(&g_lock);
+    }
+}
 
 static int settle_seconds(void)
 {
@@ -600,6 +613,7 @@ void guard_start(int loads_boot_list)
     }
     cond_init_mono(&g_cond);
     g_running = 1;
+    g_ready = 1;
     if (thread_spawn(&g_thread, PS5T_STACK_SMALL, guard_thread, NULL) != 0)
         g_running = 0;
     pthread_mutex_unlock(&g_lock);
@@ -630,7 +644,7 @@ void guard_loading(const char *path, const char *via)
     if (boot <= 0 || sha256_file_hex(path, sha) != 0)
         return;
     payloads_ident(path, sha, &who);
-    pthread_mutex_lock(&g_lock);
+    lock_ready();
     add_load_locked(&who, via, boot);
     save_locked();
     pthread_mutex_unlock(&g_lock);
@@ -654,7 +668,7 @@ void guard_load_failed(const char *path)
 
 int guard_proven(const char *sha)
 {
-    pthread_mutex_lock(&g_lock);
+    lock_ready();
     int r = known(&g.good, sha);
     pthread_mutex_unlock(&g_lock);
     return r;
@@ -662,7 +676,7 @@ int guard_proven(const char *sha)
 
 int guard_crashed(const char *sha)
 {
-    pthread_mutex_lock(&g_lock);
+    lock_ready();
     int r = known(&g.bad, sha);
     pthread_mutex_unlock(&g_lock);
     return r;
@@ -708,7 +722,7 @@ void guard_pldmgr_note(const char *file, const char *path)
 
 void guard_json(sbuf *b)
 {
-    pthread_mutex_lock(&g_lock);
+    lock_ready();
     const guard_notice *n = &g.notice;
     sb_puts(b, "{\"notice\":");
     if (n->kind[0]) {
@@ -801,7 +815,7 @@ static int action_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     (void)res;
     const char *action = arg;
     job_progress(j, 30, "job.writing_autoload", NULL);
-    pthread_mutex_lock(&g_lock);
+    lock_ready();
     guard_notice *n = &g.notice;
     int rc = 0;
     if (!n->kind[0]) {
