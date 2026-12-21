@@ -274,7 +274,7 @@ const App = (() => {
     const host = document.getElementById("view");
     const a = document.activeElement;
     if (a && host.contains(a) && a.matches("input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable], select[data-open]")) return true;
-    return !!document.querySelector('[aria-expanded="true"]');
+    return !!document.querySelector('[aria-expanded="true"]:not(.fold-toggle)');
   }
 
   function hits(view, moved) {
