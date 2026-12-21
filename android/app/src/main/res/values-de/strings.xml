@@ -176,4 +176,17 @@
     <string name="app_update_later">Später</string>
     <string name="app_update_check">Nach App-Updates suchen</string>
     <string name="tab_port">Port %1$d</string>
+    <string name="lossless_title">Lossless-Scaling-Datei</string>
+    <string name="lossless_import">Importieren</string>
+    <string name="lossless_replace">Ersetzen</string>
+    <string name="lossless_names">Lossless.dll oder lsfg-vk.dll</string>
+    <string name="lossless_needed">Lossless-Scaling-Datei importieren</string>
+    <string name="lossless_preparing">Wird vorbereitet…</string>
+    <string name="lossless_ready">Bereit</string>
+    <string name="lossless_old">LSFG 3.1 (zu alt für LSFG 4)</string>
+    <string name="lossless_not">Keine Lossless-Scaling-Datei</string>
+    <string name="lossless_failed">Import fehlgeschlagen</string>
+    <string name="lossless_imported">Importiert</string>
+    <string name="lossless_send">Auch auf der PS5 importieren</string>
+    <string name="lossless_sign_in">Melde dich zuerst bei PS5-Tools an</string>
 </resources>

@@ -69,6 +69,8 @@ import dev.ps5tools.remote.ui.ConsoleTab
 import dev.ps5tools.remote.ui.ConsoleViewModel
 import dev.ps5tools.remote.ui.ConsolesScreen
 import dev.ps5tools.remote.ui.ConsolesViewModel
+import dev.ps5tools.remote.ui.LosslessScreen
+import dev.ps5tools.remote.ui.LosslessViewModel
 import dev.ps5tools.remote.ui.Motion
 import dev.ps5tools.remote.ui.PlayScreen
 import dev.ps5tools.remote.ui.PlayViewModel
@@ -269,7 +271,11 @@ private fun AppNavigation(
         }
         composable("about") { entry ->
             val checkUpdates by updater.enabled.collectAsStateWithLifecycle(null)
-            AboutScreen(onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled)
+            AboutScreen(onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled, onLossless = { nav.navigate("lossless") { launchSingleTop = true } })
+        }
+        composable("lossless") { entry ->
+            val vm = appViewModel { LosslessViewModel(it) }
+            LosslessScreen(vm = vm, onBack = { nav.popFrom(entry) }, onOpen = { nav.navigate("console/$it") { launchSingleTop = true } })
         }
     }
     val current by nav.currentBackStackEntryAsState()

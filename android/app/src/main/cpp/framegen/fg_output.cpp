@@ -92,7 +92,7 @@ bool FgOutput::rebuild()
         return false;
     extent_.width = std::clamp(core_.width, limits.minImageExtent.width, limits.maxImageExtent.width);
     extent_.height = std::clamp(core_.height, limits.minImageExtent.height, limits.maxImageExtent.height);
-    const uint32_t wanted = std::max(limits.minImageCount + 2, 5u);
+    const uint32_t wanted = std::max(limits.minImageCount + 3, 6u);
     VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     info.surface = surface_;
     info.minImageCount = limits.maxImageCount ? std::min(wanted, limits.maxImageCount) : wanted;

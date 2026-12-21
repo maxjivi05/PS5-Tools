@@ -51,8 +51,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ps5tools.remote.R
+import dev.ps5tools.remote.data.LosslessState
+import dev.ps5tools.remote.ui.LosslessProgress
+import dev.ps5tools.remote.ui.label
 import kotlin.math.abs
 import kotlin.math.max
+
+data class FrameGenChoice(val target: Int, val targets: List<Int>, val lossless: LosslessState)
 
 @Composable
 fun PadEditor(
@@ -60,8 +65,9 @@ fun PadEditor(
     onChange: (PadConfig) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    frameGen: Boolean? = null,
-    onFrameGen: (Boolean) -> Unit = {},
+    frameGen: FrameGenChoice? = null,
+    onFrameGen: (Int) -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     val art = remember(density) { PadArt(density) }
@@ -150,9 +156,18 @@ fun PadEditor(
                 }
             }
             if (frameGen != null) {
+                val lossless = frameGen.lossless
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     AirLabel(stringResource(R.string.play_frame_gen))
-                    Switch(frameGen, onFrameGen)
+                    TextChoice(
+                        listOf(0 to stringResource(R.string.node_state_off)) + frameGen.targets.map { it to it.toString() },
+                        frameGen.target, enabled = lossless.ready, onPick = onFrameGen,
+                    )
+                }
+                if (lossless.progress != null) LosslessProgress(lossless.progress)
+                else if (lossless.models != null && !lossless.ready) {
+                    lossless.problem?.let { AirLabel(stringResource(it.label)) }
+                    TextButton(onClick = onImport) { Text(stringResource(R.string.lossless_needed)) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,15 +229,20 @@ private fun AirSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun <T> AirChoice(options: List<Pair<T, Int>>, value: T, onPick: (T) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+private fun <T> AirChoice(options: List<Pair<T, Int>>, value: T, onPick: (T) -> Unit) =
+    TextChoice(options.map { (option, label) -> option to stringResource(label) }, value, Modifier.fillMaxWidth(), onPick = onPick)
+
+@Composable
+private fun <T> TextChoice(options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, enabled: Boolean = true, onPick: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier) {
         options.forEachIndexed { i, (option, label) ->
             SegmentedButton(
                 selected = value == option,
                 onClick = { onPick(option) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 icon = {},
-            ) { Text(stringResource(label), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                enabled = enabled,
+            ) { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
         }
     }
 }

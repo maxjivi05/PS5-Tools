@@ -66,6 +66,7 @@
     X(CmdPushConstants) \
     X(CmdDispatch) \
     X(CmdPipelineBarrier) \
+    X(CmdCopyImage) \
     X(CmdBlitImage)
 
 struct FgVk {

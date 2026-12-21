@@ -33,8 +33,9 @@ def render():
         "[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.",
         "",
         "Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)",
-        "and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files. ZeroFG 1.3.0",
-        "is used unmodified under Apache-2.0, with its shaders compiled from source.",
+        "and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files. DroidDeck is",
+        "also the source of the frame generation code in `third_party/lsfg` and `third_party/dxbc`; no Lossless Scaling file is",
+        "included.",
         "",
     ]
     return "\n".join(lines)

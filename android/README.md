@@ -7,12 +7,12 @@ Opens the PS5-Tools web interface, and Orbit Store's when it runs, on a PS5 at h
 Needs JDK 17, the Android SDK (platform 36, build-tools, CMake 3.22.1) and NDK 27.3.13750724, plus the submodules:
 
 ```sh
-git submodule update --init --recursive third_party/ps5upload third_party/mbedtls third_party/zerofg
+git submodule update --init --recursive third_party/ps5upload third_party/mbedtls
 cd android
 ./gradlew --no-daemon assembleDebug
 ```
 
-The APK is `app/build/outputs/apk/debug/app-debug.apk` (arm64-v8a and x86_64). CMake compiles tailnet, BearSSL, lwIP, Monocypher, Mbed TLS and ZeroFG straight from the submodules; nothing is copied. The NDK's `glslc` compiles the frame generation shaders. Unit tests: `./gradlew --no-daemon testDebugUnitTest`.
+The APK is `app/build/outputs/apk/debug/app-debug.apk` (arm64-v8a and x86_64). CMake compiles tailnet, BearSSL, lwIP, Monocypher and Mbed TLS straight from the submodules; nothing is copied. The NDK's `glslc` compiles the frame generation shaders. Unit tests: `./gradlew --no-daemon testDebugUnitTest`.
 
 ## LAN
 
@@ -30,7 +30,11 @@ The node pauses when the phone has no network and resumes (new control session, 
 
 ## Frame generation
 
-**Frame generation** in the Remote Play touch control editor is off by default and only listed on phones with Vulkan 1.3. When on, the decoder renders to an `AImageReader`, ZeroFG draws the frame between two real ones, and a FIFO swapchain on the same surface shows them on their own display refreshes: 60 to 120 on a 120 Hz screen, 30 to 60 on a 60 Hz one. Errors, severe heat or a GPU that is late for half of the frames send the video straight to the screen again. The `ps5t-framegen` log tag gives the reason.
+**Frame generation** in the Remote Play touch control editor offers a target: 60, 90 or 120 frames per second, plus other rates the screen has. It is off by default, only listed on phones with Vulkan 1.3, and needs the user's own Lossless Scaling file: `Lossless.dll` (LSFG 3.1, and LSFG 4 from version 3.3) or `lsfg-vk.dll` 3.3 (LSFG 4). **About > Lossless Scaling file** imports it, checks it as untrusted input and keeps only a private shader cache that is left out of backups. The app never keeps, bundles, logs or uploads the file; on a tap it sends it to a paired console on the same network through `PUT /api/lossless`.
+
+LSFG 4 is used when its shaders are there and the GPU runs them, otherwise LSFG 3.1. The decoder renders to an `AImageReader`, the game's real rate is measured from the frames that differ, and every display slot gets the picture for its own time between two real frames. At most three frames are generated per real one; when the target is out of reach, the best even rate below it is shown, for example 45 of 90 at 20. Nothing is generated while the game meets the target. A GPU that is late gets fewer generated frames and is tried again later. Errors, severe heat or a GPU that is never in time send the video straight to the screen. The `ps5t-framegen` log tag gives the model and the reason.
+
+`tools/lsfg` builds the file reader on a PC without Android.
 
 ## Licence
 

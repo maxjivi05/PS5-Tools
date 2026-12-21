@@ -1,8 +1,7 @@
 #ifndef PS5T_FG_CORE_H
 #define PS5T_FG_CORE_H
 
-#include "fg_vk.h"
-#include "zerofg/zerofg.h"
+#include "fg_lsfg.h"
 
 #include <array>
 #include <cstdint>
@@ -42,20 +41,21 @@ enum class FgResult { ok, late, failed };
 
 class FgCore {
 public:
-    static constexpr VkFormat kFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+    static constexpr VkFormat kFormat = FgLsfg::kFormat;
     static constexpr uint32_t kColumns = 128;
     static constexpr uint32_t kRows = 72;
 
     ~FgCore();
 
     bool open(PFN_vkGetInstanceProcAddr loader, const std::vector<const char *> &instance_extensions, const std::vector<const char *> &required,
-              const std::vector<const char *> &optional, uint32_t adapter);
+              const std::vector<const char *> &optional, uint32_t adapter, const std::string &shaders);
     void close();
     bool resize(uint32_t width, uint32_t height);
     bool use_sampler(VkSampler sampler);
     bool ingest(const FgSource &source, FgChange *change);
     void accept();
-    FgResult generate(uint64_t timeout_ns);
+    FgResult generate(float phase, uint64_t timeout_ns);
+    FgModel model() const { return lsfg_ ? lsfg_->model() : FgModel::none; }
 
     VkCommandBuffer begin();
     bool submit(VkCommandBuffer commands, VkSemaphore wait, VkSemaphore signal, VkFence *fence);
@@ -90,7 +90,6 @@ private:
     };
 
     static constexpr uint32_t kSlots = 6;
-    static constexpr uint32_t kContexts = 3;
 
     bool open_device(const std::vector<const char *> &required, const std::vector<const char *> &optional);
     bool make_image(FgImage &image);
@@ -104,14 +103,15 @@ private:
 
     std::vector<std::string> extensions_;
     VkPhysicalDeviceMemoryProperties memory_{};
-    zerofg::Capabilities capabilities_;
-    std::unique_ptr<zerofg::Interpolator> interpolator_;
-    zerofg::Backend backend_ = zerofg::Backend::kAuto;
+    std::unique_ptr<FgLsfg> lsfg_;
+    bool half_ = false;
+    bool gather_ = false;
     VkCommandPool pool_ = VK_NULL_HANDLE;
     std::array<Slot, kSlots> slots_{};
     uint32_t next_slot_ = 0;
-    std::array<int, kContexts> context_slot_{{-1, -1, -1}};
-    uint32_t next_context_ = 0;
+    std::array<int, FgLsfg::kPhases> phase_slot_{};
+    uint32_t next_phase_ = 0;
+    uint64_t analysed_ = 0;
     std::array<FgImage, 3> reals_{};
     FgImage generated_;
     int previous_ = -1;

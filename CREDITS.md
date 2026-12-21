@@ -5,10 +5,13 @@ About.
 
 | Project | Author | Used for | License | Link |
 | --- | --- | --- | --- | --- |
+| ARMSX3 | jpolo1224 | Frame generation for Remote Play in the Android app | GPL-2.0-or-later | <https://github.com/jpolo1224/ARMSX3> |
 | BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| DXVK | Philip Rebohle and Joshua Ashton | Frame generation for Remote Play in the Android app | Zlib | <https://github.com/doitsujin/dxvk> |
+| Eden | Camille LaVey and the Eden Emulator Project | Frame generation for Remote Play in the Android app | GPL-3.0-or-later | <https://git.eden-emu.dev/eden-emu/eden> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
@@ -21,6 +24,7 @@ About.
 | kstuff-ng no-TF (feat/14.00-no-tf) | mja00, EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko | Default download source | GPL-3.0 | <https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf> |
 | libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
 | libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
+| lsfg-vk | PancakeTAS | Frame generation for Remote Play in the Android app | GPL-3.0 | <https://git.lsfg-vk.dev/lsfg-vk> |
 | lwIP | lwIP contributors | TCP for remote access | BSD-3-Clause | <https://savannah.nongnu.org/projects/lwip/> |
 | Mbed TLS | Mbed TLS contributors | TLS for HTTPS | Apache-2.0 | <https://github.com/Mbed-TLS/mbedtls> |
 | Monocypher | Loup Vaillant and contributors | Cryptography for remote access | CC0-1.0 / BSD-2-Clause | <https://monocypher.org> |
@@ -50,7 +54,6 @@ About.
 | XZ Utils (liblzma) | Lasse Collin and contributors | Archive support (zip, 7z, rar, tar, xz) | 0BSD | <https://github.com/tukaani-project/xz> |
 | Y2JB | Gezine | Jailbreak entry point | MIT | <https://github.com/Gezine/Y2JB> |
 | Y2JB Autoloader | itsPLK | autoload.txt format | GPL-3.0 / MIT | <https://github.com/itsPLK/ps5-y2jb-autoloader> |
-| ZeroFG | hy300leosquizz and the ZeroFG contributors | Frame generation for Remote Play in the Android app | Apache-2.0 / GPL-2.0-or-later | <https://github.com/hy300leosquizz-ctrl/ZeroFG> |
 | zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
 
 The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
@@ -60,5 +63,6 @@ Every other payload is downloaded on the console from the sources you choose. Se
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
 Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC)
-and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files. ZeroFG 1.3.0
-is used unmodified under Apache-2.0, with its shaders compiled from source.
+and the QR Code generator routines (MIT). Libraries under `third_party/` keep their own licence files. DroidDeck is
+also the source of the frame generation code in `third_party/lsfg` and `third_party/dxbc`; no Lossless Scaling file is
+included.

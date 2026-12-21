@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.ui
 
+import android.net.Uri
 import android.os.SystemClock
 import android.view.Surface
 import androidx.lifecycle.ViewModel
@@ -7,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dev.ps5tools.remote.App
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.ConsoleProbe
+import dev.ps5tools.remote.data.LosslessState
 import dev.ps5tools.remote.play.FeedbackMix
 import dev.ps5tools.remote.play.FeedbackOutput
 import dev.ps5tools.remote.play.FrameGenerator
@@ -43,10 +45,15 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     val ui: StateFlow<PlayUi> = _ui.asStateFlow()
     val pad: StateFlow<PadConfig?> = app.store.pad.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val frameGenSupported = FrameGenerator.supported(app)
-    val frameGen: StateFlow<Boolean> = app.store.frameGen.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val lossless: StateFlow<LosslessState> = app.lossless.state
     private val frameGenBlocked = MutableStateFlow(false)
-    val generating: StateFlow<Boolean> = combine(app.store.frameGen, frameGenBlocked) { on, blocked -> on && !blocked && frameGenSupported }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    private val _frameGenTargets = MutableStateFlow(emptyList<Int>())
+    val frameGenTargets: StateFlow<List<Int>> = _frameGenTargets.asStateFlow()
+    val frameGenTarget: StateFlow<Int> = combine(app.store.frameGenTarget, _frameGenTargets, lossless) { target, offered, file ->
+        if (file.ready) offered.lastOrNull { it <= target } ?: 0 else 0
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val generating: StateFlow<Int> = combine(frameGenTarget, frameGenBlocked) { target, blocked -> if (blocked || !frameGenSupported) 0 else target }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val openLock = Mutex()
     private val padLock = Any()
     private var handle = 0L
@@ -64,7 +71,12 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
             app.store.console(consoleId)?.let { c -> _ui.update { it.copy(name = c.name) } }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            generating.drop(1).collect { on -> openLock.withLock { if (on) startFrameGen() else stopFrameGen() } }
+            generating.drop(1).collect { target ->
+                openLock.withLock {
+                    stopFrameGen()
+                    if (target > 0) startFrameGen()
+                }
+            }
         }
     }
 
@@ -91,10 +103,16 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         viewModelScope.launch { app.store.savePad(config) }
     }
 
-    fun setFrameGen(on: Boolean) {
-        if (on) frameGenBlocked.value = false
-        viewModelScope.launch { app.store.setFrameGen(on) }
+    fun offerFrameGen(targets: List<Int>) {
+        _frameGenTargets.value = targets
     }
+
+    fun setFrameGen(target: Int) {
+        frameGenBlocked.value = false
+        viewModelScope.launch { app.store.setFrameGenTarget(target) }
+    }
+
+    fun importLossless(file: Uri) = app.lossless.import(app.contentResolver, file)
 
     fun touch(p: PadState) {
         touch = p
@@ -162,16 +180,17 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                 push()
                 startFeedback()
                 _ui.update { it.copy(stage = PlayStage.RUNNING, message = null) }
-                if (generating.value) startFrameGen()
+                if (generating.value > 0) startFrameGen()
             }
         }
     }
 
     private fun startFrameGen() {
         val s = surface ?: return
+        val target = generating.value
         synchronized(padLock) {
-            if (handle == 0L || generator != null) return
-            generator = FrameGenerator(app, s, displayId, WIDTH, HEIGHT, FPS, ::sendVideoTo, ::onFrameGenStopped).also { it.start() }
+            if (target == 0 || handle == 0L || generator != null) return
+            generator = FrameGenerator(app, s, displayId, WIDTH, HEIGHT, FPS, target, app.lossless.shaders, ::sendVideoTo, ::onFrameGenStopped).also { it.start() }
         }
     }
 

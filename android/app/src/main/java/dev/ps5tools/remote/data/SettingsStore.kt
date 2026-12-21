@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -35,7 +36,7 @@ class SettingsStore(context: Context) {
 
     val appUpdates: Flow<Boolean> = data.map { it[APP_UPDATES] ?: true }.distinctUntilChanged()
 
-    val frameGen: Flow<Boolean> = data.map { it[FRAME_GEN] ?: false }.distinctUntilChanged()
+    val frameGenTarget: Flow<Int> = data.map { it[FRAME_GEN_TARGET] ?: 0 }.distinctUntilChanged()
 
     val pad: Flow<PadConfig> = data.map { decodePad(it[PAD]) }.distinctUntilChanged()
 
@@ -59,8 +60,8 @@ class SettingsStore(context: Context) {
         write { it[APP_UPDATES] = on }
     }
 
-    suspend fun setFrameGen(on: Boolean) {
-        write { it[FRAME_GEN] = on }
+    suspend fun setFrameGenTarget(target: Int) {
+        write { it[FRAME_GEN_TARGET] = target }
     }
 
     suspend fun updateConsoles(change: (List<SavedConsole>) -> List<SavedConsole>) {
@@ -143,7 +144,7 @@ class SettingsStore(context: Context) {
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val PAD = stringPreferencesKey("pad_layout")
         val APP_UPDATES = booleanPreferencesKey("app_updates")
-        val FRAME_GEN = booleanPreferencesKey("frame_gen")
+        val FRAME_GEN_TARGET = intPreferencesKey("frame_gen_target")
         const val MAX_PROBES = 128
     }
 }

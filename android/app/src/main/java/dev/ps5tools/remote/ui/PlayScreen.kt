@@ -70,6 +70,7 @@ import dev.ps5tools.remote.play.AirLed
 import dev.ps5tools.remote.play.AirTriggerGlow
 import dev.ps5tools.remote.play.AirTriggerInput
 import dev.ps5tools.remote.play.DisplayRate
+import dev.ps5tools.remote.play.FrameGenChoice
 import dev.ps5tools.remote.play.GamepadRouter
 import dev.ps5tools.remote.play.PadInput
 import dev.ps5tools.remote.play.PadEditor
@@ -81,7 +82,9 @@ import dev.ps5tools.remote.play.RedMagicAirTriggers
 fun PlayScreen(vm: PlayViewModel, onBack: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val pad by vm.pad.collectAsStateWithLifecycle()
-    val frameGen by vm.frameGen.collectAsStateWithLifecycle()
+    val frameGen by vm.frameGenTarget.collectAsStateWithLifecycle()
+    val targets by vm.frameGenTargets.collectAsStateWithLifecycle()
+    val lossless by vm.lossless.collectAsStateWithLifecycle()
     val generating by vm.generating.collectAsStateWithLifecycle()
     var screen by remember { mutableStateOf<SurfaceView?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +94,10 @@ fun PlayScreen(vm: PlayViewModel, onBack: () -> Unit) {
     var airLit by remember { mutableStateOf(emptySet<AirTrigger>()) }
     val running = ui.stage == PlayStage.RUNNING
     FullScreen()
-    if (running && generating) FastScreen(screen)
+    val activity = context as? Activity
+    LaunchedEffect(vm, activity) { if (activity != null) vm.offerFrameGen(DisplayRate.targets(activity)) }
+    val pickLossless = rememberLosslessPicker(vm::importLossless)
+    if (running && generating > 0) FastScreen(screen, generating)
     var exiting by rememberSaveable { mutableStateOf(false) }
     BackHandler(onBack = { if (editing) editing = false else if (running) exiting = true else onBack() })
     val led = pad?.airLed ?: AirLed.STEADY
@@ -165,8 +171,9 @@ fun PlayScreen(vm: PlayViewModel, onBack: () -> Unit) {
                     config,
                     onChange = vm::savePad,
                     onDone = { editing = false },
-                    frameGen = frameGen.takeIf { vm.frameGenSupported },
+                    frameGen = if (vm.frameGenSupported) FrameGenChoice(frameGen, targets, lossless) else null,
                     onFrameGen = vm::setFrameGen,
+                    onImport = pickLossless,
                 )
             }
         }
@@ -245,10 +252,10 @@ private fun Connecting(ui: PlayUi, onRetry: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun FastScreen(screen: SurfaceView?) {
+private fun FastScreen(screen: SurfaceView?, target: Int) {
     val activity = LocalContext.current as? Activity ?: return
-    DisposableEffect(activity, screen) {
-        DisplayRate.request(activity, screen?.holder?.surface, PlayViewModel.FPS)
+    DisposableEffect(activity, screen, target) {
+        DisplayRate.request(activity, screen?.holder?.surface, target)
         onDispose { DisplayRate.release(activity, screen?.holder?.surface) }
     }
 }

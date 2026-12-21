@@ -21,10 +21,12 @@ class FrameGenerator(
     private val width: Int,
     private val height: Int,
     streamFps: Int,
+    target: Int,
+    private val shaders: String,
     private val sendVideoTo: (Surface) -> Boolean,
     private val onStopped: () -> Unit,
 ) {
-    private val pacer = FrameGenPacer(SECOND_NS / streamFps)
+    private val pacer = FrameGenPacer(SECOND_NS / streamFps, target)
     private val guard = FrameGenGuard()
     private val main = Handler(Looper.getMainLooper())
     private var worker: Thread? = null
@@ -59,7 +61,7 @@ class FrameGenerator(
     private fun run() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         handle = try {
-            FrameGenNative.nativeOpen(width, height)
+            FrameGenNative.nativeOpen(width, height, shaders)
         } catch (_: LinkageError) {
             0L
         }
@@ -138,7 +140,7 @@ class FrameGenerator(
 
         override fun accept() = FrameGenNative.nativeAccept(handle)
 
-        override fun generate(timeoutNs: Long) = FrameGenNative.nativeGenerate(handle, timeoutNs)
+        override fun generate(phase: Float, timeoutNs: Long) = FrameGenNative.nativeGenerate(handle, phase, timeoutNs)
 
         override fun present(generated: Boolean, atNs: Long) = FrameGenNative.nativePresent(handle, generated, atNs)
     }

@@ -35,7 +35,7 @@ bool FgCore::has(const char *extension) const
 }
 
 bool FgCore::open(PFN_vkGetInstanceProcAddr loader, const std::vector<const char *> &instance_extensions, const std::vector<const char *> &required,
-                  const std::vector<const char *> &optional, uint32_t adapter)
+                  const std::vector<const char *> &optional, uint32_t adapter, const std::string &shaders)
 {
     vk.GetInstanceProcAddr = loader;
     auto version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(loader(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
@@ -60,14 +60,15 @@ bool FgCore::open(PFN_vkGetInstanceProcAddr loader, const std::vector<const char
     if (count <= adapter || vk.EnumeratePhysicalDevices(instance, &count, found.data()) < 0)
         return false;
     physical = found[adapter];
-    return open_device(required, optional);
+    if (!open_device(required, optional))
+        return false;
+    lsfg_ = std::make_unique<FgLsfg>();
+    return lsfg_->open(vk, instance, physical, device, half_, gather_, shaders);
 }
 
 bool FgCore::open_device(const std::vector<const char *> &required, const std::vector<const char *> &optional)
 {
-    VkPhysicalDeviceVulkan13Properties p13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
-    VkPhysicalDeviceVulkan11Properties p11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES, &p13};
-    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &p11};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
     vk.GetPhysicalDeviceProperties2(physical, &properties);
     if (properties.properties.apiVersion < VK_API_VERSION_1_3)
         return false;
@@ -91,11 +92,12 @@ bool FgCore::open_device(const std::vector<const char *> &required, const std::v
             names.push_back(name);
     extensions_.assign(names.begin(), names.end());
 
-    VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f13};
+    VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &f12};
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11};
     vk.GetPhysicalDeviceFeatures2(physical, &features);
-    if (!f13.synchronization2 || !f11.samplerYcbcrConversion || !features.features.shaderStorageImageExtendedFormats)
+    if (!f12.vulkanMemoryModel || !f11.samplerYcbcrConversion || !features.features.shaderStorageImageExtendedFormats ||
+        !features.features.shaderStorageImageWriteWithoutFormat)
         return false;
 
     vk.GetPhysicalDeviceQueueFamilyProperties(physical, &count, nullptr);
@@ -107,12 +109,17 @@ bool FgCore::open_device(const std::vector<const char *> &required, const std::v
         return false;
     family = static_cast<uint32_t>(match - families.begin());
 
-    VkPhysicalDeviceVulkan13Features want13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    want13.synchronization2 = VK_TRUE;
-    VkPhysicalDeviceVulkan11Features want11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &want13};
+    VkPhysicalDeviceVulkan12Features want12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    want12.vulkanMemoryModel = VK_TRUE;
+    want12.shaderFloat16 = f12.shaderFloat16;
+    half_ = f12.shaderFloat16;
+    gather_ = features.features.shaderImageGatherExtended;
+    VkPhysicalDeviceVulkan11Features want11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, &want12};
     want11.samplerYcbcrConversion = VK_TRUE;
     VkPhysicalDeviceFeatures2 want{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &want11};
     want.features.shaderStorageImageExtendedFormats = VK_TRUE;
+    want.features.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+    want.features.shaderImageGatherExtended = features.features.shaderImageGatherExtended;
     const float priority = 1.0f;
     VkDeviceQueueCreateInfo queues{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     queues.queueFamilyIndex = family;
@@ -129,15 +136,6 @@ bool FgCore::open_device(const std::vector<const char *> &required, const std::v
         return false;
     vk.GetDeviceQueue(device, family, 0, &queue);
     vk.GetPhysicalDeviceMemoryProperties(physical, &memory_);
-
-    capabilities_.effective_api_version = VK_API_VERSION_1_3;
-    capabilities_.synchronization2_enabled = true;
-    capabilities_.shader_storage_image_extended_formats_enabled = true;
-    capabilities_.subgroup_size = p11.subgroupSize;
-    capabilities_.subgroup_min_size = p13.minSubgroupSize;
-    capabilities_.subgroup_max_size = p13.maxSubgroupSize;
-    capabilities_.subgroup_supported_stages = p11.subgroupSupportedStages;
-    capabilities_.subgroup_supported_operations = p11.subgroupSupportedOperations;
 
     VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -166,7 +164,7 @@ void FgCore::close()
     if (device) {
         if (vk.DeviceWaitIdle)
             vk.DeviceWaitIdle(device);
-        interpolator_.reset();
+        lsfg_.reset();
         if (pool_) {
             free_images();
             free_pass(convert_);
@@ -355,23 +353,9 @@ bool FgCore::resize(uint32_t to_width, uint32_t to_height)
             return false;
     if (!make_image(generated_))
         return false;
-    zerofg::CreateInfo info;
-    info.vulkan = {instance, physical, device, vk.GetInstanceProcAddr, nullptr};
-    info.mode = zerofg::Mode::kReallyZero;
-    info.capabilities = capabilities_;
-    info.frame_context_count = kContexts;
-    for (;;) {
-        if (!interpolator_) {
-            info.backend = backend_;
-            interpolator_ = zerofg::Interpolator::Create(info);
-        }
-        if (interpolator_ && interpolator_->Resize(width, height, kFormat, kFormat) == zerofg::Status::kSuccess)
-            return true;
-        interpolator_.reset();
-        if (backend_ == zerofg::Backend::kCompat)
-            return false;
-        backend_ = zerofg::Backend::kCompat;
-    }
+    phase_slot_.fill(-1);
+    analysed_ = 0;
+    return lsfg_->resize(width, height);
 }
 
 bool FgCore::wait(Slot &slot, uint64_t timeout_ns)
@@ -442,7 +426,7 @@ FgImage *FgCore::picture(FgPicture which)
 
 bool FgCore::ingest(const FgSource &source, FgChange *change)
 {
-    if (!convert_.set || !interpolator_)
+    if (!convert_.set)
         return false;
     for (int i = 0; i < 3; i++)
         if (i != previous_ && i != current_)
@@ -549,40 +533,35 @@ void FgCore::accept()
     reals_[current_].sequence = ++sequence_;
 }
 
-FgResult FgCore::generate(uint64_t timeout_ns)
+FgResult FgCore::generate(float phase, uint64_t timeout_ns)
 {
-    if (previous_ < 0 || current_ < 0 || !interpolator_)
+    if (previous_ < 0 || current_ < 0)
         return FgResult::failed;
-    const uint32_t context = next_context_;
-    if (context_slot_[context] >= 0 && !wait(slots_[context_slot_[context]], kPatience))
+    const uint32_t turn = next_phase_;
+    if (phase_slot_[turn] >= 0 && !wait(slots_[phase_slot_[turn]], kPatience))
         return FgResult::failed;
     const uint32_t index = next_slot_;
     VkCommandBuffer commands = begin();
     if (!commands)
         return FgResult::failed;
-    auto wrap = [&](const FgImage &image) {
-        zerofg::Image out;
-        out.image = image.image;
-        out.view = image.view;
-        out.layout = image.layout;
-        out.format = kFormat;
-        out.width = width;
-        out.height = height;
-        out.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        out.creation_facts_known = true;
-        out.sequence = image.sequence;
-        return out;
+    FgImage &before = reals_[previous_];
+    FgImage &now = reals_[current_];
+    auto analyse = [&](FgImage &image, uint32_t times) {
+        to_layout(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, false);
+        for (uint32_t i = 0; i < times; i++)
+            lsfg_->analyse(commands, image.image);
     };
-    const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    to_layout(commands, reals_[previous_], read, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, false);
-    to_layout(commands, reals_[current_], read, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT, false);
-    to_layout(commands, generated_, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, true);
-    if (interpolator_->Interpolate(commands, context, wrap(reals_[previous_]), wrap(reals_[current_]), 0.5f, wrap(generated_)) != zerofg::Status::kSuccess)
+    if (analysed_ != now.sequence) {
+        if (analysed_ != before.sequence)
+            analyse(before, lsfg_->warmup());
+        analyse(now, 1);
+        analysed_ = now.sequence;
+    }
+    to_layout(commands, generated_, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, true);
+    if (!lsfg_->generate(commands, turn, phase, generated_.image, generated_.view) || !submit(commands, VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr))
         return FgResult::failed;
-    if (!submit(commands, VK_NULL_HANDLE, VK_NULL_HANDLE, nullptr))
-        return FgResult::failed;
-    context_slot_[context] = static_cast<int>(index);
-    next_context_ = (next_context_ + 1) % kContexts;
+    phase_slot_[turn] = static_cast<int>(index);
+    next_phase_ = (next_phase_ + 1) % FgLsfg::kPhases;
     Slot &slot = slots_[index];
     const VkResult done = vk.WaitForFences(device, 1, &slot.fence, VK_TRUE, timeout_ns);
     if (done == VK_TIMEOUT)

@@ -8,9 +8,11 @@ import android.os.Bundle
 import dev.ps5tools.remote.data.Addresses
 import dev.ps5tools.remote.data.AppUpdater
 import dev.ps5tools.remote.data.PeerScanner
+import dev.ps5tools.remote.data.LosslessFile
 import dev.ps5tools.remote.data.SettingsStore
 import dev.ps5tools.remote.orbit.DownloadNotifier
 import dev.ps5tools.remote.orbit.OrbitWatcher
+import dev.ps5tools.remote.play.FrameGenTools
 import dev.ps5tools.remote.tailnet.NetworkWatch
 import dev.ps5tools.remote.tailnet.TailnetManager
 import dev.ps5tools.remote.tailnet.TailnetService
@@ -52,6 +54,8 @@ class App : Application() {
         private set
     lateinit var updater: AppUpdater
         private set
+    lateinit var lossless: LosslessFile
+        private set
     lateinit var network: NetworkWatch
         private set
 
@@ -84,6 +88,7 @@ class App : Application() {
         }
         PeerScanner(scope, tailnet, store).start()
         orbit.start()
+        lossless = LosslessFile(File(filesDir, LOSSLESS_DIR), scope, FrameGenTools)
         updater = AppUpdater(File(cacheDir, UPDATES_DIR), BuildConfig.VERSION_NAME, store, scope).also { it.start() }
         scope.launch {
             val saved = store.remoteAccess.first()
@@ -137,4 +142,5 @@ class App : Application() {
 fun Context.app(): App = applicationContext as App
 
 private const val AWAY_GRACE_MS = 30_000L
+private const val LOSSLESS_DIR = "lossless"
 private const val UPDATES_DIR = "updates"
