@@ -3,6 +3,7 @@
 #include "framegen_mods.h"
 #include "kraken.h"
 #include "services.h"
+#include "setup_rules.h"
 #include "../core/arc.h"
 #include "../core/changes.h"
 #include "../core/config.h"
@@ -2648,6 +2649,9 @@ static void sweep_dir(const char *id, const pl_version *cur, const pl_version *p
 static int console_target(const pl_source *s, char *path, size_t cap, char *ver, size_t vcap)
 {
     char prod[64];
+    const kstuff_rule *rule = setup_kstuff(plat_firmware());
+    if (rule && strcmp(s->group, g_setup_order.then) == 0 && !setup_kstuff_fits(rule, s->id))
+        return -1;
     if (console_copy_of(s, path, cap, ver, vcap, prod, sizeof(prod)) == 0)
         return 0;
     if (!s->group[0])

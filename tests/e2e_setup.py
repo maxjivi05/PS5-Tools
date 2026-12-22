@@ -324,6 +324,16 @@ def moved_source(binary):
         k.close()
 
 
+def copy_offer(binary):
+    for fw, offered in (("13.20", ""), ("14.00", "/data/OnionHEN/kstuff.elf")):
+        k = console(binary, fw)
+        write(k.path("data", "OnionHEN", "kstuff.elf"), elf_blob("own"))
+        k.start()
+        j = k.c.job("/api/payloads/update", {"id": "kstuff-ng-notf"})
+        check(j["state"] == "done" and j["result"]["console_pending"] == offered, "a kstuff for other firmware never replaces the console's own on %s %s" % (fw, j))
+        k.close()
+
+
 def conflicts(binary):
     k = console(binary, "13.20")
     lite, ng, port = elf_blob("lite"), k.payload("kstuff-ng", "ng1"), elf_blob("bp")
@@ -466,7 +476,7 @@ def page(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (firmware_bands, choices, not_proven, failures, firmware_14, kraken_quits, moved_source, conflicts, other_variant, settings_file, page):
+    for part in (firmware_bands, choices, not_proven, failures, firmware_14, kraken_quits, moved_source, copy_offer, conflicts, other_variant, settings_file, page):
         part(binary)
     print("setup tests: %d passed" % PASS)
 
