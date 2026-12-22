@@ -208,7 +208,7 @@ static uint32_t wanted_each(const ig_inbox *in)
 {
     if (in->stage)
         return 1;
-    return in->settings.fg_target == IG_TARGET_120 ? 3 : in->settings.fg_target == IG_TARGET_90 ? 2 : 1;
+    return in->settings.fg_target == IG_TARGET_120 ? 3 : in->settings.fg_target == IG_TARGET_DOUBLE ? 1 : 2;
 }
 
 static int reserve(const ig_inbox *in, const ig_surface *s, store *to)

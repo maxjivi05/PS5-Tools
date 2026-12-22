@@ -1581,6 +1581,19 @@ static void case_rates(void)
     CHECK(game.logged == 1);
 }
 
+static void case_target_60(void)
+{
+    fg_start(60, 3, IG_TARGET_60, 0);
+    play.pack_bytes = 2048;
+    CHECK(game_register() == 0 && game.registered == 9);
+    play_frames(100, 50000);
+    CHECK(game.logged == 3 && ig_block.outbox.fg_times == 3 && ig_block.outbox.fg_state == IG_FG_ON);
+    even(60, 16667);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    even(60, 16667);
+}
+
 static void case_vrr(void)
 {
     fg_start(48, 13, IG_TARGET_90, 0);
@@ -1987,6 +2000,7 @@ int main(void)
     in_child(case_faster_asked);
     in_child(case_queue);
     in_child(case_rates);
+    in_child(case_target_60);
     in_child(case_vrr);
     in_child(case_vrr_count);
     in_child(case_vrr_full);
