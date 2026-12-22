@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.tailnet
 
+import dev.ps5tools.remote.data.ORBIT_PORT
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -231,7 +232,6 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
 
     companion object {
         const val CONTROL_URL = "https://controlplane.tailscale.com"
-        const val ORBIT_PORT = 34177
         private val RP_PORTS = listOf(TailnetCodes.PROTO_TCP to 9295, TailnetCodes.PROTO_UDP to 9296, TailnetCodes.PROTO_UDP to 9302)
         private const val STATE_FILE = "tailnet-state.json"
         private const val POLL_MS = 5_000L

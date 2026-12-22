@@ -474,5 +474,40 @@
     "url": "https://git.lsfg-vk.dev/lsfg-vk",
     "license": "GPL-3.0",
     "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "AppImage",
+    "author": "AppImage contributors",
+    "url": "https://github.com/AppImage/type2-runtime",
+    "license": "MIT",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Compose Multiplatform",
+    "author": "JetBrains",
+    "url": "https://github.com/JetBrains/compose-multiplatform",
+    "license": "Apache-2.0",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "FFmpeg",
+    "author": "FFmpeg contributors",
+    "url": "https://ffmpeg.org",
+    "license": "LGPL-2.1-or-later",
+    "role": "credit.role.linux_picture"
+  },
+  {
+    "name": "OpenJDK",
+    "author": "OpenJDK contributors",
+    "url": "https://openjdk.org",
+    "license": "GPL-2.0 with Classpath Exception",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Skia",
+    "author": "Google",
+    "url": "https://skia.org",
+    "license": "BSD-3-Clause",
+    "role": "credit.role.linux_app"
   }
 ]

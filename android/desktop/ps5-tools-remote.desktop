@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PS5-Tools Remote
+Exec=ps5-tools-remote
+Icon=ps5-tools-remote
+Categories=Network;Utility;
+StartupWMClass=dev-ps5tools-remote-desktop-MainKt
+Terminal=false

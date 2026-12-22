@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_setup">Configurar activación y jailbreak</string>
+    <string name="lan_no_wifi">Conéctate a la misma red que tu consola</string>
+    <string name="cli_scan">Mostrar las consolas de esta red</string>
+    <string name="cli_pair">Vincular con una consola que ejecuta PS5-Tools</string>
+    <string name="cli_jailbreak">Hacer jailbreak a una consola vinculada</string>
+    <string name="cli_wake">Activar una consola vinculada</string>
+    <string name="cli_keys">Usar las claves de vinculación de un archivo</string>
+    <string name="cli_yes">No preguntar antes del modo de reposo</string>
+    <string name="cli_version">Mostrar la versión</string>
+    <string name="cli_help">Mostrar esta ayuda</string>
+    <string name="cli_not_paired">Primero vincula la consola.</string>
+    <string name="cli_bad_keys">No se puede leer el archivo de claves.</string>
+    <string name="cli_unknown">No se puede usar esta opción: %1$s</string>
+</resources>

@@ -45,6 +45,8 @@
   Tailscale app on the PS5.
 - 📱 **PS5-Tools Remote**: the Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a
   real or on-screen controller.
+- 🐧 **PS5-Tools Remote for Linux**: finds your consoles, installs and updates PS5-Tools, wakes a paired console and starts
+  the one-tap jailbreak from your desktop.
 - 🍎 **iPhone and iPad**: open PS5-Tools in Safari and add it to your home screen. It opens full screen, like an app.
 - 🌐 **Made for every screen**: English, German, Spanish, French and Japanese, with controller navigation on the PS5
   and touch everywhere else.
@@ -60,6 +62,7 @@ You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB, Kraken
 
 - 🤖 **Android**: install with one tap in the PS5-Tools Remote app, then use the app or any browser.
 - 🍎 **iPhone / iPad**: upload it through PS5 Payload Manager in Safari, then use Safari, added to the home screen.
+- 🐧 **Linux**: install with one click in the PS5-Tools Remote AppImage, then use any browser.
 - 💻 **Windows / macOS / Linux**: send the ELF or copy the websrv folder, then use any browser.
 - 🎮 **PS5**: use the home screen tile or your autoload list, then the PS5 browser.
 
@@ -68,6 +71,7 @@ Downloads are on the [releases page](https://github.com/maxjivi05/PS5-Tools/rele
 | File | What it is |
 | --- | --- |
 | `PS5-Tools-Remote-<version>.apk` | The Android app |
+| `PS5-Tools-Remote-<version>-x86_64.AppImage` | The Linux app |
 | `ps5-tools.elf` | The payload, for sending to port 9021 |
 | `PS5-Tools-homebrew-<version>.zip` | A websrv app folder for `/data/homebrew/` |
 | `SHA256SUMS` | Checksums for every file |
@@ -99,6 +103,31 @@ Remote Play**) and the PS5-Tools tile, so run the jailbreak yourself the first t
 
 From then on, the app opens PS5-Tools, Orbit Store and payload web pages as tabs, and does Remote Play, at home or away
 over Tailscale.
+
+</details>
+
+<details>
+<summary><b>🐧 Linux</b></summary>
+
+<br>
+
+1. Download `PS5-Tools-Remote-<version>-x86_64.AppImage` from the
+   [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest). It needs a 64-bit PC with glibc 2.35 or
+   newer, for example Ubuntu 22.04.
+2. Allow it to run and open it:
+
+   ```bash
+   chmod +x PS5-Tools-Remote-*-x86_64.AppImage && ./PS5-Tools-Remote-*-x86_64.AppImage
+   ```
+
+3. The app scans your network and lists the console. Choose **Install**. PS5-Tools then opens in your browser.
+
+**One-tap jailbreak** (new, not yet tested on a console from the Linux app) works as in the Android app: while PS5-Tools
+runs, open the console's menu (⋮) and choose **Set up wake & jailbreak** once. After that, the app shows **Jailbreak** when
+the console isn't jailbroken.
+
+Remote Play and Tailscale are in the Android app only. The commands for a terminal are in
+[docs/INSTALL.md](docs/INSTALL.md#with-the-linux-app).
 
 </details>
 
@@ -257,7 +286,7 @@ Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools 
 
 **Or download them**: sign in to GitHub, open the newest green run of the
 [Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
-**Artifacts**. It has the payload, the websrv package and the Android app.
+**Artifacts**. It has the payload, the websrv package, the Android app and the Linux app.
 
 **Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 

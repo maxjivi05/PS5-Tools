@@ -18,7 +18,7 @@ import dev.ps5tools.remote.play.NativePad
 import dev.ps5tools.remote.play.PadConfig
 import dev.ps5tools.remote.play.PadInput
 import dev.ps5tools.remote.play.PadState
-import dev.ps5tools.remote.play.RpNative
+import dev.ps5tools.remote.play.RpPlayer
 import dev.ps5tools.remote.play.StreamListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,7 +137,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         if (pad == sent) return
         sent = pad
         synchronized(padLock) {
-            if (handle != 0L) RpNative.nativeStreamPad(handle, pad.buttons, pad.lx, pad.ly, pad.rx, pad.ry, pad.l2, pad.r2)
+            if (handle != 0L) RpPlayer.nativeStreamPad(handle, pad.buttons, pad.lx, pad.ly, pad.rx, pad.ry, pad.l2, pad.r2)
         }
     }
 
@@ -163,7 +163,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                     return@withLock
                 }
                 val reason = arrayOfNulls<String>(1)
-                val h = RpNative.nativeStreamOpen(
+                val h = RpPlayer.nativeStreamOpen(
                     host, keys.registKey, keys.rpKey, WIDTH, HEIGHT, FPS, if (viaTailnet) TAILNET_KBPS else KBPS, CODEC_H264,
                     if (viaTailnet) TAILNET_MTU else 0, true, s,
                     StreamListener { state, _ -> onState(state) }, reason,
@@ -173,7 +173,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                     return@withLock
                 }
                 if (surface !== s) {
-                    RpNative.nativeStreamClose(h)
+                    RpPlayer.nativeStreamClose(h)
                     return@withLock
                 }
                 synchronized(padLock) { handle = h }
@@ -203,7 +203,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     }
 
     private fun sendVideoTo(target: Surface): Boolean = synchronized(padLock) {
-        handle != 0L && RpNative.nativeStreamSurface(handle, target)
+        handle != 0L && RpPlayer.nativeStreamSurface(handle, target)
     }
 
     private fun onFrameGenStopped() {
@@ -219,7 +219,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
             try {
                 while (isActive) {
                     val seq = synchronized(padLock) {
-                        if (handle == 0L) null else RpNative.nativeStreamFeedback(handle, levels, triggers)
+                        if (handle == 0L) null else RpPlayer.nativeStreamFeedback(handle, levels, triggers)
                     } ?: break
                     feedback.rumble(FeedbackMix.mix(levels), SystemClock.uptimeMillis())
                     feedback.triggers(seq, triggers)
@@ -248,7 +248,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     private fun close() {
         val (h, g) = synchronized(padLock) { (handle to generator).also { handle = 0L; generator = null } }
         g?.halt(restore = false)
-        if (h != 0L) RpNative.nativeStreamClose(h)
+        if (h != 0L) RpPlayer.nativeStreamClose(h)
         g?.release()
     }
 

@@ -245,7 +245,7 @@ static int unhex(JNIEnv *env, jstring s, uint8_t out[16])
     return rc;
 }
 
-JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
+JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
                                                                                   jint width, jint height, jint fps, jint kbps, jint codec, jint mtu, jboolean sound,
                                                                                   jobject surface, jobject listener, jobjectArray reasonOut)
 {
@@ -289,7 +289,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(
     return (jlong)(intptr_t)p;
 }
 
-JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamPad(JNIEnv *env, jclass cls, jlong handle, jint buttons, jint lx, jint ly,
+JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamPad(JNIEnv *env, jclass cls, jlong handle, jint buttons, jint lx, jint ly,
                                                                                 jint rx, jint ry, jint l2, jint r2)
 {
     (void)env;
@@ -301,7 +301,7 @@ JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamPad(JN
     rp_stream_pad(p->stream, &pad);
 }
 
-JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamStats(JNIEnv *env, jclass cls, jlong handle)
+JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamStats(JNIEnv *env, jclass cls, jlong handle)
 {
     (void)cls;
     player *p = (player *)(intptr_t)handle;
@@ -315,7 +315,7 @@ JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamS
     return out;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamFeedback(JNIEnv *env, jclass cls, jlong handle, jintArray levels,
+JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamFeedback(JNIEnv *env, jclass cls, jlong handle, jintArray levels,
                                                                                      jbyteArray triggers)
 {
     (void)cls;
@@ -337,7 +337,7 @@ JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamFeedba
     return seq;
 }
 
-JNIEXPORT jboolean JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamSurface(JNIEnv *env, jclass cls, jlong handle, jobject surface)
+JNIEXPORT jboolean JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamSurface(JNIEnv *env, jclass cls, jlong handle, jobject surface)
 {
     (void)cls;
     player *p = (player *)(intptr_t)handle;
@@ -353,7 +353,7 @@ JNIEXPORT jboolean JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamSu
     return JNI_TRUE;
 }
 
-JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamClose(JNIEnv *env, jclass cls, jlong handle)
+JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamClose(JNIEnv *env, jclass cls, jlong handle)
 {
     (void)cls;
     player *p = (player *)(intptr_t)handle;

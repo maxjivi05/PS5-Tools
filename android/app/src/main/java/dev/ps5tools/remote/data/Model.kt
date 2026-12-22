@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 
 const val DEFAULT_HTTP_PORT = 8090
 const val ORBIT_SERVICE = "orbit"
+const val ORBIT_PORT = 34177
 const val PLDMGR_SERVICE = "pldmgr"
 
 @Serializable

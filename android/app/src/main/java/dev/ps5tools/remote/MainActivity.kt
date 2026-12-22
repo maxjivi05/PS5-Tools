@@ -64,6 +64,7 @@ import dev.ps5tools.remote.data.AppUpdate
 import dev.ps5tools.remote.orbit.DownloadNotifier
 import dev.ps5tools.remote.play.GamepadRouter
 import dev.ps5tools.remote.ui.AboutScreen
+import dev.ps5tools.remote.ui.AppCredits
 import dev.ps5tools.remote.ui.ConsoleScreen
 import dev.ps5tools.remote.ui.ConsoleTab
 import dev.ps5tools.remote.ui.ConsoleViewModel
@@ -199,7 +200,7 @@ private fun AppNavigation(
     val nav = rememberNavController()
     val updater = LocalContext.current.app().updater
     val consolesVm = appViewModel { ConsolesViewModel(it) }
-    val onboarded by consolesVm.onboarded.collectAsStateWithLifecycle()
+    val onboarded by consolesVm.home.onboarded.collectAsStateWithLifecycle()
     var start by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(onboarded) {
         if (start == null) start = when (onboarded) {
@@ -234,7 +235,7 @@ private fun AppNavigation(
     ) {
         composable("setup") {
             SetupScreen(
-                vm = consolesVm,
+                home = consolesVm.home,
                 onFinish = { id ->
                     nav.navigate("consoles") {
                         popUpTo(nav.graph.id) { inclusive = true }
@@ -271,7 +272,7 @@ private fun AppNavigation(
         }
         composable("about") { entry ->
             val checkUpdates by updater.enabled.collectAsStateWithLifecycle(null)
-            AboutScreen(onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled, onLossless = { nav.navigate("lossless") { launchSingleTop = true } })
+            AboutScreen(credits = AppCredits.all, onBack = { nav.popFrom(entry) }, checkUpdates = checkUpdates, onCheckUpdates = updater::setEnabled, onLossless = { nav.navigate("lossless") { launchSingleTop = true } })
         }
         composable("lossless") { entry ->
             val vm = appViewModel { LosslessViewModel(it) }
