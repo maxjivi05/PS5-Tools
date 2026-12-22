@@ -74,9 +74,9 @@ class Loader(socketserver.ThreadingTCPServer):
 
     def spawn(self, box):
         with open(os.path.join(box, ".ps5t-convert.tmp")) as f:
-            m = re.fullmatch(r"lsfg-convert 1\nid (\w+)\ndll (\S+)\nmodel (\d)\nflow (\d+)\nsize 3840 2160\nhalf 1\nlimit (\d+)\n", f.read())
+            m = re.fullmatch(r"lsfg-convert 1\nid (\w+)\ndll (\S+)\nmodel (\d)\nflow (\d+)\nsize (\d+) (\d+)\nhalf 1\nlimit (\d+)\n", f.read())
         check(m, "the order is complete")
-        order = {"id": m[1], "dll": m[2], "model": int(m[3]), "flow": int(m[4])}
+        order = {"id": m[1], "dll": m[2], "model": int(m[3]), "flow": int(m[4]), "size": (int(m[5]), int(m[6]))}
         with self.lock:
             self.pid += 1
             pid = self.pid
@@ -127,7 +127,7 @@ class Loader(socketserver.ThreadingTCPServer):
                 return
             say("run", 1, 4)
             time.sleep(0.05)
-        data = made(order["model"], order["flow"])
+        data = made(order["model"], order["flow"], *order["size"])
         data = {"damaged": data[:-1] + b"\x01", "small": pack(4096, 1920, 1080)}.get(mode, data)
         out = os.path.join(box, ".ps5t-%s-pack.tmp" % order["id"])
         with open(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
@@ -149,8 +149,8 @@ class LoaderHandler(socketserver.BaseRequestHandler):
             self.server.spawn(self.server.con.path("data", "ps5-tools", "lossless"))
 
 
-def made(code, flow):
-    return pack(4096 + code * 400 + flow * 4)
+def made(code, flow, width=3840, height=2160):
+    return pack(4096 + code * 400 + flow * 4, width, height)
 
 
 def convert(con):
@@ -224,6 +224,18 @@ def run(con):
         r = c.get("/api/lossless")
         check(r["convert"]["pack"] == {"model": model, "flow": flow} and open(con.ngp, "rb").read() == made(CODES[model], flow), "the new pack is in place %s" % r)
     check(Release.fetched == 1, "the helper is kept")
+
+    small, old = os.path.join(con.box, "1920x1080-3.1.ngp"), os.path.join(con.box, "2560x1440-9.ngp")
+    write(small, b"old")
+    write(old, b"old")
+    choose(con, "4", 33)
+    until_ok = time.time() + 10
+    while open(small, "rb").read() != made(0, 33, 1920, 1080) and time.time() < until_ok:
+        time.sleep(0.05)
+    check(open(small, "rb").read() == made(0, 33, 1920, 1080) and elf.orders[-1]["size"] == (1920, 1080), "other picture sizes follow a new choice")
+    check(not os.path.exists(old) and os.stat(small).st_mode & 0o777 == 0o600 and elf.most == 1, "a size nothing can make is dropped")
+    os.unlink(small)
+    settled(con)
 
     upload(con, dll(spirv=SPIRV3, version=(3, 3, 0, 1)))
     r = settled(con)

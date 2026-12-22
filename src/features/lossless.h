@@ -16,6 +16,7 @@ unsigned lossless_models(void);
 const char *lossless_source(int model, char sha[65]);
 int lossless_pack_sha(char sha[65]);
 const char *lossless_take_pack(const char *tmp, unsigned order, char sha[65]);
+const char *lossless_take_size(const char *tmp, const char *model, int width, int height);
 void h_lossless_get(http_ctx *c);
 void h_lossless_put(http_ctx *c);
 void h_lossless_import(http_ctx *c);

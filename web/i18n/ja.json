@@ -455,6 +455,7 @@
   "ingame.fg_off": "フレーム生成はオフです：{why}",
   "ingame.fg_why_next_start": "次回のゲーム起動から始まります",
   "ingame.fg_why_no_pack": "{width} × {height} 用の {model} ファイルがありません",
+  "ingame.fg_why_after_close": "{width} × {height} 用のファイルはゲームを終了すると作成されます。その後もう一度起動してください",
   "ingame.fg_why_bad_pack": "Lossless Scaling のファイルが壊れているか、合いません",
   "ingame.fg_why_memory": "空きメモリが足りません",
   "ingame.fg_why_buffers": "ゲームの画像バッファーを拡張できませんでした",

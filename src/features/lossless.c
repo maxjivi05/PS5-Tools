@@ -246,6 +246,22 @@ const char *lossless_take_pack(const char *tmp, unsigned order, char sha[65])
     return why;
 }
 
+const char *lossless_take_size(const char *tmp, const char *model, int width, int height)
+{
+    char dst[PS5T_PATH_MAX];
+    int fd = fs_open_regular(tmp, O_RDONLY | O_NOFOLLOW, 0);
+    int ok = fd >= 0 && lossless_pack_ok(fd) && lossless_pack_sized(fd, width, height);
+    if (fd >= 0)
+        close(fd);
+    if (!ok)
+        return "lossless.convert_bad";
+    ps5t_path(dst, sizeof(dst), "%s/%dx%d-%s.ngp", LOSSLESS_DIR, width, height, model);
+    pthread_mutex_lock(&g_lock);
+    const char *why = place(tmp, dst, 0600);
+    pthread_mutex_unlock(&g_lock);
+    return why;
+}
+
 static const char *accept_file(const char *tmp)
 {
     int fd = fs_open_regular(tmp, O_RDONLY | O_NOFOLLOW, 0);

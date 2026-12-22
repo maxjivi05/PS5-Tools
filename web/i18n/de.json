@@ -455,6 +455,7 @@
   "ingame.fg_off": "Zwischenbilder sind aus: {why}",
   "ingame.fg_why_next_start": "sie beginnen mit dem nächsten Start des Spiels",
   "ingame.fg_why_no_pack": "es gibt keine {model}-Datei für {width} × {height}",
+  "ingame.fg_why_after_close": "die Datei für {width} × {height} wird erstellt, sobald du das Spiel schließt. Starte es danach neu",
   "ingame.fg_why_bad_pack": "die Lossless-Scaling-Datei ist beschädigt oder passt nicht",
   "ingame.fg_why_memory": "nicht genug freier Speicher",
   "ingame.fg_why_buffers": "die Bildpuffer des Spiels ließen sich nicht erweitern",

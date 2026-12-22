@@ -1,4 +1,5 @@
 #include "ingame.h"
+#include "lossless_convert.h"
 #include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/log.h"
@@ -85,6 +86,9 @@ typedef struct {
     uint32_t pack_token;
     uint32_t pack_bytes;
     int64_t fg_logged;
+    uint32_t make_w;
+    uint32_t make_h;
+    uint32_t make_model;
 } session;
 
 static const char *const g_readings[IG_R_COUNT] = {"fps", "graph", "low1", "cpu", "cpu_temp", "soc_temp", "gpu_clock", "power", "fan", "memory"};
@@ -335,7 +339,7 @@ void ingame_json(sbuf *b)
                       g_models[f->settings.fg_model < IG_MODEL_COUNT ? f->settings.fg_model : 0], (f->fps_x10 + 5) / 10, (f->shown_x10 + 5) / 10, f->display_hz,
                       f->vrr ? "true" : "false", f->fg_mb);
             if (f->fg_why > IG_FG_NONE && f->fg_why < IG_FG_WHY_COUNT)
-                sb_printf(b, ",\"why\":\"%s\"", g_fg_whys[f->fg_why]);
+                sb_printf(b, ",\"why\":\"%s\"", f->fg_why == IG_FG_NO_PACK && s->make_w ? "ingame.fg_why_after_close" : g_fg_whys[f->fg_why]);
             sb_putc(b, '}');
         }
         sb_putc(b, '}');
@@ -731,6 +735,18 @@ static void adopt(session *s, const ig_outbox *out)
     save();
 }
 
+static void plan_pack(session *s, const ig_outbox *is)
+{
+    uint32_t model = is->settings.fg_model;
+    int needed = is->fg_state == IG_FG_REFUSED && is->fg_why == IG_FG_NO_PACK && is->width && is->height && model < IG_MODEL_COUNT;
+    if (!needed || (s->make_w == is->width && s->make_h == is->height && s->make_model == model) || !lossless_convert_can(g_models[model]))
+        return;
+    s->make_w = is->width;
+    s->make_h = is->height;
+    s->make_model = model;
+    log_msg("ingame: LSFG %s for %u x %u is made after the game", g_models[model], s->make_w, s->make_h);
+}
+
 static void talk(session *s)
 {
     ig_outbox out;
@@ -740,6 +756,8 @@ static void talk(session *s)
     int heard = now >= s->read_at + READ_MS && read_outbox(s, &out) == 0, changed = 0;
     if (now >= s->read_at + READ_MS)
         s->read_at = now;
+    if (heard)
+        plan_pack(s, &out);
     pthread_mutex_lock(&g_lock);
     if (heard) {
         log_fg(s, &out);
@@ -827,6 +845,8 @@ static void *ingame_thread(void *arg)
         }
         if (s.state != SESSION_NONE && !plat_game_alive(&s.game)) {
             log_msg("ingame: %s closed", s.title);
+            if (s.make_w)
+                lossless_convert_size(g_models[s.make_model], (int)s.make_w, (int)s.make_h);
             memset(&s, 0, sizeof(s));
             memset(&g_load, 0, sizeof(g_load));
         }

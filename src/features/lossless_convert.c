@@ -13,6 +13,7 @@
 #include "../core/sha256.h"
 #include "../platform/platform.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -31,6 +32,7 @@
 #define TRIES_MAX 2
 #define LOADER_TRIES 5
 #define GONE_POLLS 10
+#define SIZE_MIN 256
 
 static const struct {
     const char *id;
@@ -42,6 +44,8 @@ static const int FLOWS[] = {25, 33, 50, 75, 100};
 typedef struct {
     int model;
     int flow;
+    int width;
+    int height;
 } lsfg_choice;
 
 typedef struct {
@@ -72,7 +76,7 @@ typedef struct {
 
 static pthread_mutex_t g_submit = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static lsfg_record g_rec = {.choice = {LSFG_31_FAST, FLOW_DEFAULT}};
+static lsfg_record g_rec = {.choice = {.model = LSFG_31_FAST, .flow = FLOW_DEFAULT}};
 static unsigned g_order;
 static int g_want;
 static int g_busy;
@@ -195,7 +199,10 @@ int lossless_convert_wanted(unsigned order)
 
 static int stopped(job *j, unsigned order)
 {
-    return job_cancelled(j) || !lossless_convert_wanted(order);
+    pthread_mutex_lock(&g_lock);
+    int end = g_stopping;
+    pthread_mutex_unlock(&g_lock);
+    return end || job_cancelled(j) || (order && !lossless_convert_wanted(order));
 }
 
 static int fail(char *err, size_t cap, const char *key)
@@ -310,7 +317,7 @@ static int run_helper(job *j, unsigned order, const lsfg_choice *c, const char *
     hex_encode(id, rnd, sizeof(rnd));
     order_files(id, request, state, pack);
     int n = snprintf(text, sizeof(text), "lsfg-convert 1\nid %s\ndll %s\nmodel %d\nflow %d\nsize %d %d\nhalf 1\nlimit %d\n", id, dll, MODELS[c->model].code,
-                     c->flow, LOSSLESS_PACK_W, LOSSLESS_PACK_H, h->limit_s);
+                     c->flow, c->width ? c->width : LOSSLESS_PACK_W, c->height ? c->height : LOSSLESS_PACK_H, h->limit_s);
     end_helper(0);
     if (stopped(j, order))
         return fail(err, cap, "error.cancelled");
@@ -330,7 +337,7 @@ static int run_helper(job *j, unsigned order, const lsfg_choice *c, const char *
     unlink(request);
     end_helper(rc == 0 ? POLLS_PER_S : 0);
     if (rc == 0) {
-        const char *why = lossless_take_pack(pack, order, made->made_pack);
+        const char *why = order ? lossless_take_pack(pack, order, made->made_pack) : lossless_take_size(pack, MODELS[c->model].id, c->width, c->height);
         if (why)
             rc = fail(err, cap, why);
     }
@@ -379,6 +386,60 @@ static void drop_helper(void)
     unlink(path);
 }
 
+static int size_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
+{
+    lsfg_choice c = *(const lsfg_choice *)arg;
+    lsfg_record made;
+    memset(&made, 0, sizeof(made));
+    pthread_mutex_lock(&g_lock);
+    c.flow = g_rec.choice.flow;
+    pthread_mutex_unlock(&g_lock);
+    if (convert_once(j, 0, &c, &made, err, cap) != 0)
+        return -1;
+    log_msg("lossless: pack ready for %d x %d (LSFG %s, flow %d%%)", c.width, c.height, MODELS[c.model].id, c.flow);
+    sb_putc(res, '{');
+    choice_json(res, &c);
+    sb_printf(res, ",\"width\":%d,\"height\":%d}", c.width, c.height);
+    return 0;
+}
+
+int lossless_convert_can(const char *model)
+{
+    int m = model_of(model);
+    return m >= 0 && lossless_models() & 1u << m;
+}
+
+int lossless_convert_size(const char *model, int width, int height)
+{
+    char key[48];
+    if (!lossless_convert_can(model) || width < SIZE_MIN || height < SIZE_MIN || width > LOSSLESS_PACK_W || height > LOSSLESS_PACK_H)
+        return -1;
+    lsfg_choice *a = calloc(1, sizeof(*a));
+    if (!a)
+        return -1;
+    *a = (lsfg_choice){model_of(model), 0, width, height};
+    snprintf(key, sizeof(key), "%dx%d-%s", width, height, model);
+    return jobs_submit_key("lossless.convert", key, LANE_LOCAL, size_job, a, free);
+}
+
+static void remake_sizes(void)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    ps5t_path(dir, sizeof(dir), LOSSLESS_DIR);
+    DIR *d = opendir(dir);
+    for (struct dirent *e = d ? readdir(d) : NULL; e; e = readdir(d)) {
+        int w, h, at = 0;
+        char model[16] = "";
+        if (sscanf(e->d_name, "%4dx%4d-%n", &w, &h, &at) != 2 || !at || !glob_match("*.ngp", e->d_name + at))
+            continue;
+        snprintf(model, sizeof(model), "%.*s", (int)strlen(e->d_name + at) - 4, e->d_name + at);
+        if (lossless_convert_size(model, w, h) < 0 && snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path))
+            unlink(path);
+    }
+    if (d)
+        closedir(d);
+}
+
 static int convert_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     ((convert_arg *)arg)->ran = 1;
@@ -417,6 +478,7 @@ static int convert_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
             drop_helper();
         if (rc != 0)
             return -1;
+        remake_sizes();
         log_msg("lossless: pack ready (LSFG %s, flow %d%%)", MODELS[made.made.model].id, made.made.flow);
         sb_putc(res, '{');
         choice_json(res, &made.made);
@@ -472,7 +534,7 @@ static int request(const lsfg_choice *c, int tries)
 
 int lossless_convert_submit(const char *model, int flow)
 {
-    lsfg_choice c = {model_of(model), flow};
+    lsfg_choice c = {.model = model_of(model), .flow = flow};
     if (c.model < 0 || !flow_ok(flow) || !(lossless_models() & 1u << c.model))
         return -2;
     return request(&c, 1);
@@ -509,7 +571,7 @@ void lossless_convert_forget(int files)
         record_path(path, sizeof(path));
         unlink(path);
         memset(&g_rec, 0, sizeof(g_rec));
-        g_rec.choice = (lsfg_choice){LSFG_31_FAST, FLOW_DEFAULT};
+        g_rec.choice = (lsfg_choice){.model = LSFG_31_FAST, .flow = FLOW_DEFAULT};
         if (!g_busy)
             drop_helper();
     } else if (g_busy) {

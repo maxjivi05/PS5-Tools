@@ -455,6 +455,7 @@
   "ingame.fg_off": "La generación de fotogramas está desactivada: {why}",
   "ingame.fg_why_next_start": "empieza la próxima vez que inicies el juego",
   "ingame.fg_why_no_pack": "no hay ningún archivo {model} para {width} × {height}",
+  "ingame.fg_why_after_close": "el archivo para {width} × {height} se crea al cerrar el juego. Después, inícialo de nuevo",
   "ingame.fg_why_bad_pack": "el archivo de Lossless Scaling está dañado o no encaja",
   "ingame.fg_why_memory": "no hay suficiente memoria libre",
   "ingame.fg_why_buffers": "no se pudieron ampliar los búferes de imagen del juego",

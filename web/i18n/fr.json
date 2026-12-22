@@ -455,6 +455,7 @@
   "ingame.fg_off": "La génération d’images est désactivée : {why}",
   "ingame.fg_why_next_start": "elle commence au prochain démarrage du jeu",
   "ingame.fg_why_no_pack": "il n’y a pas de fichier {model} pour {width} × {height}",
+  "ingame.fg_why_after_close": "le fichier pour {width} × {height} sera créé quand vous fermerez le jeu. Relancez-le ensuite",
   "ingame.fg_why_bad_pack": "le fichier Lossless Scaling est endommagé ou ne convient pas",
   "ingame.fg_why_memory": "pas assez de mémoire libre",
   "ingame.fg_why_buffers": "les tampons d’image du jeu n’ont pas pu être étendus",

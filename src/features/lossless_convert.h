@@ -16,6 +16,8 @@ void lossless_convert_stop(void);
 void lossless_convert_imported(unsigned models);
 void lossless_convert_forget(int files);
 int lossless_convert_submit(const char *model, int flow);
+int lossless_convert_can(const char *model);
+int lossless_convert_size(const char *model, int width, int height);
 int lossless_convert_wanted(unsigned order);
 const char *lossless_convert_reason(void);
 void lossless_convert_json(sbuf *b, unsigned models, const char *pack_sha);
