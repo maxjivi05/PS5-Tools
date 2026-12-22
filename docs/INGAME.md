@@ -148,6 +148,15 @@ The last three are optional: many games do not import them.
 A game that flips with `sceVideoOutSubmitFlip`, or from another module than `eboot.bin`, is left alone. PS4 games are not
 supported.
 
+## Memory
+
+The module and the HUD live in flexible memory when the game has some to spare. Many games size their direct memory to the last
+megabyte: GTA VI ends two seconds after its start when 1.4 MB of it are missing (`0x80020023`). Direct memory is the fallback.
+The added pictures of frame generation are scan-out buffers and always need direct memory.
+
+A game that ends within 15 seconds after the module went in is remembered: frame generation is switched off for it if it was on,
+otherwise the module is. Switching it on again is a new try.
+
 ## How it draws
 
 The flip is recorded before the GPU has made the picture, so drawing with the processor would be painted over. The module

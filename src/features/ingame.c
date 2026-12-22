@@ -759,7 +759,7 @@ static void learn_from_end(const session *s)
     pthread_mutex_lock(&g_lock);
     game_choice *g = choice(s->title, 1);
     if (g) {
-        g->closed = s->out.fg_mb ? CLOSED_FG : CLOSED_ALL;
+        g->closed = s->sent.fg ? CLOSED_FG : CLOSED_ALL;
         if (g->closed == CLOSED_ALL) {
             g->on = 0;
         } else {
