@@ -15,6 +15,12 @@ typedef struct {
 } kstuff_rule;
 
 typedef struct {
+    int lowest;
+    const char *id;
+    const char *name;
+} mount_rule;
+
+typedef struct {
     const char *id;
     int kstuff;
     int smp;
@@ -29,6 +35,8 @@ typedef struct {
 extern const setup_order g_setup_order;
 
 const kstuff_rule *setup_kstuff(int firmware);
+const mount_rule *setup_mounter(int firmware);
+const mount_rule *setup_mounter_other(const mount_rule *r);
 int setup_kstuff_fits(const kstuff_rule *r, const char *id);
 const setup_goal *setup_goal_find(const char *id);
 const setup_goal *setup_goals(int *n);

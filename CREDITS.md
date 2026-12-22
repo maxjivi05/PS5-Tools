@@ -9,16 +9,17 @@ About.
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | DroidDeck LSFG | Camille LaVey, PancakeTAS, maxjivi05 | Reference for reading LSFG shaders from Lossless.dll | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
-| DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
 | Kraken Jailbreak | MotoSquid (Andrew-dll) | Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled) | MIT | <https://github.com/MotoSquid/PS5-Kraken-Jailbreak> |
+| Kraken Mount | quer3q | Default download source | GPL-3.0 | <https://github.com/quer3q/kraken-mount> |
 | kstuff-lite | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-lite> |
 | kstuff-lite (dr builds) | drakmor | Default download source | Not stated | <https://github.com/drakmor/kstuff-lite> |
 | kstuff-ng | EchoStretch | Default download source | Not stated | <https://github.com/EchoStretch/kstuff-ng> |

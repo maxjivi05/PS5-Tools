@@ -760,7 +760,12 @@ def tile_checks(c, root, port, lport):
         check(False, "missing launcher file is 404")
     except urllib.error.HTTPError as e:
         check(e.code == 404, "missing launcher file is 404")
-    check(any(("port %d GET /app/missing.js -> 404" % lport) in x for x in c.get("/api/log")) and any(("port %d GET /cached -> 409" % lport) in x for x in c.get("/api/log")), "launcher misses logged")
+    misses = ["port %d GET /app/missing.js -> 404" % lport, "port %d GET /cached -> 409" % lport]
+    logged = lambda: all(any(m in x for x in c.get("/api/log")) for m in misses)
+    until = time.time() + 5
+    while not logged() and time.time() < until:
+        time.sleep(0.05)
+    check(logged(), "launcher misses logged")
     check(not any(("port %d GET /cached -> 200" % lport) in x for x in c.get("/api/log")), "launcher successes not logged")
     check(urllib.request.urlopen(lurl + "/cached?v=" + version).status == 200, "launcher reports it is saved")
     check(c.get("/api/system/tile") == {"supported": True, "installed": True, "current": True, "offline": True, "title_id": "PSTL00001"},
@@ -886,11 +891,10 @@ def main():
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-p2k", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
-                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader", "fgng-lsfg", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
+                      "gdbsrv", "pldmgr", "shadowmountplus", "kraken-mount", "webkit-autoloader", "fgng-lsfg", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
         notf = [x for x in c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
-        check(notf["type"] == "url" and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"]
-              and notf["url"].startswith("https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"),
-              "14.x no-TF kstuff offered as a pinned kernel download, not picked %s" % notf)
+        check(notf["type"] == "github" and notf["repo"] == "maxjivi05/kstuff-ng" and notf["asset"] == "kstuff-14x*.elf" and notf["prerelease"]
+              and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"], "14.x no-TF kstuff offered as a kernel download, not picked %s" % notf)
         saved = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
         roles = {x["id"]: x for x in saved}
         check("kstuff-ci" not in roles and roles["kstuff-ng"]["group"] == "kstuff", "retired test-build source removed, group from catalog")

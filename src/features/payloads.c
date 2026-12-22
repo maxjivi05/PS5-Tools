@@ -1,6 +1,7 @@
 #include "payloads.h"
 #include "guard.h"
 #include "framegen_mods.h"
+#include "kraken.h"
 #include "services.h"
 #include "../core/arc.h"
 #include "../core/changes.h"
@@ -46,6 +47,8 @@
 #define CONFIG_MAX_KEYS 64
 #define CONFIG_KEY_MAX 64
 #define SELF_ID "ps5-tools"
+#define NOTF_ID "kstuff-ng-notf"
+#define NOTF_OLD_URL "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/"
 #define AUTOLOAD_DIR "/data/ps5_autoloader"
 #define PAYLOAD_MAX_BYTES (512ull << 20)
 #define PAYLOAD_MAX_ENTRIES 20000
@@ -332,15 +335,9 @@ static int build_defaults(pl_source *list)
     s = add_default(list, &n, "kstuff-dr", "kstuff-lite dr (drakmor)", "github", "drakmor/kstuff-lite", "kstuff*.elf", 1);
     if (s)
         str_copy(s->group, sizeof(s->group), "kstuff");
-    s = add_default(list, &n, "kstuff-ng-notf", "Kstuff NG no-TF for 14.00/14.10 (test build)", "url", "", "", 0);
-    if (s) {
-        str_copy(s->url, sizeof(s->url),
-                 "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"
-                 "artifacts/kstuff/kstuff-ng-14.10-notf-fpkgp2.elf");
+    s = add_default(list, &n, NOTF_ID, "Kstuff NG no-TF for 14.00/14.10 (test build)", "github", "maxjivi05/kstuff-ng", "kstuff-14x*.elf", 1);
+    if (s)
         str_copy(s->group, sizeof(s->group), "kstuff");
-        s->kernel = 1;
-        settle_role(s);
-    }
     s = add_default(list, &n, "etahen", "etaHEN", "github", "etaHEN/etaHEN", "etaHEN*.bin", 0);
     if (s)
         str_copy(s->member, sizeof(s->member), "etaHEN*.bin");
@@ -374,6 +371,9 @@ static int build_defaults(pl_source *list)
     s = add_default(list, &n, "shadowmountplus", "ShadowMountPlus (drakmor)", "github", "drakmor/ShadowMountPlus",
                     "shadowmountplus.elf", 0);
     set_runtime(s, "daemon", "shadowmountplus.elf", 10101);
+    s = add_default(list, &n, KRAKEN_ID, "Kraken Mount (quer3q)", "github", "quer3q/kraken-mount", "kraken-mount.elf", 0);
+    set_runtime(s, "daemon", "kraken-mount.elf", KRAKEN_PORT);
+    set_web(s, KRAKEN_PORT);
     add_default(list, &n, "webkit-autoloader", "WebKit Autoloader (itsPLK)", "github", "itsPLK/ps5-webkit-autoloader",
                 "webkit-autoloader-installer*.elf", 0);
     int mods = 0;
@@ -477,6 +477,25 @@ static int retire_locked(void)
     return changed;
 }
 
+static int moved_locked(const pl_source *defs, int nd)
+{
+    int changed = 0;
+    for (int i = 0; i < g_nsrc; i++)
+        for (int k = 0; k < nd; k++) {
+            pl_source *s = &g_src[i];
+            if (strcmp(s->id, NOTF_ID) != 0 || strcmp(defs[k].id, NOTF_ID) != 0 || strcmp(s->type, "url") != 0 ||
+                strncmp(s->url, NOTF_OLD_URL, strlen(NOTF_OLD_URL)) != 0)
+                continue;
+            str_copy(s->type, sizeof(s->type), defs[k].type);
+            str_copy(s->repo, sizeof(s->repo), defs[k].repo);
+            str_copy(s->asset, sizeof(s->asset), defs[k].asset);
+            s->prerelease = defs[k].prerelease;
+            s->url[0] = 0;
+            changed = 1;
+        }
+    return changed;
+}
+
 static int merge_defaults_locked(int saved)
 {
     pl_source *defs = calloc(MAX_SOURCES, sizeof(pl_source));
@@ -494,7 +513,7 @@ static int merge_defaults_locked(int saved)
             for (size_t i = 0; i < sizeof(g_legacy_defaults) / sizeof(g_legacy_defaults[0]); i++)
                 str_copy(seen[ns++], 32, g_legacy_defaults[i]);
     }
-    int changed = 0;
+    int changed = moved_locked(defs, nd);
     for (int k = 0; k < nd; k++) {
         int found = 0;
         for (int i = 0; i < g_nsrc; i++) {

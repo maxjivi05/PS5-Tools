@@ -219,7 +219,9 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **14.10** | Kraken, or TLG's chain | Experimental |
 
 PS5-Tools itself runs on any firmware with an ELF loader. On 14.x, Kraken reports that some consoles end up in Safe
-Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak.**
+Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
+the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
+one user reported that it worked there after days of failures.
 
 ---
 
@@ -270,7 +272,7 @@ PS5-Tools stands on the work of the PS5 homebrew community. Special thanks to:
 
 - **Jailbreaks**: [Relapse](https://github.com/ntfargo/Relapse-Exploit) (ntfargo, Sonic_Iso, ufm42),
   [Y2JB](https://github.com/Gezine/Y2JB) (Gezine), [Kraken](https://github.com/MotoSquid/PS5-Kraken-Jailbreak)
-  (MotoSquid, Andrew-dll) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
+  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
 - **Loaders and launchers**: [elfldr, websrv and the payload SDK](https://github.com/ps5-payload-dev) (ps5-payload-dev),
   [PS5 WebKit Remote Loader, Payload Manager and the autoloaders](https://github.com/itsPLK) (itsPLK), Wobkot and kexp
   (ufm42)

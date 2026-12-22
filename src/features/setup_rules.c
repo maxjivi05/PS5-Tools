@@ -13,6 +13,11 @@ static const kstuff_rule g_kstuff[] = {
     {0x1400, 0x1410, "kstuff-ng-notf", KSTUFF_TEST, {NULL, NULL}},
 };
 
+static const mount_rule g_mounters[] = {
+    {0, "shadowmountplus", "ShadowMountPlus"},
+    {0x1400, "kraken-mount", "Kraken Mount"},
+};
+
 static const setup_goal g_goals[] = {
     {"apps", 1, 0},
     {"games", 1, 1},
@@ -27,6 +32,16 @@ const kstuff_rule *setup_kstuff(int firmware)
         if (firmware >= g_kstuff[i].lowest && firmware <= g_kstuff[i].highest)
             return &g_kstuff[i];
     return NULL;
+}
+
+const mount_rule *setup_mounter(int firmware)
+{
+    return &g_mounters[firmware >= g_mounters[1].lowest];
+}
+
+const mount_rule *setup_mounter_other(const mount_rule *r)
+{
+    return &g_mounters[r == &g_mounters[0]];
 }
 
 int setup_kstuff_fits(const kstuff_rule *r, const char *id)

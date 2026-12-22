@@ -71,6 +71,13 @@
   On 12.00 to 13.60 a kstuff-lite dr or Kstuff NG p2k that is already on your autoload list is kept. Neither is proven
   stable there yet, and neither is recommended.
 
+- On 14.00 and later it sets up Kraken Mount instead of ShadowMountPlus. ShadowMountPlus registers games through
+  ShellCore addresses it only knows up to 13.60, so on 14.x it finds games but can't add them to the home screen.
+  Game folders with Kraken Mount are not proven on 14.x yet. The two can't run together, so guided setup offers to stop
+  the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
+  the console.
+- The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
+  some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
   has to be there first to stop kstuff-lite from mounting the same folders.
 - It finds a second kstuff on the autoload list, and BackPork next to ShadowMountPlus, and offers to fix both. The list

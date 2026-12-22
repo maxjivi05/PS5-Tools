@@ -24,7 +24,8 @@ def check(cond, msg):
 
 
 class Repos(BaseHTTPRequestHandler):
-    names = {"EchoStretch/kstuff-ng": "kstuff.elf", "EchoStretch/kstuff-lite": "kstuff.elf", "drakmor/ShadowMountPlus": "shadowmountplus.elf"}
+    names = {"EchoStretch/kstuff-ng": "kstuff.elf", "EchoStretch/kstuff-lite": "kstuff.elf", "drakmor/ShadowMountPlus": "shadowmountplus.elf",
+             "maxjivi05/kstuff-ng": "kstuff-14x.elf", "quer3q/kraken-mount": "kraken-mount.elf"}
     broken = set()
     asked = []
 
@@ -44,6 +45,7 @@ class Repos(BaseHTTPRequestHandler):
             repo, data = m.group(1), elf_blob(m.group(1))
             Repos.asked.append(repo)
             return self.reply(200, json.dumps({"tag_name": "v1", "draft": False, "assets": [
+                {"name": "kstuff.elf", "browser_download_url": "http://%s/wrong" % self.headers["Host"], "size": 1}] * (repo == "maxjivi05/kstuff-ng") + [
                 {"name": self.names[repo], "browser_download_url": "http://%s/dl/%s" % (self.headers["Host"], repo), "size": len(data),
                  "digest": "sha256:" + hashlib.sha256(data).hexdigest()}]}).encode(), "application/json")
         repo = self.path[4:]
@@ -220,6 +222,53 @@ def failures(binary):
         k.close()
 
 
+def firmware_14(binary):
+    k = console(binary, "14.10")
+    k.start()
+    s = setup(k)
+    check(s["early"] is True and s["smp"]["id"] == "kraken-mount" and s["smp"]["label"] == "Kraken Mount", "Kraken Mount on 14.x %s" % s["smp"])
+    check(s["smp"]["port"] == 8097 and s["smp"]["proxy"] == 0 and not s["smp"]["can_bind"] and not s["smp"]["new"], "its own page and no ShadowMountPlus settings %s" % s["smp"])
+    j = apply(k, "games", kstuff=True, smp=True, boot_kstuff=False, boot_smp=True, bind=True)
+    check(j["state"] == "done" and k.list() == "ps5-tools.elf\n!30000\nkraken-mount.elf\n" and Repos.asked == ["quer3q/kraken-mount", "maxjivi05/kstuff-ng"], "both installed, kstuff loaded by hand %s %r %s" % (j, k.list(), Repos.asked))
+    check(not os.path.exists(k.path("data", "shadowmount")), "ShadowMountPlus settings not created")
+    check(checks(k) == {"kstuff": "not_loaded", "smp": "not_loaded", "smp_open": "warn"}, "what is missing is shown %s" % checks(k))
+    write(k.path("data", "krakenmount", "config.toml"), 'web_ui = "loopback"\n')
+    write(k.path("proc.list"), "500 kraken-mount.elf\n")
+    check(checks(k) == {"kstuff": "not_loaded", "smp": "ok"} and setup(k)["smp"]["local"], "running and closed to the network %s" % checks(k))
+    k.close()
+
+    k = console(binary, "14.00")
+    k.lists("shadowmountplus.elf\n!3000\nps5-tools.elf\n", files={"shadowmountplus.elf": elf_blob("smp")})
+    write(k.path("proc.list"), "600 shadowmountplus.elf\n")
+    k.start()
+    check(setup(k)["mounter"] == "ShadowMountPlus", "the one that doesn't work here is found")
+    j = apply(k, "games", kstuff=False, smp=True, boot_smp=True)
+    check(j["state"] == "done" and checks(k)["mounter"] == "conflict" and "shadowmountplus.elf" in k.list(), "declining keeps it and shows it %s" % checks(k))
+    j = apply(k, "games", kstuff=False, smp=True, boot_smp=True, fix_mounter=True)
+    check(j["state"] == "done" and "shadowmountplus.elf" not in k.list() and "kraken-mount.elf" in k.list(), "replaced on the list %s %r" % (j, k.list()))
+    check(read(k.path("proc.signals")) == "600 15\n" and os.path.isfile(k.path("data", "ps5_autoloader", "shadowmountplus.elf")), "stopped, file kept")
+    write(k.path("proc.list"), "")
+    check(setup(k)["mounter"] == "" and "mounter" not in checks(k), "nothing left to fix")
+    k.close()
+
+    k = console(binary, "13.60")
+    k.start()
+    s = setup(k)
+    check(s["early"] is False and s["smp"]["id"] == "shadowmountplus" and s["mounter"] == "", "13.60 keeps ShadowMountPlus %s" % s)
+    k.close()
+
+
+def moved_source(binary):
+    old = "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/artifacts/kstuff/kstuff-ng-14.10-notf-fpkgp2.elf"
+    for url, moved in ((old, True), ("https://example.org/mine.elf", False)):
+        k = console(binary, "14.00")
+        write(k.path("data", "ps5-tools", "payloads.json"), json.dumps([{"id": "kstuff-ng-notf", "name": "x", "type": "url", "url": url, "kernel": True, "group": "kstuff", "role": "kernel"}]))
+        k.start()
+        s = [x for x in k.c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
+        check((s["type"] == "github" and s["repo"] == "maxjivi05/kstuff-ng") is moved and (s["url"] == url) is not moved, "old 14.x download address %s" % s)
+        k.close()
+
+
 def conflicts(binary):
     k = console(binary, "13.20")
     lite, ng, port = elf_blob("lite"), k.payload("kstuff-ng", "ng1"), elf_blob("bp")
@@ -362,7 +411,7 @@ def page(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (firmware_bands, choices, not_proven, failures, conflicts, other_variant, settings_file, page):
+    for part in (firmware_bands, choices, not_proven, failures, firmware_14, moved_source, conflicts, other_variant, settings_file, page):
         part(binary)
     print("setup tests: %d passed" % PASS)
 

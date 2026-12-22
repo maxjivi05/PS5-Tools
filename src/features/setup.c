@@ -1,6 +1,7 @@
 #include "setup.h"
 #include "bootlist.h"
 #include "guard.h"
+#include "kraken.h"
 #include "payloads.h"
 #include "setup_rules.h"
 #include "smp.h"
@@ -36,11 +37,15 @@ typedef struct {
     int pick_own;
     int pick_proven;
     int kstuff_loaded;
+    const mount_rule *mounter;
+    const mount_rule *other;
     payload_info smp;
     int smp_listed;
     smp_config config;
     int backpork_listed;
     int backpork_pid;
+    int other_listed;
+    int other_pid;
     char goal[16];
     int chosen;
 } setup_view;
@@ -54,6 +59,7 @@ typedef struct {
     int bind;
     int fix_kstuff;
     int fix_backpork;
+    int fix_mounter;
     int confirmed;
 } setup_choice;
 
@@ -66,6 +72,16 @@ static const char *base_of(const char *line)
 static int is_backpork(const char *name)
 {
     return strcasestr(name, "backpork") != NULL;
+}
+
+static int is_other(const setup_view *v, const char *name)
+{
+    return strcasestr(name, v->other->id) != NULL;
+}
+
+static int is_smp(const setup_view *v)
+{
+    return strcmp(v->mounter->id, SMP_ID) == 0;
 }
 
 static void goal_path(char *out, size_t cap)
@@ -106,7 +122,8 @@ static void view_lists(setup_view *v)
         const bootlist_entry *e = &v->list[i];
         payload_ident who;
         payloads_ident(e->line, e->sha, &who);
-        v->smp_listed |= strcmp(who.id, SMP_ID) == 0;
+        v->smp_listed |= strcmp(who.id, v->mounter->id) == 0;
+        v->other_listed |= is_other(v, base_of(e->line));
         v->backpork_listed |= is_backpork(base_of(e->line));
         if (!e->kernel || !e->sha[0] || strcmp(who.family, g_setup_order.then) != 0)
             continue;
@@ -130,6 +147,8 @@ static void view_procs(setup_view *v)
     for (int i = 0; i < n; i++)
         if (is_backpork(p[i].name))
             v->backpork_pid = p[i].pid;
+        else if (is_other(v, p[i].name))
+            v->other_pid = p[i].pid;
     free(p);
 }
 
@@ -178,13 +197,20 @@ static void view_load(setup_view *v)
     memset(v, 0, sizeof(*v));
     v->firmware = plat_firmware();
     v->rule = setup_kstuff(v->firmware);
+    v->mounter = setup_mounter(v->firmware);
+    v->other = setup_mounter_other(v->mounter);
     view_lists(v);
     view_procs(v);
     view_pick(v);
     v->kstuff_loaded = payloads_kernel_loaded(g_setup_order.then);
-    if (payloads_info(SMP_ID, &v->smp) != 0)
-        str_copy(v->smp.name, sizeof(v->smp.name), "ShadowMountPlus");
-    smp_read(&v->config);
+    if (payloads_info(v->mounter->id, &v->smp) != 0) {
+        str_copy(v->smp.id, sizeof(v->smp.id), v->mounter->id);
+        str_copy(v->smp.name, sizeof(v->smp.name), v->mounter->name);
+    }
+    if (is_smp(v))
+        smp_read(&v->config);
+    else
+        kraken_read(&v->config);
     v->chosen = goal_read(v->goal, sizeof(v->goal));
     if (!v->chosen && (v->smp.installed || v->smp.running || v->smp_listed))
         str_copy(v->goal, sizeof(v->goal), "games");
@@ -214,6 +240,16 @@ static int conflicts(const setup_view *v)
 static int backpork_conflict(const setup_view *v)
 {
     return (v->backpork_listed || v->backpork_pid) && v->config.fakelib;
+}
+
+static int mounter_conflict(const setup_view *v)
+{
+    return v->other_listed || v->other_pid;
+}
+
+static int page_port(const setup_view *v)
+{
+    return is_smp(v) ? smp_proxy_port() : 0;
 }
 
 static void put_flag(sbuf *b, const char *key, int on)
@@ -256,9 +292,11 @@ static void put_checks(sbuf *b, const setup_view *v)
             put_check(b, &n, "smp_config", "broken");
         if (backpork_conflict(v))
             put_check(b, &n, "backpork", "conflict");
+        if (mounter_conflict(v))
+            put_check(b, &n, "mounter", "conflict");
         if (v->config.enabled && !smp_is_local(&v->config) && (v->smp.running || v->smp.installed))
             put_check(b, &n, "smp_open", "warn");
-        else if (smp_proxy_port() && !smp_has_login())
+        else if (page_port(v) && !smp_has_login())
             put_check(b, &n, "smp_password", "warn");
     }
     if (g && g->kstuff && conflicts(v))
@@ -293,6 +331,7 @@ void setup_json(sbuf *b)
     sb_json_str(b, fw);
     put_text(b, "goal", v.goal);
     put_flag(b, "chosen", v.chosen);
+    put_flag(b, "early", v.rule && v.rule->trust == KSTUFF_TEST);
     put_goals(b);
     sb_puts(b, ",\"kstuff\":");
     if (v.pick.name[0]) {
@@ -313,12 +352,14 @@ void setup_json(sbuf *b)
         }
     sb_puts(b, "],\"smp\":");
     put_item(b, &v.smp, v.smp_listed, v.smp.running);
-    sb_printf(b, ",\"port\":%d,\"proxy\":%d", v.config.port, smp_proxy_port());
+    sb_printf(b, ",\"port\":%d,\"proxy\":%d", v.config.port, page_port(&v));
+    put_text(b, "label", v.mounter->name);
     put_flag(b, "local", smp_is_local(&v.config));
-    put_flag(b, "can_bind", (v.config.state == SMP_MISSING || v.config.state == SMP_READY) && !smp_is_local(&v.config));
+    put_flag(b, "can_bind", is_smp(&v) && (v.config.state == SMP_MISSING || v.config.state == SMP_READY) && !smp_is_local(&v.config));
     put_flag(b, "new", v.config.state == SMP_MISSING);
     sb_putc(b, '}');
     put_flag(b, "backpork", backpork_conflict(&v));
+    put_text(b, "mounter", mounter_conflict(&v) ? v.other->name : "");
     put_checks(b, &v);
     sb_printf(b, ",\"order\":{\"first\":\"%s\",\"wait_ms\":%d}}", g_setup_order.first, g_setup_order.wait_ms);
     view_free(&v);
@@ -338,12 +379,23 @@ static int prune_config(char *err, size_t cap)
     return n == c.autoload_count ? 0 : autoload_save_list(keep, n, err, cap);
 }
 
-static int drop_conflicts(const setup_view *v, int kstuff, int backpork, char *err, size_t cap)
+static int unwanted(const setup_view *v, const setup_choice *s, const char *name)
+{
+    return (s->fix_backpork && is_backpork(name)) || (s->fix_mounter && is_other(v, name));
+}
+
+static void stop_proc(int wanted, int pid, const char *name)
+{
+    if (wanted && pid > 1 && plat_proc_signal(pid, SIGTERM) != 0)
+        log_msg("setup: %s could not be stopped", name);
+}
+
+static int drop_conflicts(const setup_view *v, const setup_choice *s, char *err, size_t cap)
 {
     for (int i = 0; i < v->nlist; i++) {
         const bootlist_entry *e = &v->list[i];
-        int drop = backpork && is_backpork(base_of(e->line));
-        for (int k = 0; kstuff && k < v->nvariants && !drop; k++)
+        int drop = unwanted(v, s, base_of(e->line));
+        for (int k = 0; s->fix_kstuff && k < v->nvariants && !drop; k++)
             drop = is_conflict(v, &v->variants[k]) && strcmp(v->variants[k].who.sha, e->sha) == 0;
         if (drop && bootlist_drop(e->dir, e->line, err, cap) != 0)
             return -1;
@@ -353,8 +405,8 @@ static int drop_conflicts(const setup_view *v, int kstuff, int backpork, char *e
     autoload_item keep[AUTOLOAD_MAX];
     int n = 0;
     for (int i = 0; i < c.autoload_count; i++) {
-        int drop = backpork && is_backpork(c.autoload[i].id);
-        for (int k = 0; kstuff && k < v->nvariants && !drop; k++)
+        int drop = unwanted(v, s, c.autoload[i].id);
+        for (int k = 0; s->fix_kstuff && k < v->nvariants && !drop; k++)
             drop = is_conflict(v, &v->variants[k]) && strcmp(v->variants[k].who.id, c.autoload[i].id) == 0 &&
                    strcmp(v->pick.id, c.autoload[i].id) != 0;
         if (!drop)
@@ -362,8 +414,8 @@ static int drop_conflicts(const setup_view *v, int kstuff, int backpork, char *e
     }
     if (n != c.autoload_count && autoload_save_list(keep, n, err, cap) != 0)
         return -1;
-    if (backpork && v->backpork_pid > 1 && plat_proc_signal(v->backpork_pid, SIGTERM) != 0)
-        log_msg("setup: BackPork could not be stopped");
+    stop_proc(s->fix_backpork, v->backpork_pid, "BackPork");
+    stop_proc(s->fix_mounter, v->other_pid, v->other->name);
     return 0;
 }
 
@@ -420,7 +472,7 @@ static int apply(job *j, const setup_view *v, setup_choice *s, char *err, size_t
     s->smp = s->smp && g->smp;
     if (boot_gate(v, s, err, cap) != 0)
         return -1;
-    if (s->smp && payloads_ensure(j, SMP_ID, "", err, cap) != 0)
+    if (s->smp && payloads_ensure(j, v->mounter->id, "", err, cap) != 0)
         return -1;
     if (s->kstuff && payloads_ensure(j, v->pick.id, "", err, cap) != 0)
         return -1;
@@ -428,9 +480,9 @@ static int apply(job *j, const setup_view *v, setup_choice *s, char *err, size_t
         str_copy(err, cap, "error.cancelled");
         return -1;
     }
-    if (s->smp && s->bind && smp_bind_local(err, cap) != 0)
+    if (s->smp && s->bind && is_smp(v) && smp_bind_local(err, cap) != 0)
         return -1;
-    if ((s->fix_kstuff || s->fix_backpork) && drop_conflicts(v, s->fix_kstuff, s->fix_backpork, err, cap) != 0)
+    if ((s->fix_kstuff || s->fix_backpork || s->fix_mounter) && drop_conflicts(v, s, err, cap) != 0)
         return -1;
     if (s->kstuff && pick_source(v->pick.id, err, cap) != 0)
         return -1;
@@ -439,7 +491,7 @@ static int apply(job *j, const setup_view *v, setup_choice *s, char *err, size_t
         return -1;
     if (s->kstuff && s->boot_kstuff != v->pick_listed && autoload_set(j, v->pick.id, s->boot_kstuff, err, cap) != 0)
         return -1;
-    if (s->smp && s->boot_smp != v->smp_listed && autoload_set(j, SMP_ID, s->boot_smp, err, cap) != 0)
+    if (s->smp && s->boot_smp != v->smp_listed && autoload_set(j, v->mounter->id, s->boot_smp, err, cap) != 0)
         return -1;
     if (s->smp && order_lists(err, cap) != 0)
         return -1;
@@ -482,6 +534,7 @@ int setup_apply_submit(const jval *o)
     s->bind = json_bool(o, "bind", 0);
     s->fix_kstuff = json_bool(o, "fix_kstuff", 0);
     s->fix_backpork = json_bool(o, "fix_backpork", 0);
+    s->fix_mounter = json_bool(o, "fix_mounter", 0);
     s->confirmed = json_bool(o, "confirm", 0);
     return jobs_submit("payloads.setup", LANE_LOCAL, setup_job, s, free);
 }

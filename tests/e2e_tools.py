@@ -486,7 +486,7 @@ def main():
         check(d["remote"]["remote_play"] is True, "discovery says Remote Play works over Tailscale %s" % d["remote"])
         check(ids["orbit"]["tailnet"] is True and all(isinstance(x["tailnet"], bool) for x in ids.values()), "Orbit Store is served over Tailscale")
         served = [x for x in ids.values() if x["tailnet"] and x["id"] != "orbit"]
-        check(len(served) <= 2 and len({x["port"] for x in served}) == len(served), "web pages fill only the forwarding slots left %s" % served)
+        check(len(served) <= 3 and len({x["port"] for x in served}) == len(served), "web pages fill only the forwarding slots left %s" % served)
         check(ids["websrv"]["port"] == 8080 and ids["websrv"]["path"] == "/" and ids["websrv"]["name"], "web page entries carry name, port and path")
         check("ftpsrv" not in ids and "ps5-tools" not in ids, "payloads without a web page are not listed")
         srcs = c.get("/api/payloads")["sources"]

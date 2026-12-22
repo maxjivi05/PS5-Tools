@@ -14,6 +14,7 @@ const Setup = (() => {
     smp: { ok: "payloads.running", not_loaded: "setup.not_loaded", missing: "payloads.not_installed" },
     smp_config: { broken: "setup.smp_broken" },
     backpork: { conflict: "setup.backpork" },
+    mounter: { conflict: "setup.mounter" },
     smp_open: { warn: "setup.smp_open" },
     smp_password: { warn: "setup.no_password" },
     kstuff_other: { conflict: "setup.other_kstuff" }
@@ -44,7 +45,8 @@ const Setup = (() => {
       boot_smp: state.smp.listed || !state.smp.installed,
       bind: state.smp.can_bind && state.smp.new,
       fix_kstuff: true,
-      fix_backpork: true
+      fix_backpork: true,
+      fix_mounter: true
     };
   }
 
@@ -52,6 +54,7 @@ const Setup = (() => {
     const goal = goalOf(state, id);
     const k = state.kstuff;
     const rows = [];
+    if (state.early) rows.push(el("div", { class: "notice notice-warn", text: t("setup.early", { fw: firmware(state) }) }));
     const version = x => x.installed ? [x.name, x.version].filter(Boolean).join(" ") : x.name;
     if (goal.kstuff && k) {
       const why = t(REASONS[k.trust], { fw: firmware(state) });
@@ -61,14 +64,15 @@ const Setup = (() => {
       rows.push(el("div", { class: "notice notice-warn", text: t("setup.no_kstuff_fw", { fw: firmware(state) }) }));
     }
     if (goal.smp) {
-      rows.push(switchRow(choice, "smp", version(state.smp), t("setup.smp_why")));
-      rows.push(switchRow(choice, "boot_smp", t("setup.boot", { name: "ShadowMountPlus" })));
-      if (goal.kstuff) rows.push(el("p", { class: "muted setup-order", text: t("setup.order", { n: state.order.wait_ms / 1000 }) }));
+      rows.push(switchRow(choice, "smp", version(state.smp), t(state.early ? "setup.smp_early" : "setup.smp_why", { fw: firmware(state) })));
+      rows.push(switchRow(choice, "boot_smp", t("setup.boot", { name: state.smp.label })));
+      if (goal.kstuff && state.order.first === state.smp.id) rows.push(el("p", { class: "muted setup-order", text: t("setup.order", { n: state.order.wait_ms / 1000 }) }));
       if (state.smp.can_bind) rows.push(switchRow(choice, "bind", t("setup.bind"), t("setup.bind_why", { port: state.smp.port })));
       else if (!state.smp.local) rows.push(el("div", { class: "notice notice-warn", text: t("setup.bind_why", { port: state.smp.port }) }));
       if ((state.smp.can_bind || state.smp.local) && !App.locked()) rows.push(noPassword(ctx, redraw));
-      if (state.backpork) rows.push(switchRow(choice, "fix_backpork", t("setup.fix_backpork"), t("setup.backpork")));
+      if (state.backpork) rows.push(switchRow(choice, "fix_backpork", t("setup.stop", { name: "BackPork" }), t("setup.backpork", { name: state.smp.label })));
     }
+    if (goal.smp && state.mounter) rows.push(switchRow(choice, "fix_mounter", t("setup.stop", { name: state.mounter }), t("setup.mounter", { name: state.smp.label, other: state.mounter })));
     if (goal.kstuff && state.others.length) rows.push(switchRow(choice, "fix_kstuff", t("setup.fix_kstuff", { name: state.others.join(", ") }), t("setup.other_kstuff")));
     return rows;
   }
@@ -94,7 +98,7 @@ const Setup = (() => {
 
   async function apply(state, id, choice, host) {
     const goal = goalOf(state, id);
-    const body = Object.assign({}, choice, { goal: id, fix_kstuff: choice.fix_kstuff && goal.kstuff && state.others.length > 0, fix_backpork: choice.fix_backpork && goal.smp && state.backpork });
+    const body = Object.assign({}, choice, { goal: id, fix_kstuff: choice.fix_kstuff && goal.kstuff && state.others.length > 0, fix_backpork: choice.fix_backpork && goal.smp && state.backpork, fix_mounter: choice.fix_mounter && goal.smp && !!state.mounter });
     const tracker = UI.stages(STEPS);
     host.replaceChildren(tracker.node);
     try {
@@ -163,10 +167,10 @@ const Setup = (() => {
 
   function checkRow(state, c) {
     const [kind, label] = LABELS[c.state];
-    const name = c.what.startsWith("kstuff") ? "kstuff" : c.what === "backpork" ? "BackPork" : "ShadowMountPlus";
+    const name = c.what.startsWith("kstuff") ? "kstuff" : c.what === "backpork" ? "BackPork" : c.what === "mounter" ? state.mounter : state.smp.label;
     const item = c.what === "kstuff" ? state.kstuff : c.what === "smp" ? state.smp : null;
     const load = c.state === "not_loaded" && item && item.installed && !item.own;
-    return UI.row(name, t(CHECKS[c.what][c.state], { port: state.smp.port }), load
+    return UI.row(name, t(CHECKS[c.what][c.state], { port: state.smp.port, name: state.smp.label, other: state.mounter }), load
       ? UI.button(t("payloads.load"), () => Flows.loadPayload(item.id, item.name), { small: true, icon: "play" })
       : UI.badge(t(label), kind), { key: c.what, class: "row-keep" });
   }

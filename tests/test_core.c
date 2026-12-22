@@ -8,6 +8,7 @@
 #include "../src/net/dnsfb.h"
 #include "../src/features/awake.h"
 #include "../src/features/bootlog.h"
+#include "../src/features/kraken.h"
 #include "../src/features/setup_rules.h"
 #include "../src/features/smp_ini.h"
 
@@ -682,6 +683,13 @@ static void test_setup_rules(void)
     CHECK(setup_kstuff_fits(setup_kstuff(0x1320), "kstuff-dr"));
     CHECK(setup_kstuff_fits(setup_kstuff(0x1200), "kstuff-ng-p2k") && setup_kstuff_fits(setup_kstuff(0x1360), "kstuff-ng-p2k"));
     CHECK(!setup_kstuff_fits(setup_kstuff(0x1160), "kstuff-ng-p2k") && !setup_kstuff_fits(setup_kstuff(0x1400), "kstuff-ng-p2k"));
+    static const int older[] = {0, 0x0550, 0x1160, 0x1200, 0x1360, 0x1399}, newer[] = {0x1400, 0x1410, 0x1500};
+    for (size_t i = 0; i < sizeof(older) / sizeof(older[0]); i++)
+        CHECK(strcmp(setup_mounter(older[i])->id, "shadowmountplus") == 0);
+    for (size_t i = 0; i < sizeof(newer) / sizeof(newer[0]); i++)
+        CHECK(strcmp(setup_mounter(newer[i])->id, KRAKEN_ID) == 0);
+    CHECK(setup_mounter_other(setup_mounter(0x1400)) == setup_mounter(0x1360));
+    CHECK(setup_mounter_other(setup_mounter(0x1360)) == setup_mounter(0x1400));
     const setup_goal *g = setup_goal_find("games");
     CHECK(g && g->kstuff && g->smp);
     g = setup_goal_find("apps");
@@ -742,6 +750,21 @@ static void bind_is(const char *in, const char *out)
     sb_free(&b);
 }
 
+static void test_kraken(void)
+{
+    smp_config c;
+    kraken_parse(NULL, &c);
+    CHECK(c.state == SMP_READY && c.port == KRAKEN_PORT && c.enabled && c.fakelib && strcmp(c.bind, SMP_LOCAL) != 0);
+    kraken_parse("# web_ui = \"loopback\"\nweb_ui_x = \"loopback\"\nweb_ui = \"all\"\nbackports = true\n", &c);
+    CHECK(c.fakelib && strcmp(c.bind, SMP_LOCAL) != 0);
+    kraken_parse("  web_ui=\"loopback\" # mine\r\nbackports = false\r\n", &c);
+    CHECK(!c.fakelib && strcmp(c.bind, SMP_LOCAL) == 0);
+    kraken_parse("web_ui = \"loopback\"", &c);
+    CHECK(strcmp(c.bind, SMP_LOCAL) == 0);
+    kraken_parse("[games.X]\nweb_ui = \"loopback\"\nbackports = false\n", &c);
+    CHECK(c.fakelib && strcmp(c.bind, SMP_LOCAL) != 0);
+}
+
 static void test_smp_ini(void)
 {
     smp_config c;
@@ -796,6 +819,7 @@ int main(void)
     test_bootlog();
     test_setup_rules();
     test_setup_order();
+    test_kraken();
     test_smp_ini();
     fs_remove_tree(tmp);
     printf("core tests: %d passed, %d failed\n", g_pass, g_fail);

@@ -66,7 +66,7 @@
     }).then(function (ok) {
       if (ok) return finish(true);
       panel(false);
-      say("launcher.jb_failed");
+      say("launcher.jb_failed_14");
       return null;
     });
   });
