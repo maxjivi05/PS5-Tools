@@ -20,6 +20,7 @@
   <a href="#-features">Features</a> ·
   <a href="#-install-guides">Install guides</a> ·
   <a href="#-firmware-support">Firmware support</a> ·
+  <a href="#-experimental-builds">Experimental builds</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-credits">Credits</a>
 </p>
@@ -224,6 +225,36 @@ has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
+
+---
+
+## 🧪 Experimental builds
+
+Test builds of the next version. They can crash a game or the console, so back up your saves first.
+
+**What's new in them**
+
+- **HUD and in-game menu** for PS5 games, switched on per game under **Games**. Hold **L3 + R3** to open the menu. For
+  offline play only, and not on firmware 14.00 or later.
+- **Frame generation in games** (LSFG), for games that run below 60 FPS. Proven in one game so far, from 30 to 60 FPS at
+  1080p. It crashes GTA VI; use the FGNG mod on the Games page there. [How it works](docs/INGAME.md).
+- **Frame generation for Remote Play** in the Android app, on phones with Vulkan 1.3. Not tested on many phones yet.
+- **Guided setup** that picks the right kstuff and game mounter for your firmware.
+- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.23.
+
+Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools never includes or downloads it.
+
+**Get them on the PS5**
+
+1. In PS5-Tools, sign in to GitHub under **Settings**.
+2. Open **Payloads**, open the **PS5-Tools** card and turn on **Experimental builds**.
+3. Choose **Update**, then restart PS5-Tools.
+
+**Or download them**: sign in to GitHub, open the newest green run of the
+[Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
+**Artifacts**. It has the payload, the websrv package and the Android app.
+
+**Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 
 ---
 

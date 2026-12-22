@@ -1975,6 +1975,9 @@ static int artifact_matches(const pl_source *s, const jval *a, const char *want)
     if (!glob_match(s->artifact[0] ? s->artifact : "*", json_str(a, "name", "")))
         return 0;
     const jval *run = json_get(a, "workflow_run");
+    double from = json_num(run, "head_repository_id", 0);
+    if (from != json_num(run, "repository_id", from))
+        return 0;
     if (s->branch[0] && strcmp(json_str(run, "head_branch", ""), s->branch) != 0)
         return 0;
     if (want && want[0]) {
@@ -2973,7 +2976,8 @@ static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
             failed++;
             continue;
         }
-        if (strcmp(s.id, SELF_ID) == 0 ? !version_newer(s.latest, PS5T_VERSION) : strcmp(s.latest, s.current.version) == 0)
+        int same = strcmp(s.latest, s.current.version) == 0;
+        if (strcmp(s.id, SELF_ID) == 0 ? (same && s.latest_actions) || !version_newer(s.latest, PS5T_VERSION) : same)
             continue;
         sbuf r;
         sb_init(&r);

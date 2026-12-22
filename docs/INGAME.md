@@ -5,7 +5,12 @@ A small module that PS5-Tools loads into a PS5 game you enabled. It draws a HUD 
 
 It is for offline play. It changes a running game, has nothing that hides it, and must not be used online.
 
-The loading part below is new and has not run on a console yet. What was measured on one is marked as such.
+The module has run on one console: a PS5 Slim on firmware 13.20, with a 60 Hz TV. The HUD showed in six games: Split Fiction,
+Borderlands 4, GTA VI, Super Monkey Ball, Peppa Pig and Dragon Ball: Sparking! ZERO. The menu was opened in Split Fiction and
+Super Monkey Ball. Frame generation went from 30 to 60 pictures in one of them, Peppa Pig at 1080p, with LSFG 3.1 Fast and LSFG 4.
+The changes to frame generation made after that have only been tested on a PC. On firmware 14.00 and later the module stays off.
+
+**Known problem:** GTA VI crashes with this frame generation. Leave it off there and use the FGNG mod on the Games page instead.
 
 ## How it is loaded
 

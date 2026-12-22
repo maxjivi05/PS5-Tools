@@ -103,6 +103,10 @@ class Mock(BaseHTTPRequestHandler):
                 arts.append({"id": run * 10, "name": "Payload", "expired": expired, "size_in_bytes": 0,
                              "created_at": "2026-11-2%dT10:00:00Z" % (run % 7), "archive_download_url": self.host() + "/art/%d" % run,
                              "workflow_run": {"id": run, "head_branch": branch, "head_sha": "abcdef1234567890"}})
+            for a in arts:
+                a["workflow_run"].update(repository_id=7, head_repository_id=7)
+            arts.insert(0, dict(arts[0], id=20000, archive_download_url=self.host() + "/art/2000",
+                                workflow_run={"id": 2000, "head_branch": "main", "head_sha": "f" * 16, "repository_id": 7, "head_repository_id": 8}))
             return self.send(200, {"total_count": len(arts), "artifacts": arts})
         if u.path == "/repos/test/kstuff-lite/actions/runs":
             return self.send(200, {"workflow_runs": [{"id": S.run, "display_title": "t", "head_commit": {"message": "Fix resume after rest mode"}},
@@ -362,6 +366,20 @@ def main():
         j = c.job("/api/payloads/update", {"id": "kexp", "version": "run:900"})
         kexp = [s for s in c.get("/api/payloads")["sources"] if s["id"] == "kexp"][0]
         check(j["state"] == "done" and kexp["current"]["version"].startswith("900-"), "Actions build picked from the list")
+        check(not any("/art/2000" in p for p, a in S.auth_seen), "a build from a fork is never offered or fetched")
+
+        mine = {"id": "ps5-tools", "name": "PS5-Tools", "type": "github", "repo": "test/kstuff-lite", "branch": "main", "artifact": "Payload",
+                "asset": "kstuff*.elf", "member": "kstuff*.elf", "experimental": True, "auto_update": True}
+        srcs = c.get("/api/payloads")["sources"]
+        check(c.post("/api/payloads/sources", [x for x in srcs if x["id"] != "ps5-tools"] + [mine])[0] == 200, "PS5-Tools set to test builds")
+        j = c.job("/api/payloads/update", {"id": "ps5-tools"})
+        me = [s for s in c.get("/api/payloads")["sources"] if s["id"] == "ps5-tools"][0]
+        check(j["state"] == "done" and me["current"]["version"].startswith("1001-") and me["latest_experimental"], "PS5-Tools takes a test build %s" % me["current"])
+        fetched = len([p for p, a in S.auth_seen if p == "/art/1001"])
+        j = c.job("/api/payloads/auto")
+        check(j["state"] == "done" and len([p for p, a in S.auth_seen if p == "/art/1001"]) == fetched, "the same test build is not fetched again %s" % j)
+        check(c.post("/api/payloads/sources", [x for x in c.get("/api/payloads")["sources"] if x["id"] != "ps5-tools"])[0] == 200, "test source removed")
+
         srcs = c.get("/api/payloads")["sources"]
         body = [dict(x, experimental=(x["experimental"] and x["id"] != "kexp")) for x in srcs]
         code, r = c.post("/api/payloads/sources", body)

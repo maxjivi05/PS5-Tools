@@ -50,6 +50,13 @@ and NDK.
 cd android && ./gradlew :app:assembleRelease
 ```
 
+## Experimental builds
+
+The **Build** workflow builds the payload, the websrv package and, when started by hand, the signed Android app. Run it from
+**Actions → Build → Run workflow** on the branch to test. It publishes no release. The files are kept as one build artifact,
+and consoles with **Experimental builds** switched on for PS5-Tools take the newest one from any branch of this repository.
+Builds from forks are ignored.
+
 ## Releases
 
 The **Release** workflow builds the payload, the websrv package and the signed Android app, and publishes them as
