@@ -103,6 +103,7 @@ int main(int argc, char **argv)
     }
     saves_recover();
     lossless_init();
+    lossless_convert_load();
     api_set_ready();
     plat_boot_mark("saves");
     int nlauncher = 0;

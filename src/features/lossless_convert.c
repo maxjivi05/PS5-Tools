@@ -82,6 +82,7 @@ static int g_want;
 static int g_busy;
 static int g_job;
 static int g_stopping;
+static int g_resume;
 
 static int model_of(const char *id)
 {
@@ -513,6 +514,7 @@ static int request(const lsfg_choice *c, int tries)
     g_rec.error[0] = 0;
     g_order++;
     g_want = g_busy = 1;
+    g_resume = 0;
     save_locked();
     pthread_mutex_unlock(&g_lock);
     if (fresh) {
@@ -563,7 +565,7 @@ void lossless_convert_forget(int files)
 {
     pthread_mutex_lock(&g_lock);
     g_order++;
-    g_want = 0;
+    g_want = g_resume = 0;
     g_rec.pending = 0;
     g_rec.error[0] = 0;
     if (files) {
@@ -580,20 +582,28 @@ void lossless_convert_forget(int files)
     pthread_mutex_unlock(&g_lock);
 }
 
-void lossless_convert_start(void)
+void lossless_convert_load(void)
 {
+    unsigned models = lossless_models();
     pthread_mutex_lock(&g_lock);
     load_locked();
-    int tries = g_rec.pending;
-    if (tries >= TRIES_MAX) {
-        tries = 0;
+    if (g_rec.pending >= TRIES_MAX) {
         g_rec.pending = 0;
         str_copy(g_rec.error, sizeof(g_rec.error), "lossless.convert_crashed");
         save_locked();
     }
+    g_resume = g_rec.pending && (models & 1u << g_rec.choice.model);
+    pthread_mutex_unlock(&g_lock);
+}
+
+void lossless_convert_start(void)
+{
+    pthread_mutex_lock(&g_lock);
+    int resume = g_resume;
+    int tries = g_rec.pending;
     lsfg_choice c = g_rec.choice;
     pthread_mutex_unlock(&g_lock);
-    if (tries && (lossless_models() & 1u << c.model))
+    if (resume)
         request(&c, tries + 1);
 }
 
@@ -607,7 +617,7 @@ void lossless_convert_stop(void)
 const char *lossless_convert_reason(void)
 {
     pthread_mutex_lock(&g_lock);
-    int busy = g_busy && g_want;
+    int busy = g_resume || (g_busy && g_want);
     pthread_mutex_unlock(&g_lock);
     return busy ? "lossless.reason_converting" : "lossless.reason_none";
 }
@@ -615,7 +625,7 @@ const char *lossless_convert_reason(void)
 void lossless_convert_json(sbuf *b, unsigned models, const char *pack_sha)
 {
     pthread_mutex_lock(&g_lock);
-    int busy = g_busy && g_want;
+    int busy = g_resume || (g_busy && g_want);
     sb_printf(b, "{\"state\":\"%s\",\"error\":", busy ? "converting" : g_rec.error[0] ? "failed" : pack_sha[0] ? "ready" : "none");
     sb_json_str(b, busy ? "" : g_rec.error);
     sb_putc(b, ',');

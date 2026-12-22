@@ -11,6 +11,7 @@
 
 enum { LSFG_31_FAST, LSFG_31, LSFG_4, LSFG_MODELS };
 
+void lossless_convert_load(void);
 void lossless_convert_start(void);
 void lossless_convert_stop(void);
 void lossless_convert_imported(unsigned models);

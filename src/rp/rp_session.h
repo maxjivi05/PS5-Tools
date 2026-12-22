@@ -15,6 +15,7 @@
 #define RP_CTRL_LOGIN_PIN_REQ 0x0004
 #define RP_CTRL_LOGIN_PIN_REP 0x8004
 #define RP_CTRL_LOGIN 0x0005
+#define RP_CTRL_REST_MODE 0x0050
 
 typedef struct {
     int fd;
