@@ -5,9 +5,11 @@ About.
 
 | Project | Author | Used for | License | Link |
 | --- | --- | --- | --- | --- |
+| AppImage | AppImage contributors | Linux app | MIT | <https://github.com/AppImage/type2-runtime> |
 | ARMSX3 | jpolo1224 | Frame generation for Remote Play in the Android app | GPL-2.0-or-later | <https://github.com/jpolo1224/ARMSX3> |
 | BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
+| Compose Multiplatform | JetBrains | Linux app | Apache-2.0 | <https://github.com/JetBrains/compose-multiplatform> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
@@ -16,6 +18,7 @@ About.
 | Eden | Camille LaVey and the Eden Emulator Project | Frame generation for Remote Play in the Android app | GPL-3.0-or-later | <https://git.eden-emu.dev/eden-emu/eden> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
+| FFmpeg | FFmpeg contributors | Picture check in the Linux app | LGPL-2.1-or-later | <https://ffmpeg.org> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
@@ -40,6 +43,7 @@ About.
 | Noto fonts | Google and Adobe | Lettering of the in-game menu | OFL-1.1 | <https://github.com/notofonts> |
 | OpenAGC | OpenAGC contributors | Frame generation: graphics command research | Apache-2.0 | <https://github.com/OpenAGC/OpenAGC> |
 | OpenGNM PSBC | PS4-OpenGNM | Shader compiler in the LSFG converter | MIT | <https://github.com/PS4-OpenGNM/opengnm-psbc> |
+| OpenJDK | OpenJDK contributors | Linux app | GPL-2.0 with Classpath Exception | <https://openjdk.org> |
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | PBZ-FG | newHeath | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/newHeath/pbz-fg> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
@@ -61,6 +65,7 @@ About.
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
 | QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
+| Skia | Google | Linux app | BSD-3-Clause | <https://skia.org> |
 | Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
 | TLG's Jailbreak | thelogicalgate | Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled) | MIT | <https://github.com/thelogicalgate/PS5-TLG-Jailbreak> |
 | ViceTuner | HSgod | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/HSgod/ViceTuner> |

@@ -84,6 +84,8 @@
   "credit.role.pad_art": "Diseño del mando en pantalla y AirTriggers de Juego remoto",
   "credit.role.payload_source": "Fuente de descarga predeterminada",
   "credit.role.phone_signin": "Selector de cuentas de Google para iniciar sesión con un toque en la app de Android",
+  "credit.role.linux_app": "App para Linux",
+  "credit.role.linux_picture": "Comprobación de imagen en la app para Linux",
   "credit.role.pldmgr": "Carga automática e instalación mediante Payload Manager; formato de la lista de procesos verificado; método de la app en la pantalla de inicio",
   "credit.role.qr": "Codificador QR (adaptado)",
   "credit.role.reference": "Código de referencia",

@@ -20,6 +20,28 @@ What **Install** does:
 
 When the console runs an older version, the button says **Update** instead.
 
+## With the Linux app
+
+Download `PS5-Tools-Remote-<version>-x86_64.AppImage` from the
+[releases page](https://github.com/maxjivi05/PS5-Tools/releases), make it executable and open it on a computer in the
+same network as the console. **Install** and **Update** do the same as in the Android app, and a running console opens in
+your browser. It needs glibc 2.35 or newer. If your system has no FUSE, start it with `--appimage-extract-and-run`.
+
+To wake or jailbreak a console from the computer, pair it once: start PS5-Tools on it, open its menu (⋮) and choose
+**Set up wake & jailbreak**. The pairing keys stay in `~/.config/ps5-tools-remote/settings.json`, which only your user can
+read.
+
+The same file works in a terminal:
+
+| Option | What it does |
+| --- | --- |
+| `--scan` | Lists the consoles on this network |
+| `--pair IP` | Pairs with a console that runs PS5-Tools |
+| `--jailbreak IP` | Jailbreaks a paired console, then installs PS5-Tools if it didn't start by itself |
+| `--wake IP` | Wakes a paired console |
+| `--keys FILE` | With `--jailbreak` or `--wake`: uses the keys in a JSON file (`regist_key` and `rp_key`) |
+| `--yes` | With `--jailbreak`: doesn't ask before the console goes to rest mode |
+
 ## As a websrv app
 
 Copy the `PS5-Tools/` folder from `PS5-Tools-homebrew-<version>.zip` to `/data/homebrew/` over FTP or USB. It then

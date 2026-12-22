@@ -50,16 +50,31 @@ and NDK.
 cd android && ./gradlew :app:assembleRelease
 ```
 
+## The Linux app
+
+The Linux app is the `:desktop` module next to the Android app and compiles the same source files. It needs JDK 17, CMake,
+a C compiler and, because both modules share one Gradle build, the Android SDK. This builds the payload and the AppImage
+in `dist/`:
+
+```bash
+make linux-app
+```
+
+`tools/build_h264.sh` builds the H.264 decoder of FFmpeg from its release archive, as shared libraries under LGPL-2.1.
+`tools/fetch.sh` checks the SHA-256 of every file it downloads. `cd android && ./gradlew :desktop:test` runs the unit tests,
+and `tests/e2e_linux_app.py <AppImage>` starts the AppImage under Xvfb against local stand-ins for a console.
+
 ## Experimental builds
 
-The **Build** workflow builds the payload, the websrv package and, when started by hand, the signed Android app. Run it from
+The **Build** workflow builds the payload, the websrv package and, when started by hand, the signed Android app and
+the Linux app. Run it from
 **Actions → Build → Run workflow** on the branch to test. It publishes no release. The files are kept as one build artifact,
 and consoles with **Experimental builds** switched on for PS5-Tools take the newest one from any branch of this repository.
 Builds from forks are ignored.
 
 ## Releases
 
-The **Release** workflow builds the payload, the websrv package and the signed Android app, and publishes them as
+The **Release** workflow builds the payload, the websrv package, the signed Android app and the Linux app, and publishes them as
 release `v<VERSION>`. Run it from **Actions → Release → Run workflow**, or push a `v<VERSION>` tag. Untick
 **Publish a GitHub release** to only get the files as a build artifact. The app is signed with the repository secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
@@ -75,7 +90,8 @@ src/features    saves, backups, payloads, autoload, games, home screen app
 src/ingame      the module loaded into a game: HUD, menu and hooks (see INGAME.md)
 src/platform    console-specific code and its desktop stand-ins
 launcher/       the offline home screen launcher page
-android/        PS5-Tools Remote
+android/app     PS5-Tools Remote for Android
+android/desktop PS5-Tools Remote for Linux
 third_party/    libraries built into the payload
 upstream/       reference copies of related PS5 projects, never built (see SOURCES.md)
 ```

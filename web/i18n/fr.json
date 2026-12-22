@@ -84,6 +84,8 @@
   "credit.role.pad_art": "Manette à l’écran et AirTriggers pour Remote Play",
   "credit.role.payload_source": "Source de téléchargement par défaut",
   "credit.role.phone_signin": "Sélecteur de compte Google pour la connexion en un geste dans l’app Android",
+  "credit.role.linux_app": "Application Linux",
+  "credit.role.linux_picture": "Vérification de l’image dans l’application Linux",
   "credit.role.pldmgr": "Chargement automatique et installation via Payload Manager ; format de la liste des processus vérifié ; méthode de l'appli sur l'écran d'accueil",
   "credit.role.qr": "Encodeur QR (adapté)",
   "credit.role.reference": "Source de référence",
