@@ -467,7 +467,8 @@ function stripSource(x) {
     id: x.id, name: x.name, type: x.type, kind: x.kind, repo: x.repo, branch: x.branch, artifact: x.artifact,
     group: x.group || "", picked: !!x.picked,
     asset: x.asset, member: x.member, dest: x.dest, url: x.url, prerelease: x.prerelease, experimental: !!x.experimental, auto_update: x.auto_update,
-    kernel: x.kernel, role: x.role, procs: x.procs || [], ports: x.ports || [], config: x.config || ""
+    kernel: x.kernel, role: x.role, procs: x.procs || [], ports: x.ports || [], config: x.config || "",
+    web_port: x.web_port || 0, web_path: x.web_path || "/"
   };
 }
 

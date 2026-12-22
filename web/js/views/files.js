@@ -212,6 +212,9 @@ const Files = (() => {
         return current;
       };
       try {
+        const there = await API.get("/api/fs/stat?path=" + encodeURIComponent(join(dir, f.name))).then(() => true, () => false);
+        if (cancelled) break;
+        if (there) throw Object.assign(new Error(), { key: "error.exists" });
         await send(false);
         ok++;
       } catch (e) {
@@ -452,11 +455,13 @@ const Files = (() => {
 
   async function render(root, ctx, life) {
     const el = UI.el;
+    const cwd = state.cwd;
     const [places, listing] = await Promise.all([
       API.get("/api/fs/places").catch(() => ({ places: [] })),
-      API.get("/api/fs/list?path=" + encodeURIComponent(state.cwd)).catch(e => ({ error: e }))
+      API.get("/api/fs/list?path=" + encodeURIComponent(cwd)).catch(e => ({ error: e }))
     ]);
-    if (!life.isCurrent()) return;
+    if (!life.isCurrent()) return null;
+    if (cwd !== state.cwd) return render(root, ctx, life);
     const bar = el("div", { class: "files-actions" });
     const menu = actionsMenu(ctx);
     if (menu) bar.appendChild(menu);
@@ -465,6 +470,7 @@ const Files = (() => {
       placesCard(places.places, ctx),
       el("div", { class: "files-host" }, browserCard(listing, ctx))
     ]));
+    return null;
   }
 
   return { render, back, transfer, dropzone };
