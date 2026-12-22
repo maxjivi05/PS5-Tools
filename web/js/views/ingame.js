@@ -10,6 +10,7 @@ const Ingame = (() => {
     loading: "ingame.state_loading", waiting: "ingame.state_waiting", ready: "ingame.state_ready", quiet: "ingame.state_quiet",
     disabled: "ingame.state_disabled", refused: "ingame.state_refused"
   };
+  const CLOSED = { fg: "ingame.closed_fg", all: "ingame.closed_all" };
   const MODELS = { "3.1-fast": "LSFG 3.1 Fast", "3.1": "LSFG 3.1", "4": "LSFG 4" };
   const KINDS = { ready: "ok", refused: "warn" };
 
@@ -93,7 +94,7 @@ const Ingame = (() => {
       picks.concat(fgPicks).forEach(p => { p.node.value = String(s[p.name]); });
       note.textContent = st ? st.text : "";
       note.hidden = !st;
-      closed.textContent = mine().closed ? t("ingame.closed_" + mine().closed) : "";
+      closed.textContent = CLOSED[mine().closed] ? t(CLOSED[mine().closed]) : "";
       closed.hidden = !closed.textContent;
       fgNote.textContent = title ? frames(state, title) : "";
       fgNote.hidden = !fgNote.textContent;
