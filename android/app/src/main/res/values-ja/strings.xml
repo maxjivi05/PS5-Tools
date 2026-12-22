@@ -146,6 +146,7 @@
     <string name="confirm">確定</string>
     <string name="play_decoder">このデバイスではストリームを再生できません</string>
     <string name="touch_controls">タッチ操作</string>
+    <string name="play_frame_gen">フレーム生成</string>
     <string name="reach_checking">確認中…</string>
     <string name="pad_sticks_fixed">固定</string>
     <string name="pad_sticks_adaptive">アダプティブ</string>
@@ -176,4 +177,17 @@
     <string name="app_update_later">後で</string>
     <string name="app_update_check">アプリのアップデートを確認</string>
     <string name="tab_port">ポート %1$d</string>
+    <string name="lossless_title">Lossless Scalingのファイル</string>
+    <string name="lossless_import">インポート</string>
+    <string name="lossless_replace">置き換え</string>
+    <string name="lossless_names">Lossless.dllまたはlsfg-vk.dll</string>
+    <string name="lossless_needed">Lossless Scalingのファイルをインポート</string>
+    <string name="lossless_preparing">準備中…</string>
+    <string name="lossless_ready">準備完了</string>
+    <string name="lossless_old">LSFG 3.1（LSFG 4には古いバージョン）</string>
+    <string name="lossless_not">Lossless Scalingのファイルではありません</string>
+    <string name="lossless_failed">インポートに失敗しました</string>
+    <string name="lossless_imported">インポート済み</string>
+    <string name="lossless_send">PS5にもインポート</string>
+    <string name="lossless_sign_in">先にPS5-Toolsにサインインしてください</string>
 </resources>

@@ -33,7 +33,9 @@ def render():
         "[docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.",
         "",
         "Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC),",
-        "the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/` keep their own licence files.",
+        "the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/`",
+        "keep their own licence files. DroidDeck is also the source of the frame generation code in `third_party/lsfg` and",
+        "`third_party/dxbc`; no Lossless Scaling file is included.",
         "",
     ]
     return "\n".join(lines)

@@ -71,6 +71,7 @@
   "credit.role.design_stability": "Save backup design and stability research",
   "credit.role.drive_design": "Google Drive backup design idea",
   "credit.role.elfldr": "ELF loader on port 9021 and install protocol",
+  "credit.role.frame_gen": "Frame generation for Remote Play in the Android app",
   "credit.role.https": "HTTPS client",
   "credit.role.ingame": "In-game menu and HUD: display, controller and graphics research",
   "credit.role.ingame_frames": "In-game menu, HUD and frame generation: LSFG graph runner (adapted), display, controller and graphics research",

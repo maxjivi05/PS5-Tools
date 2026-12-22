@@ -1,6 +1,7 @@
 package dev.ps5tools.remote.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -40,6 +41,10 @@ object Credits {
         Credit(R.string.credit_androidx_navigation, R.string.author_android, R.string.lic_apache),
         Credit(R.string.credit_bearssl, R.string.author_bearssl, R.string.lic_mit),
         Credit(R.string.credit_chiaki, R.string.author_chiaki, R.string.lic_agpl3),
+        Credit(R.string.credit_armsx3, R.string.author_armsx3, R.string.lic_gpl2_later),
+        Credit(R.string.credit_dxvk, R.string.author_dxvk, R.string.lic_zlib),
+        Credit(R.string.credit_eden, R.string.author_eden, R.string.lic_gpl3_later),
+        Credit(R.string.credit_lsfg_vk, R.string.author_lsfg_vk, R.string.lic_gpl3),
         Credit(R.string.credit_droiddeck, R.string.author_droiddeck, R.string.lic_gpl3),
         Credit(R.string.credit_elfldr, R.string.author_ps5_payload_dev, R.string.lic_gpl3),
         Credit(R.string.credit_play_auth, R.string.author_google, R.string.lic_android_sdk),
@@ -63,7 +68,7 @@ data class CreditLine(val name: String, val detail: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, checkUpdates: Boolean?, onCheckUpdates: (Boolean) -> Unit) {
+fun AboutScreen(onBack: () -> Unit, checkUpdates: Boolean?, onCheckUpdates: (Boolean) -> Unit, onLossless: () -> Unit) {
     val lines = Credits.all.map { credit ->
         val licence = stringResource(credit.licence)
         CreditLine(
@@ -101,6 +106,12 @@ fun AboutScreen(onBack: () -> Unit, checkUpdates: Boolean?, onCheckUpdates: (Boo
                         modifier = Modifier.animateItem().toggleable(value = checkUpdates, role = Role.Switch, onValueChange = onCheckUpdates),
                     )
                 }
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.lossless_title)) },
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onLossless),
+                )
             }
             item {
                 ListItem(

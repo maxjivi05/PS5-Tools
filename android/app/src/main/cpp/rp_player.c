@@ -337,6 +337,22 @@ JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamFeedba
     return seq;
 }
 
+JNIEXPORT jboolean JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamSurface(JNIEnv *env, jclass cls, jlong handle, jobject surface)
+{
+    (void)cls;
+    player *p = (player *)(intptr_t)handle;
+    ANativeWindow *window = p && p->video ? ANativeWindow_fromSurface(env, surface) : NULL;
+    if (!window)
+        return JNI_FALSE;
+    if (AMediaCodec_setOutputSurface(p->video, window) != AMEDIA_OK) {
+        ANativeWindow_release(window);
+        return JNI_FALSE;
+    }
+    ANativeWindow_release(p->window);
+    p->window = window;
+    return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamClose(JNIEnv *env, jclass cls, jlong handle)
 {
     (void)cls;

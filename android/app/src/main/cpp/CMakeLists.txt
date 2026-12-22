@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(ps5tools_tailnet C)
+project(ps5tools_tailnet C CXX)
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
 set(PU "${REPO_ROOT}/third_party/ps5upload")
@@ -87,3 +87,31 @@ set_target_properties(ps5tools_rp PROPERTIES
 target_compile_options(ps5tools_rp PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(ps5tools_rp PRIVATE rp_core mediandk aaudio android log)
 target_link_options(ps5tools_rp PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
+
+find_program(FG_GLSLC glslc PATHS "${ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}" NO_DEFAULT_PATH REQUIRED)
+include(framegen/shaders.cmake)
+set(LSFG_CHAIN ON)
+set(LSFG_GLSLC "${FG_GLSLC}")
+add_subdirectory("${REPO_ROOT}/third_party/dxbc" dxbc)
+add_subdirectory("${REPO_ROOT}/third_party/lsfg" lsfg)
+
+add_library(ps5tools_fg SHARED
+        framegen/fg_core.cpp
+        framegen/fg_input.cpp
+        framegen/fg_jni.cpp
+        framegen/fg_lsfg.cpp
+        framegen/fg_output.cpp
+        framegen/fg_vk.cpp
+        ${FG_SHADERS})
+set_target_properties(ps5tools_fg PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden)
+target_include_directories(ps5tools_fg PRIVATE framegen "${FG_SHADER_DIR}")
+target_compile_definitions(ps5tools_fg PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
+target_compile_options(ps5tools_fg PRIVATE -O2)
+set_source_files_properties(framegen/fg_core.cpp framegen/fg_input.cpp framegen/fg_jni.cpp framegen/fg_lsfg.cpp framegen/fg_output.cpp
+        framegen/fg_vk.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wno-missing-field-initializers")
+target_link_libraries(ps5tools_fg PRIVATE lsfg_chain mediandk nativewindow android log dl)
+target_link_options(ps5tools_fg PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")

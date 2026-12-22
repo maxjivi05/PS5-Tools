@@ -148,6 +148,7 @@
     <string name="confirm">Confirmar</string>
     <string name="play_decoder">Este dispositivo no puede reproducir la transmisión</string>
     <string name="touch_controls">Controles táctiles</string>
+    <string name="play_frame_gen">Generación de fotogramas</string>
     <string name="reach_checking">Comprobando…</string>
     <string name="pad_sticks_fixed">Fijos</string>
     <string name="pad_sticks_adaptive">Adaptables</string>
@@ -178,4 +179,17 @@
     <string name="app_update_later">Más tarde</string>
     <string name="app_update_check">Buscar actualizaciones de la app</string>
     <string name="tab_port">Puerto %1$d</string>
+    <string name="lossless_title">Archivo de Lossless Scaling</string>
+    <string name="lossless_import">Importar</string>
+    <string name="lossless_replace">Reemplazar</string>
+    <string name="lossless_names">Lossless.dll o lsfg-vk.dll</string>
+    <string name="lossless_needed">Importar un archivo de Lossless Scaling</string>
+    <string name="lossless_preparing">Preparando…</string>
+    <string name="lossless_ready">Listo</string>
+    <string name="lossless_old">LSFG 3.1 (demasiado antiguo para LSFG 4)</string>
+    <string name="lossless_not">No es un archivo de Lossless Scaling</string>
+    <string name="lossless_failed">Error al importar</string>
+    <string name="lossless_imported">Importado</string>
+    <string name="lossless_send">Importar también en la PS5</string>
+    <string name="lossless_sign_in">Inicia sesión primero en PS5-Tools</string>
 </resources>

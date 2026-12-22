@@ -71,6 +71,7 @@
   "credit.role.design_stability": "Vorlage für Spielstand-Backups und Stabilitätsforschung",
   "credit.role.drive_design": "Idee für die Google-Drive-Sicherung",
   "credit.role.elfldr": "ELF-Loader auf Port 9021 und Installationsprotokoll",
+  "credit.role.frame_gen": "Frame-Generierung für Remote Play in der Android-App",
   "credit.role.https": "HTTPS-Client",
   "credit.role.ingame": "Spielmenü und HUD: Recherche zu Anzeige, Controller und Grafik",
   "credit.role.ingame_frames": "Spielmenü, HUD und Zwischenbilder: LSFG-Ablauf (angepasst), Recherche zu Anzeige, Controller und Grafik",

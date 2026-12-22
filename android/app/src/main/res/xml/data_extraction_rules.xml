@@ -3,9 +3,11 @@
     <cloud-backup>
         <exclude domain="file" path="tailnet/" />
         <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="lossless/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="tailnet/" />
         <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="lossless/" />
     </device-transfer>
 </data-extraction-rules>

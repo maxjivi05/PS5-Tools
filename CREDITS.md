@@ -5,12 +5,15 @@ About.
 
 | Project | Author | Used for | License | Link |
 | --- | --- | --- | --- | --- |
+| ARMSX3 | jpolo1224 | Frame generation for Remote Play in the Android app | GPL-2.0-or-later | <https://github.com/jpolo1224/ARMSX3> |
 | BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
 | DroidDeck | Droid-Deck | On-screen controller artwork and AirTriggers for Remote Play | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
 | DroidDeck LSFG | Camille LaVey, PancakeTAS, maxjivi05 | Reference for reading LSFG shaders from Lossless.dll | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
+| DXVK | Philip Rebohle and Joshua Ashton | Frame generation for Remote Play in the Android app | Zlib | <https://github.com/doitsujin/dxvk> |
+| Eden | Camille LaVey and the Eden Emulator Project | Frame generation for Remote Play in the Android app | GPL-3.0-or-later | <https://git.eden-emu.dev/eden-emu/eden> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
@@ -28,6 +31,7 @@ About.
 | libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
 | libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
 | lsfg-convert | maxjivi05 | Converts your Lossless Scaling file on the console, as a separate download | GPL-3.0 | <https://github.com/maxjivi05/lsfg-convert> |
+| lsfg-vk | PancakeTAS | Frame generation for Remote Play in the Android app | GPL-3.0 | <https://git.lsfg-vk.dev/lsfg-vk> |
 | lwIP | lwIP contributors | TCP for remote access | BSD-3-Clause | <https://savannah.nongnu.org/projects/lwip/> |
 | Mbed TLS | Mbed TLS contributors | TLS for HTTPS | Apache-2.0 | <https://github.com/Mbed-TLS/mbedtls> |
 | Mesa | Mesa contributors | Shader compiler in the LSFG converter | MIT | <https://www.mesa3d.org/> |
@@ -77,4 +81,6 @@ Every other payload is downloaded on the console from the sources you choose. Se
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 
 Licence texts for code adapted into PS5-Tools itself are in [LICENSES/](LICENSES): the playactor key tables (ISC),
-the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/` keep their own licence files.
+the QR Code generator routines (MIT) and the Noto lettering of the in-game menu (OFL). Libraries under `third_party/`
+keep their own licence files. DroidDeck is also the source of the frame generation code in `third_party/lsfg` and
+`third_party/dxbc`; no Lossless Scaling file is included.

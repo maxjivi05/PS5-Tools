@@ -30,6 +30,8 @@ object RpNative {
 
     external fun nativeStreamFeedback(handle: Long, levels: IntArray, triggers: ByteArray): Int
 
+    external fun nativeStreamSurface(handle: Long, surface: android.view.Surface): Boolean
+
     external fun nativeStreamClose(handle: Long)
 }
 

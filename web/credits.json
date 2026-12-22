@@ -446,5 +446,33 @@
     "url": "https://github.com/darkxex/ps5-opengl",
     "license": "GPL-3.0",
     "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "ARMSX3",
+    "author": "jpolo1224",
+    "url": "https://github.com/jpolo1224/ARMSX3",
+    "license": "GPL-2.0-or-later",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "DXVK",
+    "author": "Philip Rebohle and Joshua Ashton",
+    "url": "https://github.com/doitsujin/dxvk",
+    "license": "Zlib",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "Eden",
+    "author": "Camille LaVey and the Eden Emulator Project",
+    "url": "https://git.eden-emu.dev/eden-emu/eden",
+    "license": "GPL-3.0-or-later",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "lsfg-vk",
+    "author": "PancakeTAS",
+    "url": "https://git.lsfg-vk.dev/lsfg-vk",
+    "license": "GPL-3.0",
+    "role": "credit.role.frame_gen"
   }
 ]

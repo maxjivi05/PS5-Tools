@@ -3,9 +3,16 @@ package dev.ps5tools.remote.data
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class HttpReply(val code: Int, val body: String)
@@ -30,11 +37,61 @@ object Http {
         headers: Map<String, String> = emptyMap(),
         body: ByteArray? = null,
         errorBody: Boolean = true,
+    ): HttpReply? = exchange(method, host, port, path, timeoutMs, maxBody, headers, errorBody, body?.size?.toLong()) { it.write(body) }
+
+    suspend fun upload(
+        method: String,
+        host: String,
+        port: Int,
+        path: String,
+        timeoutMs: Int,
+        maxBody: Int,
+        headers: Map<String, String>,
+        size: Long,
+        open: () -> InputStream?,
+        onProgress: (Long) -> Unit,
+    ): HttpReply? {
+        val job = currentCoroutineContext().job
+        return exchange(method, host, port, path, timeoutMs, maxBody, headers, true, size) { out ->
+            val input = open() ?: throw IOException("unreadable")
+            input.use {
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    job.ensureActive()
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    total += n
+                    onProgress(total)
+                }
+            }
+        }
+    }
+
+    private suspend fun exchange(
+        method: String,
+        host: String,
+        port: Int,
+        path: String,
+        timeoutMs: Int,
+        maxBody: Int,
+        headers: Map<String, String>,
+        errorBody: Boolean,
+        size: Long?,
+        write: (OutputStream) -> Unit,
     ): HttpReply? = withContext(Dispatchers.IO) {
         val conn = try {
             URL("http", host, port, path).openConnection() as HttpURLConnection
         } catch (_: IOException) {
             return@withContext null
+        }
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                conn.disconnect()
+            }
         }
         try {
             conn.requestMethod = method
@@ -44,10 +101,10 @@ object Http {
             conn.useCaches = false
             conn.setRequestProperty("Accept", "application/json")
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-            if (body != null) {
+            if (size != null) {
                 conn.doOutput = true
-                conn.setFixedLengthStreamingMode(body.size)
-                conn.outputStream.use { it.write(body) }
+                conn.setFixedLengthStreamingMode(size)
+                conn.outputStream.use(write)
             }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else if (errorBody) conn.errorStream else null
@@ -55,7 +112,7 @@ object Http {
         } catch (_: IOException) {
             null
         } finally {
-            conn.disconnect()
+            stop.cancel()
         }
     }
 

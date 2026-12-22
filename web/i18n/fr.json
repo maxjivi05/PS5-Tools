@@ -71,6 +71,7 @@
   "credit.role.design_stability": "Référence pour les sauvegardes et recherche sur la stabilité",
   "credit.role.drive_design": "Idée de conception de la sauvegarde Google Drive",
   "credit.role.elfldr": "Chargeur ELF sur le port 9021 et protocole d’installation",
+  "credit.role.frame_gen": "Génération d’images pour Remote Play dans l’application Android",
   "credit.role.https": "Client HTTPS",
   "credit.role.ingame": "Menu et HUD en jeu : recherche sur l’affichage, la manette et les graphismes",
   "credit.role.ingame_frames": "Menu, HUD et génération d’images en jeu : exécution de LSFG (adaptée), recherche sur l’affichage, la manette et les graphismes",

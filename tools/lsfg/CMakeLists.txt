@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+project(lsfg_tool CXX)
+
+if(LSFG_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+add_subdirectory(../../third_party/dxbc dxbc)
+add_subdirectory(../../third_party/lsfg lsfg)
+add_executable(lsfg_tool main.cpp)
+target_link_libraries(lsfg_tool PRIVATE lsfg_shaders)
+set_target_properties(lsfg_tool PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(lsfg_tool PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_lsfg ../../tests/test_lsfg.cpp)
+target_link_libraries(test_lsfg PRIVATE lsfg_shaders)
+set_target_properties(test_lsfg PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_compile_options(test_lsfg PRIVATE -Wall -Wextra -Werror)
