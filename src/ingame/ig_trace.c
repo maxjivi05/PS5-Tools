@@ -96,10 +96,7 @@ static void drain(ig_trace *t)
 
 static int in_user_code(ig_trace *t, int lwp, ig_regs *r)
 {
-    uint8_t before[2] = {0x0f, 0x05};
-    if (t->o.get_regs(t->o.ctx, lwp, r) != 0 || r->rip < 2 || r->rflags & IG_TRACE_FLAG)
-        return 0;
-    return t->o.read(t->o.ctx, r->rip - 2, before, 2) == 0 && (before[0] != 0x0f || before[1] != 0x05);
+    return t->o.get_regs(t->o.ctx, lwp, r) == 0 && !(r->rflags & IG_TRACE_FLAG) && t->o.in_game(t->o.ctx, r->rip);
 }
 
 static int freeze_others(ig_trace *t)
@@ -248,12 +245,8 @@ int ig_trace_run(ig_trace *t, const ig_regs *in, ig_regs *after)
 
 int ig_trace_call(ig_trace *t, uint64_t syscall_at, uint64_t number, const uint64_t args[6], uint64_t *result)
 {
-    static const uint8_t opcode[2] = {0x0f, 0x05};
-    uint8_t seen[2] = {0};
     ig_regs after, r = {.rip = syscall_at, .rax = number, .rdi = args[0], .rsi = args[1], .rdx = args[2], .r10 = args[3], .r8 = args[4], .r9 = args[5]};
-    if (!syscall_at || t->o.read(t->o.ctx, syscall_at, seen, 2) != 0 || memcmp(seen, opcode, 2) != 0)
-        return -1;
-    if (ig_trace_run(t, &r, &after) != 0 || after.rip != syscall_at + 2 || after.rflags & CARRY)
+    if (!syscall_at || ig_trace_run(t, &r, &after) != 0 || after.rip != syscall_at + 2 || after.rflags & CARRY)
         return -1;
     *result = after.rax;
     return 0;

@@ -339,15 +339,10 @@ static int op_signal(void *ctx, int lwp, int sig)
     return 0;
 }
 
-static int op_read(void *ctx, uint64_t at, void *buf, size_t bytes)
+static int op_in_game(void *ctx, uint64_t at)
 {
-    static const uint8_t call[2] = {0x0f, 0x05}, other[2] = {0x90, 0x90};
     (void)ctx;
-    int is_call = at == SYSCALL_AT;
-    for (int i = 0; i < THREADS; i++)
-        is_call |= at == 0x700000u + (uint64_t)i * 0x1000 - 2 && i != 2;
-    memcpy(buf, is_call ? call : other, bytes < 2 ? bytes : 2);
-    return k.stopped ? 0 : -1;
+    return at == 0x702000;
 }
 
 static ig_trace g_t;
@@ -360,7 +355,7 @@ static void start(void)
     for (int i = 0; i < THREADS; i++)
         k.t[i] = (thread){.lwp = FIRST_LWP + i, .rip = 0x700000u + (uint64_t)i * 0x1000, .rflags = 0x202, .rax = 7};
     g_t.o = (ig_trace_ops){NULL,       op_attach,     op_detach,   op_wait,     op_info,   op_threads, op_freeze, op_resume,
-                           op_clear_step, op_get_regs, op_set_regs, op_signal, op_read, now_us,     nap};
+                           op_clear_step, op_get_regs, op_set_regs, op_signal, op_in_game, now_us,     nap};
 }
 
 static int call(uint64_t *got)

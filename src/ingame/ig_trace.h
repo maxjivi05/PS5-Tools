@@ -40,7 +40,7 @@ typedef struct {
     int (*get_regs)(void *ctx, int lwp, ig_regs *r);
     int (*set_regs)(void *ctx, int lwp, const ig_regs *r);
     int (*signal)(void *ctx, int lwp, int sig);
-    int (*read)(void *ctx, uint64_t at, void *buf, size_t bytes);
+    int (*in_game)(void *ctx, uint64_t at);
     int64_t (*now_us)(void *ctx);
     void (*nap)(void *ctx, int us);
 } ig_trace_ops;

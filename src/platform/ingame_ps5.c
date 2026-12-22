@@ -270,6 +270,14 @@ static int game_held_read(void *ctx, uint64_t at, void *buf, size_t bytes)
     return transfer(((plat_game *)ctx)->pid, PIOD_READ_D, at, buf, bytes);
 }
 
+static game_section g_code;
+
+static int trace_in_game(void *ctx, uint64_t at)
+{
+    (void)ctx;
+    return at >= g_code.start && at - g_code.start < g_code.bytes;
+}
+
 static int64_t trace_now(void *ctx)
 {
     struct timespec ts;
@@ -310,11 +318,14 @@ static int game_hold(void *ctx)
         .get_regs = trace_get_regs,
         .set_regs = trace_set_regs,
         .signal = trace_signal,
-        .read = game_held_read,
+        .in_game = trace_in_game,
         .now_us = trace_now,
         .nap = trace_nap,
     };
-    return ig_trace_hold(&g_trace);
+    int rc = ig_trace_hold(&g_trace);
+    if (rc != 0)
+        log_msg("ingame: pid %d could not be held (%d threads, %lld us, answer %d)", pid, g_trace.count, (long long)g_trace.held_us, rc);
+    return rc;
 }
 
 static void game_release(void *ctx)
@@ -377,6 +388,7 @@ static int game_target(void *ctx, ig_target *out)
     plat_kernel_unlock();
     if (rc != 0 || !o.mapbase || !o.mapsize || !sections_ok(&o, list))
         return -1;
+    g_code = list[SECTION_CODE];
     out->data = list[SECTION_IMPORTS].start;
     out->data_bytes = (list[SECTION_DATA].start + list[SECTION_DATA].bytes - out->data) & ~7ull;
     return 0;
