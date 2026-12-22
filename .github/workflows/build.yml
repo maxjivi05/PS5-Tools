@@ -44,6 +44,8 @@ jobs:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.PS5T_GITHUB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_ID: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_SECRET: ${{ secrets.GDRIVE_WEB_CLIENT_SECRET }}
         run: make dist
       - name: Android app
         if: github.event_name == 'workflow_dispatch'

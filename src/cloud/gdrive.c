@@ -14,6 +14,7 @@
 #define GD_CHUNK (8 * 1024 * 1024)
 #define FOLDER_MIME "application/vnd.google-apps.folder"
 #define FOLDER_CACHE 64
+#define FOLDER_CACHE_SECS 600
 
 #ifndef PS5T_GDRIVE_WEB_CLIENT_ID
 #define PS5T_GDRIVE_WEB_CLIENT_ID ""
@@ -37,6 +38,7 @@ typedef struct {
 
 static folder_entry g_folders[FOLDER_CACHE];
 static int g_nfolders;
+static int64_t g_folders_until;
 
 static const char *oauth_base(void)
 {
@@ -263,6 +265,10 @@ static int refresh_access(char *err, size_t cap)
         str_copy(err, cap, "error.relink_required");
         return -1;
     }
+    if (strcmp(client, "web") == 0 && !web_client_set()) {
+        str_copy(err, cap, "error.no_client_id");
+        return -1;
+    }
     sbuf form, url;
     sb_init(&form);
     sb_init(&url);
@@ -474,6 +480,12 @@ static int walk_folders(const char *const *parts, int nparts, int create, char *
 {
     char path[512] = "";
     char parent[CLOUD_ID_MAX] = "root";
+    pthread_mutex_lock(&g_lock);
+    if (now_mono() >= g_folders_until) {
+        g_nfolders = 0;
+        g_folders_until = now_mono() + FOLDER_CACHE_SECS;
+    }
+    pthread_mutex_unlock(&g_lock);
     for (int i = 0; i < nparts; i++) {
         size_t pl = strlen(path);
         snprintf(path + pl, sizeof(path) - pl, "/%s", parts[i]);
@@ -676,8 +688,6 @@ static int gd_list(const cloud_dest *d, const char *folder_id, cloud_file *out, 
     return n;
 }
 
-#define GD_DOWNLOAD_MAX (2ll << 30)
-
 static int gd_fits(const char *file_id, const char *local, char *err, size_t cap)
 {
     sbuf url;
@@ -705,8 +715,8 @@ static int gd_fits(const char *file_id, const char *local, char *err, size_t cap
     char *sl = strrchr(dir, '/');
     if (sl)
         *sl = 0;
-    if (size < 0 || size > GD_DOWNLOAD_MAX) {
-        str_copy(err, cap, "error.too_large");
+    if (size < 0) {
+        str_copy(err, cap, "error.cloud_api");
         return -1;
     }
     if (!fs_space_ok(dir, (uint64_t)size, 512ull << 20)) {
