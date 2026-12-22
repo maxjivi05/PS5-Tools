@@ -31,6 +31,9 @@
 #define PROCESS_BYTES_MAX 4096
 #define THREADS_MAX 3072
 #define CORES 8
+#define PROCESS_RUNS 2
+#define CALM_WAIT_MS 3000
+#define CALM_LOOK_US 1000
 #define USAGE_PAUSE_MS 5000
 
 typedef struct {
@@ -295,6 +298,18 @@ static void trace_nap(void *ctx, int us)
 static ig_trace g_trace;
 static uint64_t g_syscall_at;
 
+static int busy_with_itself(const plat_game *g)
+{
+    struct kinfo_proc p;
+    for (int64_t until = now_mono_ms() + CALM_WAIT_MS; now_mono_ms() < until; usleep(CALM_LOOK_US)) {
+        if (process(g->pid, &p) != 0 || started_ms(&p) != g->started)
+            return 0;
+        if (p.ki_numthreads > CORES && p.ki_stat == PROCESS_RUNS)
+            return 1;
+    }
+    return 0;
+}
+
 static int game_hold(void *ctx)
 {
     if (g_trace.attached && ig_trace_release(&g_trace) == -1)
@@ -305,6 +320,8 @@ static int game_hold(void *ctx)
     intptr_t at = kernel_dynlib_handle(pid, "libkernel.sprx", &handle) == 0 ? kernel_dynlib_resolve(pid, handle, GETPID_NID) : 0;
     plat_kernel_unlock();
     g_syscall_at = at ? (uint64_t)at + SYSCALL_AT : 0;
+    if (!busy_with_itself(ctx))
+        return 1;
     g_trace.o = (ig_trace_ops){
         .ctx = ctx,
         .attach = trace_attach,
