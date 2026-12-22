@@ -112,7 +112,6 @@ static const struct {
     size_t at;
 } g_fg_calls[] = {
     {"libkernel.sprx", "sceKernelMunmap", offsetof(ig_fg_calls, unmap)},
-    {"libSceVideoOut.sprx", "sceVideoOutGetFlipStatus", offsetof(ig_fg_calls, flip_status)},
     {"libSceVideoOut.sprx", "sceVideoOutGetVblankStatus", offsetof(ig_fg_calls, vblank_status)},
     {"libSceVideoOut.sprx", "sceVideoOutGetResolutionStatus", offsetof(ig_fg_calls, resolution_status)},
     {"libSceVideoOut.sprx", "sceVideoOutSubmitFlip", offsetof(ig_fg_calls, submit_flip)},

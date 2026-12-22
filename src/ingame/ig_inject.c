@@ -36,6 +36,8 @@ static const import g_imports[] = {
     [IG_HOOK_PAD_READ] = {"libScePad.sprx", "scePadRead", offsetof(ig_calls, pad_read), offsetof(ig_head, pad_read_at), 0},
     [IG_HOOK_PAD_STATE] = {"libScePad.sprx", "scePadReadState", offsetof(ig_calls, pad_state), offsetof(ig_head, pad_state_at), 0},
     [IG_HOOK_FLIP_RATE] = {"libSceVideoOut.sprx", "sceVideoOutSetFlipRate", offsetof(ig_calls, flip_rate), offsetof(ig_head, flip_rate_at), 1},
+    [IG_HOOK_FLIP_PENDING] = {"libSceVideoOut.sprx", "sceVideoOutIsFlipPending", offsetof(ig_calls, flip_pending), offsetof(ig_head, flip_pending_at), 1},
+    [IG_HOOK_FLIP_STATUS] = {"libSceVideoOut.sprx", "sceVideoOutGetFlipStatus", offsetof(ig_calls, flip_status), offsetof(ig_head, flip_status_at), 1},
     {"libSceAgc.sprx", "sceAgcCbNop", offsetof(ig_calls, cb_nop), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelAllocateDirectMemory", offsetof(ig_calls, alloc_direct), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelMapDirectMemory", offsetof(ig_calls, map_direct), NO_OFFSET, 0},
@@ -380,7 +382,8 @@ static int head_ok(const ig_head *h, size_t bytes)
     return h->magic == IG_MAGIC && h->abi == IG_ABI && h->code_bytes == bytes && h->data_at % IG_PAGE == 0 &&
            h->data_at >= page_up(h->code_bytes) + IG_PAGE && h->data_end > h->data_at && h->data_end - h->data_at <= DATA_MAX && h->shared_at % 8 == 0 &&
            h->shared_at >= h->data_at && h->shared_at + sizeof(ig_shared) <= h->data_end && h->flip_at < bytes && h->register_at < bytes &&
-           h->pad_read_at < bytes && h->pad_state_at < bytes && h->flip_rate_at < bytes;
+           h->pad_read_at < bytes && h->pad_state_at < bytes && h->flip_rate_at < bytes &&
+           h->flip_pending_at < bytes && h->flip_status_at < bytes;
 }
 
 static void wipe(work *w, uint64_t at, const uint8_t *blank)

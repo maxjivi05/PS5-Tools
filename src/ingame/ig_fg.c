@@ -5,6 +5,7 @@
 #define ALIGN 0x20000u
 #define TYPE 12
 #define PROT 0x33
+#define SENT 64u
 #define MEMORY_LEFT (64ull << 20)
 #define MENU_LEFT (24ull << 20)
 #ifndef IG_SHADER_WINDOW
@@ -94,6 +95,15 @@ static struct {
     uint32_t code;
     void *thread;
     uint32_t thread_failed;
+    uint32_t owner[IG_BUFFERS];
+    struct {
+        uint8_t flips;
+        uint8_t paced;
+    } sent[SENT];
+    uint32_t sent_count;
+    uint32_t sent_added;
+    uint64_t seen_count;
+    uint64_t told_count;
     ig_vblanks vblanks;
     ig_governor governor;
     ig_pacer pacer;
@@ -179,7 +189,7 @@ static int reserve(const ig_inbox *in, const ig_surface *s)
         return -1;
     }
     o = o ? o : &empty;
-    if (!f.more.unmap || !f.more.flip_status || !f.more.vblank_status || !f.calls.flip_rate) {
+    if (!f.more.unmap || !f.calls.flip_status || !f.more.vblank_status || !f.calls.flip_rate) {
         set(IG_FG_REFUSED, IG_FG_FUNCTIONS);
         return -1;
     }
@@ -256,6 +266,8 @@ void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
     ig_governor_reset(&f.governor);
     ig_vblanks_reset(&f.vblanks);
     f.expanded = expanded > 0;
+    if (f.handle != handle)
+        f.sent_count = f.sent_added = 0, f.seen_count = f.told_count = 0;
     f.handle = handle;
     f.first = s ? s->count : 0;
     if (expanded > 0)
@@ -269,6 +281,63 @@ static void set_rate(uint32_t hold)
     if (hold != f.hold)
         ((rate_fn)f.calls.flip_rate)((int32_t)f.handle, (int32_t)hold - 1);
     f.hold = hold;
+}
+
+void ig_fg_sent(uint64_t handle, uint32_t index, const ig_fg_frame *frame)
+{
+    if (handle != f.handle)
+        return;
+    uint32_t added = frame ? frame->added : 0, at = f.sent_count % SENT;
+    if (frame && frame->show != index && frame->show < IG_BUFFERS)
+        __atomic_store_n(&f.owner[frame->show], index, __ATOMIC_RELAXED);
+    for (uint32_t i = 0; i < added; i++)
+        __atomic_store_n(&f.owner[frame->flips[i]], index, __ATOMIC_RELAXED);
+    __atomic_store_n(&f.sent[at].flips, (uint8_t)(added + 1), __ATOMIC_RELAXED);
+    __atomic_store_n(&f.sent[at].paced, (uint8_t)(frame && frame->paced), __ATOMIC_RELAXED);
+    __atomic_store_n(&f.sent_added, f.sent_added + added, __ATOMIC_RELEASE);
+    __atomic_store_n(&f.sent_count, f.sent_count + 1, __ATOMIC_RELEASE);
+}
+
+static uint32_t own_frames(uint32_t flips)
+{
+    uint32_t at = __atomic_load_n(&f.sent_count, __ATOMIC_ACQUIRE), frames = 0;
+    for (uint32_t i = 1; flips && i <= SENT; i++) {
+        uint32_t of = at >= i ? __atomic_load_n(&f.sent[(at - i) % SENT].flips, __ATOMIC_RELAXED) : 1;
+        if (flips < of)
+            return frames + (__atomic_load_n(&f.sent[(at - i) % SENT].paced, __ATOMIC_RELAXED) != 0);
+        flips -= of;
+        frames++;
+    }
+    return frames + flips;
+}
+
+int32_t ig_fg_pending(int32_t handle, int32_t pending)
+{
+    if (pending <= 0 || handle != (int32_t)f.handle || !__atomic_load_n(&f.sent_added, __ATOMIC_ACQUIRE))
+        return pending;
+    uint64_t v[16] = {0};
+    if (f.calls.flip_status && ((status_fn)f.calls.flip_status)(handle, v) == 0 && (int32_t)(v[6] >> 32) > pending)
+        pending = (int32_t)(v[6] >> 32);
+    return (int32_t)own_frames((uint32_t)pending);
+}
+
+void ig_fg_status(int32_t handle, uint64_t *v)
+{
+    uint32_t added = __atomic_load_n(&f.sent_added, __ATOMIC_ACQUIRE);
+    if (handle != (int32_t)f.handle || !added)
+        return;
+    uint32_t waiting = (uint32_t)(v[6] >> 32), frames = own_frames(waiting), shown = (uint32_t)v[7];
+    uint64_t count = v[0] + (waiting > frames ? waiting - frames : 0);
+    count = count > added ? count - added : 0;
+    uint64_t told = __atomic_load_n(&f.told_count, __ATOMIC_RELAXED);
+    if (v[0] >= __atomic_load_n(&f.seen_count, __ATOMIC_RELAXED) && count < told)
+        count = told;
+    __atomic_store_n(&f.seen_count, v[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&f.told_count, count, __ATOMIC_RELAXED);
+    v[0] = count;
+    v[6] = (uint64_t)frames << 32 | own_frames((uint32_t)v[6]);
+    if (shown >= f.first && shown < IG_BUFFERS && shown < f.first + f.each * f.sets)
+        v[7] = (v[7] & ~0xffffffffull) | __atomic_load_n(&f.owner[shown], __ATOMIC_RELAXED);
 }
 
 int32_t ig_fg_rate(int32_t handle, int32_t rate)
@@ -407,7 +476,7 @@ static void look(uint64_t now)
     if (((status_fn)f.more.vblank_status)((int32_t)f.handle, v) == 0)
         ig_vblanks_add(&f.vblanks, now, v[0], f.code);
     v[0] = 0;
-    if (((status_fn)f.more.flip_status)((int32_t)f.handle, v) != 0)
+    if (((status_fn)f.calls.flip_status)((int32_t)f.handle, v) != 0)
         return;
     uint64_t span = now - f.flips_at;
     f.shown_x10 = f.flips_at && v[0] >= f.flips && span && span < 3 * LOOK_US ? (uint32_t)(((v[0] - f.flips) * 10000000u + span / 2) / span) : 0;
@@ -432,7 +501,7 @@ static uint32_t pending(void *ctx, const ig_job *job)
 {
     (void)ctx;
     uint64_t v[16] = {0};
-    if (((status_fn)f.more.flip_status)((int32_t)job->handle, v) != 0)
+    if (((status_fn)f.calls.flip_status)((int32_t)job->handle, v) != 0)
         return 0;
     return (uint32_t)(v[6] >> 32) > (uint32_t)v[6];
 }

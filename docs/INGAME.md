@@ -140,6 +140,10 @@ on the console each time, not derived. A game whose last page is almost full is 
 | `sceAgcDcbSetFlip` | One call per picture, with the game's command buffer |
 | `sceVideoOutRegisterBuffers2` | Address, size and format of the picture buffers |
 | `scePadReadState`, `scePadRead` | Menu shortcut, and a neutral controller while the menu is open |
+| `sceVideoOutSetFlipRate` | The game's own limit is kept for later while pictures are added |
+| `sceVideoOutIsFlipPending`, `sceVideoOutGetFlipStatus` | Answered in the game's own pictures, so a game that waits for its queue does not wait for the added ones |
+
+The last three are optional: many games do not import them.
 
 A game that flips with `sceVideoOutSubmitFlip`, or from another module than `eboot.bin`, is left alone. PS4 games are not
 supported.

@@ -21,17 +21,18 @@ DATA_BYTES = 0x10000
 FROM = [0x7000000000 + i * 64 for i in range(4)]
 HOOKS = ("sceAgcDcbSetFlip", "sceVideoOutRegisterBuffers2", "scePadRead", "scePadReadState")
 CALLS = ("sceAgcCbNop", "sceKernelAllocateDirectMemory", "sceKernelMapDirectMemory", "sceKernelReleaseDirectMemory",
-         "sceKernelAvailableDirectMemorySize", "sceKernelGetDirectMemorySize", "sceKernelMunmap", "sceKernelUsleep", "sceVideoOutSetFlipRate")
+         "sceKernelAvailableDirectMemorySize", "sceKernelGetDirectMemorySize", "sceKernelMunmap", "sceKernelUsleep", "sceVideoOutSetFlipRate",
+         "sceVideoOutIsFlipPending", "sceVideoOutGetFlipStatus")
 STUB = os.path.join("build", "host", "ingame", "stub.bin")
 STUB_MARK = 0x5a5a425453474900
 STUB_VALUES = ("original", "enter", "base", "code", "data_at", "data", "gate", "token", "alloc", "map", "unmap", "release", "size", "sleep")
 GATE = struct.Struct("<Q4I")
 WAITING, LEFT, ENTERED = 1, 2, 3
 TAKEN, GO, LEAVE = 1, 2, 3
-INBOX_AT = 16 + 11 * 8 + 8
-INBOX = struct.Struct("<4I10I6i7Q24I4I")
+INBOX_AT = 16 + 13 * 8 + 8
+INBOX = struct.Struct("<4I10I6i6Q24I4I")
 OUTBOX = struct.Struct("<4I10I6IQ16IQ2I")
-FG_CALLS = ("sceKernelMunmap", "sceVideoOutGetFlipStatus", "sceVideoOutGetVblankStatus", "sceVideoOutGetResolutionStatus",
+FG_CALLS = ("sceKernelMunmap", "sceVideoOutGetVblankStatus", "sceVideoOutGetResolutionStatus",
             "sceVideoOutSubmitFlip", "scePthreadCreate", "sceKernelUsleep")
 ADDRESS = {n: 0x7100000000 + i * 64 for i, n in enumerate(dict.fromkeys(CALLS + FG_CALLS))}
 BINARY_STAGE = {"hooks": 5, "buffers": 1, "jump": 2, "copy": 3, "generate": 4}
@@ -235,7 +236,7 @@ def stage(binary, name, outcome):
             until(lambda: g.entered and g.inbox() and g.inbox()[0] > 2, name)
             check(g.slots() != FROM, "hooks are in")
             time.sleep(1.5)
-            check(g.inbox()[1] == (0 if name == "hooks" else 1) and g.inbox()[51] == BINARY_STAGE[name], "%s: %s" % (name, g.inbox()))
+            check(g.inbox()[1] == (0 if name == "hooks" else 1) and g.inbox()[50] == BINARY_STAGE[name], "%s: %s" % (name, g.inbox()))
     finally:
         proc.terminate()
         proc.wait(timeout=20)
@@ -422,7 +423,7 @@ def main():
             check(json.load(f)["games"]["PPSA01234"]["settings"]["size"] == 130, "menu change is saved")
         check(get()["defaults"]["size"] == 100, "the defaults stay")
 
-        check(v[20:27] == tuple(ADDRESS[n] for n in FG_CALLS) and v[51] == 0, "frame generation functions: %s" % (v[20:27],))
+        check(v[20:26] == tuple(ADDRESS[n] for n in FG_CALLS) and v[50] == 0, "frame generation functions: %s" % (v[20:26],))
         packs = os.path.join(data, "lossless")
         os.makedirs(packs)
         for name, body in (("3840x2160-4.ngp", synthetic(3840, 2160)), ("1920x1080-4.ngp", synthetic(1920, 1080)), ("3840x2160-3.1.ngp", b"NGP1 broken"),
@@ -434,7 +435,7 @@ def main():
         own = r["games"]["PPSA01234"]["settings"]
         check(own["fg"] is True and own["fg_model"] == "4" and own["fg_target"] == "120", "frame generation settings: %s" % own)
         v = until(lambda: g.inbox() and g.inbox()[11:14] == (1, 2, 3) and g.inbox()[28] and g.inbox(), "offers")
-        check(sorted((v[27 + 4 * i], v[28 + 4 * i]) for i in range(6) if v[27 + 4 * i]) == [(1920, 1080), (3840, 2160)], "packs offered: %s" % (v[27:51],))
+        check(sorted((v[26 + 4 * i], v[27 + 4 * i]) for i in range(6) if v[26 + 4 * i]) == [(1920, 1080), (3840, 2160)], "packs offered: %s" % (v[26:50],))
         room = os.path.getsize(g.mem)
         with open(g.mem, "ab") as f:
             f.write(b"\0" * 8192)
@@ -442,11 +443,11 @@ def main():
 
         def ask(token, w, h):
             g.say(100 + token, 1, v[3], settings, width=w, height=h, fg=(1, 0, 1, 0, 60, 0, token, 60, 1), pack_at=room)
-            return until(lambda: g.inbox() and g.inbox()[52] == token and g.inbox(), "pack answer")
+            return until(lambda: g.inbox() and g.inbox()[51] == token and g.inbox(), "pack answer")
 
         a = ask(1, 3840, 2160)
-        check(a[53] == len(synthetic(3840, 2160)) and g.read(room, a[53]) == synthetic(3840, 2160), "the pack is in the module")
-        check(ask(2, 2560, 1440)[53] == 0, "no pack for another size")
+        check(a[52] == len(synthetic(3840, 2160)) and g.read(room, a[52]) == synthetic(3840, 2160), "the pack is in the module")
+        check(ask(2, 2560, 1440)[52] == 0, "no pack for another size")
         g.say(200, 1, v[3], settings, fg=(3, 2, 1, 0, 60, 0, 2, 60, 0))
         s = until(lambda: (session().get("fg") or {}).get("why") and session(), "reason")
         check(s["fg"]["why"] == "ingame.fg_why_no_pack" and s["fg"]["model"] == "4" and s["state"] == "ready", "reason shown: %s" % s)

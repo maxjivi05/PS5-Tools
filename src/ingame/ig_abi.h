@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define IG_MAGIC 0x3147493554355350ull
-#define IG_ABI 2u
+#define IG_ABI 3u
 #define IG_PAGE 0x4000u
 #define IG_BUFFERS 16
 #define IG_OFFERS 6
@@ -129,7 +129,6 @@ typedef struct {
 
 typedef struct {
     uint64_t unmap;
-    uint64_t flip_status;
     uint64_t vblank_status;
     uint64_t resolution_status;
     uint64_t submit_flip;
@@ -198,6 +197,8 @@ typedef struct {
     uint64_t avail_direct;
     uint64_t direct_size;
     uint64_t flip_rate;
+    uint64_t flip_pending;
+    uint64_t flip_status;
 } ig_calls;
 
 typedef struct {
@@ -222,10 +223,12 @@ typedef struct {
     uint32_t register_at;
     uint32_t pad_read_at;
     uint32_t pad_state_at;
+    uint32_t flip_pending_at;
+    uint32_t flip_status_at;
 } ig_head;
 
 _Static_assert(sizeof(ig_settings) == 40, "settings size");
-_Static_assert(sizeof(ig_head) == 48, "image head size");
+_Static_assert(sizeof(ig_head) == 56, "image head size");
 _Static_assert(offsetof(ig_shared, calls) == 16, "calls offset");
 _Static_assert(sizeof(ig_inbox) == offsetof(ig_inbox, sum) + 4, "inbox padding");
 _Static_assert(offsetof(ig_outbox, pack_at) == offsetof(ig_outbox, fg_flags) + 4, "outbox padding");

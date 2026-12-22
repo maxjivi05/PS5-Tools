@@ -125,6 +125,17 @@ static int32_t fake_rate(uint64_t a)
     return (int32_t)a + 9;
 }
 
+static int32_t fake_pending(int32_t handle)
+{
+    return -handle;
+}
+
+static int32_t fake_status(int32_t handle, uint64_t *v)
+{
+    v[0] = 77;
+    return -handle;
+}
+
 static int32_t fake_alloc(int64_t from, int64_t to, uint64_t bytes, uint64_t align, int32_t type, int64_t *phys)
 {
     if (g_kind.no_memory || from || to != 1ll << 33 || bytes % IG_PAGE || align != IG_REGION_ALIGN || type)
@@ -183,6 +194,8 @@ static const struct {
     {"scePadRead", fake_pad_read},
     {"scePadReadState", fake_pad_state},
     {"sceVideoOutSetFlipRate", fake_rate},
+    {"sceVideoOutIsFlipPending", fake_pending},
+    {"sceVideoOutGetFlipStatus", fake_status},
     {"sceAgcCbNop", fake_other},
     {"sceKernelAllocateDirectMemory", fake_alloc},
     {"sceKernelMapDirectMemory", fake_map},
@@ -193,7 +206,7 @@ static const struct {
     {"sceKernelUsleep", fake_sleep},
 };
 
-enum { SLOT_FLIP, SLOT_REGISTER, SLOT_REGISTER_TWO, SLOT_PAD_READ, SLOT_PAD_STATE, SLOT_RATE, SLOTS };
+enum { SLOT_FLIP, SLOT_REGISTER, SLOT_REGISTER_TWO, SLOT_PAD_READ, SLOT_PAD_STATE, SLOT_RATE, SLOT_PENDING, SLOT_STATUS, SLOTS };
 
 static uint64_t slot_at(int i)
 {
@@ -203,7 +216,7 @@ static uint64_t slot_at(int i)
 
 static uint64_t original(int i)
 {
-    static void *const from[SLOTS] = {fake_flip, fake_register, fake_register, fake_pad_read, fake_pad_state, fake_rate};
+    static void *const from[SLOTS] = {fake_flip, fake_register, fake_register, fake_pad_read, fake_pad_state, fake_rate, fake_pending, fake_status};
     int gone = (i == SLOT_FLIP && g_kind.no_flip) || (i == SLOT_PAD_READ && (g_kind.no_pad_read || g_kind.no_pad)) || (i == SLOT_PAD_STATE && g_kind.no_pad) ||
                (i == SLOT_RATE && g_kind.rate < 2) || (i == SLOT_REGISTER_TWO && g_kind.in_data);
     return gone ? 0 : (uint64_t)from[i];
@@ -218,6 +231,8 @@ typedef uint64_t (*register_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t
 typedef uint64_t (*flip_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef int32_t (*state_fn)(int32_t, void *);
 typedef int32_t (*rate_fn)(uint64_t);
+typedef int32_t (*pending_fn)(int32_t);
+typedef int32_t (*status_fn)(int32_t, uint64_t *);
 
 static void *player(void *arg)
 {
@@ -235,6 +250,9 @@ static void *player(void *arg)
         if (through(SLOT_PAD_STATE) && ((state_fn)through(SLOT_PAD_STATE))(7, pad) != -7)
             add(&g_seen->wrong);
         if (through(SLOT_RATE) && ((rate_fn)through(SLOT_RATE))(a & 0xffff) != (int32_t)(a & 0xffff) + 9)
+            add(&g_seen->wrong);
+        uint64_t status[16] = {0};
+        if (((pending_fn)through(SLOT_PENDING))(7) != -7 || ((status_fn)through(SLOT_STATUS))(7, status) != -7 || status[0] != 77)
             add(&g_seen->wrong);
         add(&g_seen->calls[me]);
         usleep(50);
@@ -580,7 +598,7 @@ static int wired(void)
 {
     ig_head h;
     memcpy(&h, g_module, sizeof(h));
-    const uint32_t to[SLOTS] = {h.flip_at, h.register_at, h.register_at, h.pad_read_at, h.pad_state_at, h.flip_rate_at};
+    const uint32_t to[SLOTS] = {h.flip_at, h.register_at, h.register_at, h.pad_read_at, h.pad_state_at, h.flip_rate_at, h.flip_pending_at, h.flip_status_at};
     int good = 1;
     for (int i = 0; i < SLOTS; i++) {
         uint64_t v = 1, want = original(i) && to[i] ? g_load.base + to[i] : original(i);
@@ -850,13 +868,13 @@ static void test_survey_once(void)
         CHECK(step(&r) == IG_INJECT_LATER && r.held && r.why == IG_WHY_SYMBOLS && !g_load.surveyed);
     for (int i = 0; i < 20; i++)
         CHECK(step(&r) == IG_INJECT_LATER && !r.held && r.why == IG_WHY_NO_FLIP);
-    CHECK(g.surveys == 3 && g.holds == 3 && g_load.wish_count == 13 && untouched());
-    for (int i = 0; i < IG_WISHES_MAX - 13; i++) {
+    CHECK(g.surveys == 3 && g.holds == 3 && g_load.wish_count == 15 && untouched());
+    for (int i = 0; i < IG_WISHES_MAX - 15; i++) {
         static char names[IG_WISHES_MAX][8];
         snprintf(names[i], sizeof(names[i]), "n%d", i);
-        CHECK(ig_inject_wish(&g_load, "x", names[i]) == 13 + i);
+        CHECK(ig_inject_wish(&g_load, "x", names[i]) == 15 + i);
     }
-    CHECK(ig_inject_wish(&g_load, "x", "one more") == -1 && ig_inject_wish(&g_load, "x", "n0") == 13);
+    CHECK(ig_inject_wish(&g_load, "x", "one more") == -1 && ig_inject_wish(&g_load, "x", "n0") == 15);
     game_end();
 }
 

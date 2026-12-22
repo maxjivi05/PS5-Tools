@@ -421,7 +421,13 @@ static int32_t fake_flip_status(int32_t handle, uint64_t *v)
     memset(v, 0, 128);
     v[0] = tv.count;
     v[6] = (uint64_t)(tv.tail - tv.head) << 32 | (tv.tail - tv.head);
+    v[7] = tv.screen;
     return handle == 3 ? 0 : -1;
+}
+
+static int32_t fake_flip_pending(int32_t handle)
+{
+    return handle == 3 ? (int32_t)(tv.tail - tv.head) : -1;
 }
 
 static int32_t fake_vblank_status(int32_t handle, uint64_t *v)
@@ -599,6 +605,8 @@ static void game_start(void)
         .avail_direct = (uint64_t)(uintptr_t)fake_avail,
         .direct_size = (uint64_t)(uintptr_t)fake_size,
         .flip_rate = (uint64_t)(uintptr_t)fake_set_rate,
+        .flip_pending = (uint64_t)(uintptr_t)fake_flip_pending,
+        .flip_status = (uint64_t)(uintptr_t)fake_flip_status,
     };
     inbox(1, 1, &s);
 }
@@ -1113,6 +1121,12 @@ static void test_governor(void)
     CHECK(p.added == 1);
     RUN(1, 120000, 0);
     CHECK(p.added == 1);
+    for (int k = 0; k < 6; k++) {
+        on = 0;
+        RUN(2, 66667, 0);
+        RUN(22, 33333, 500);
+        CHECK(on == 24);
+    }
     RUN(60, 16667, 0);
     CHECK(p.added == 0);
     RUN(100, 33333, 0);
@@ -1244,7 +1258,6 @@ static void fg_start(uint32_t hz, uint32_t code, uint32_t target, uint32_t stage
     CHECK(ig_graph_open(&graph, g_file, bytes, IG_ADDED_MAX) == 0);
     g_inbox.calls = (ig_fg_calls){
         .unmap = (uint64_t)(uintptr_t)fake_unmap,
-        .flip_status = (uint64_t)(uintptr_t)fake_flip_status,
         .vblank_status = (uint64_t)(uintptr_t)fake_vblank_status,
         .resolution_status = (uint64_t)(uintptr_t)fake_resolution_status,
         .submit_flip = (uint64_t)(uintptr_t)fake_submit,
@@ -1382,6 +1395,32 @@ static void case_limit(void)
     play_frame(33333);
     CHECK(game.logged == 1 && tv.rate == 2);
     CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 1);
+}
+
+static void case_queue(void)
+{
+    uint64_t v[16], shown = 0;
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    CHECK(game_register() == 0);
+    CHECK(ig_hook_flip_status(3, v) == 0 && v[0] == tv.count && ig_hook_flip_pending(4) == -1);
+    play_frames(100, 33333);
+    CHECK(ig_block.outbox.fg_state == IG_FG_ON && ig_hook_flip_status(3, v) == 0);
+    shown = v[0];
+    uint64_t from = shown, real_from = tv.count;
+    for (int i = 0; i < 80; i++) {
+        play_frame(27333);
+        CHECK(game.logged == 2);
+        for (int step = 0; step < 6; step++) {
+            uint32_t real = tv.tail - tv.head;
+            CHECK(ig_hook_flip_pending(3) == (int32_t)(real / 2));
+            CHECK(ig_hook_flip_status(3, v) == 0 && v[6] >> 32 == real / 2 && (uint32_t)v[6] == real / 2 && (uint32_t)v[7] < 3);
+            CHECK(v[0] >= shown && v[0] <= shown + 1);
+            shown = v[0];
+            tv_run(g_clock + 1000);
+        }
+    }
+    CHECK(shown - from >= 79 && shown - from <= 81 && tv.count - real_from >= 158);
 }
 
 static void case_rates(void)
@@ -1659,6 +1698,7 @@ int main(void)
     in_child(case_late);
     in_child(case_double);
     in_child(case_limit);
+    in_child(case_queue);
     in_child(case_rates);
     in_child(case_vrr);
     in_child(case_two_buffers);

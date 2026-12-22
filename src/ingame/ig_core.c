@@ -51,6 +51,8 @@ typedef uint64_t (*flip_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, ui
 typedef uint64_t (*register_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef int32_t (*pad_read_fn)(int32_t, void *, int32_t);
 typedef int32_t (*rate_fn)(int32_t, int32_t);
+typedef int32_t (*pending_fn)(int32_t);
+typedef int32_t (*status_fn)(int32_t, uint64_t *);
 typedef int32_t (*pad_state_fn)(int32_t, void *);
 typedef uint32_t *(*nop_fn)(void *, uint32_t);
 typedef int32_t (*alloc_fn)(int64_t, int64_t, uint64_t, uint64_t, int32_t, int64_t *);
@@ -514,7 +516,8 @@ uint64_t ig_hook_flip(uint64_t dcb, uint64_t handle, uint64_t index, uint64_t mo
         return real(dcb, handle, index, mode, arg, rest);
     uint32_t before[IG_ADDED_MAX], count = 0;
     uint64_t show = index;
-    if (on_flip(dcb, handle, index)) {
+    int generated = on_flip(dcb, handle, index);
+    if (generated) {
         show = g.frame.show;
         if (ig_fg_pass_on(&g.frame, (uint32_t)index, g.issued, mode, arg))
             show = g.frame.flips[0];
@@ -525,6 +528,7 @@ uint64_t ig_hook_flip(uint64_t dcb, uint64_t handle, uint64_t index, uint64_t mo
     for (uint32_t i = 0; i < count; i++)
         real(dcb, handle, before[i], mode, arg, rest);
     uint64_t rc = real(dcb, handle, show, mode, arg, rest);
+    ig_fg_sent(handle, (uint32_t)index, generated ? &g.frame : NULL);
     unlock(&g.flip_lock);
     return rc;
 }
@@ -584,6 +588,19 @@ int32_t ig_hook_pad_read(int32_t handle, void *data, int32_t count)
 int32_t ig_hook_flip_rate(int32_t handle, int32_t rate)
 {
     return ((rate_fn)ig_block.calls.flip_rate)(handle, ig_fg_rate(handle, rate));
+}
+
+int32_t ig_hook_flip_pending(int32_t handle)
+{
+    return ig_fg_pending(handle, ((pending_fn)ig_block.calls.flip_pending)(handle));
+}
+
+int32_t ig_hook_flip_status(int32_t handle, uint64_t *status)
+{
+    int32_t rc = ((status_fn)ig_block.calls.flip_status)(handle, status);
+    if (rc == 0 && status)
+        ig_fg_status(handle, status);
+    return rc;
 }
 
 int32_t ig_hook_pad_state(int32_t handle, void *data)
