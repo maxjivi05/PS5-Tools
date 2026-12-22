@@ -10,6 +10,7 @@ const Ingame = (() => {
     loading: "ingame.state_loading", waiting: "ingame.state_waiting", ready: "ingame.state_ready", quiet: "ingame.state_quiet",
     disabled: "ingame.state_disabled", refused: "ingame.state_refused"
   };
+  const MODELS = { "3.1-fast": "LSFG 3.1 Fast", "3.1": "LSFG 3.1", "4": "LSFG 4" };
   const KINDS = { ready: "ok", refused: "warn" };
 
   const load = () => API.get("/api/ingame");
@@ -27,6 +28,13 @@ const Ingame = (() => {
     if (s.why === "ingame.why_late") return { text: t("ingame.next_start"), kind: "warn" };
     const why = s.why ? t(s.why, { detail: s.detail }) : "";
     return { text: t(STATES[s.state], { width: s.width, height: s.height, why }), kind: KINDS[s.state] || "info" };
+  }
+
+  function frames(state, title) {
+    const s = state.session, f = s && s.title === title ? s.fg : null;
+    if (!f || f.state === "off") return "";
+    if (f.why) return t("ingame.fg_off", { why: t(f.why, { model: MODELS[f.model], width: s.width, height: s.height }) });
+    return f.state === "on" ? t("ingame.fg_on", { fps: f.fps, shown: f.shown || f.fps }) : t("ingame.fg_waiting");
   }
 
   function form(initial, title) {
@@ -52,7 +60,9 @@ const Ingame = (() => {
     const on = UI.toggle(false);
     const defaults = UI.toggle(false);
     const hud = UI.toggle(false);
+    const fg = UI.toggle(false);
     const note = el("p", { class: "muted" });
+    const fgNote = el("p", { class: "muted" });
     const readings = Object.keys(READINGS).map(id => ({ id, node: UI.toggle(false) }));
     const picks = [
       pick("position", "ingame.position", [{ value: "top", label: t("ingame.top") }, { value: "bottom", label: t("ingame.bottom") }], String),
@@ -61,9 +71,14 @@ const Ingame = (() => {
       pick("shortcut", "ingame.shortcut", [{ value: "l3_r3", label: "L3 + R3" }, { value: "l1_r1_l3", label: "L1 + R1 + L3" }, { value: "l1_r1_touch", label: "L1 + R1 + Touchpad" }], String),
       pick("hold_ms", "ingame.hold", range(500, 2000, 250, v => v / 1000 + " s"), Number)
     ];
+    const fgPicks = [
+      pick("fg_model", "ingame.fg_model", Object.keys(MODELS).map(id => ({ value: id, label: MODELS[id] })), String),
+      pick("fg_target", "ingame.fg_target", ["2x", "60", "90", "120"].map(v => ({ value: v, label: v === "2x" ? v : v + " fps" })), String)
+    ];
     on.addEventListener("change", () => change({ title, on: on.checked }));
     defaults.addEventListener("change", () => change({ title, settings: defaults.checked ? null : {} }));
     hud.addEventListener("change", () => set({ hud: hud.checked }));
+    fg.addEventListener("change", () => set({ fg: fg.checked }));
     readings.forEach(r => r.node.addEventListener("change", () => set({ readings: readings.filter(x => x.node.checked).map(x => x.id) })));
 
     function fill() {
@@ -72,10 +87,13 @@ const Ingame = (() => {
       on.checked = !!mine().on;
       defaults.checked = !mine().settings;
       hud.checked = s.hud;
+      fg.checked = s.fg;
       readings.forEach(r => { r.node.checked = s.readings.includes(r.id); });
-      picks.forEach(p => { p.node.value = String(s[p.name]); });
+      picks.concat(fgPicks).forEach(p => { p.node.value = String(s[p.name]); });
       note.textContent = st ? st.text : "";
       note.hidden = !st;
+      fgNote.textContent = title ? frames(state, title) : "";
+      fgNote.hidden = !fgNote.textContent;
     }
 
     fill();
@@ -83,6 +101,9 @@ const Ingame = (() => {
       note,
       title ? line("ingame.enable", on) : null,
       title ? line("ingame.use_defaults", defaults) : null,
+      line("ingame.fg", fg),
+      fgNote,
+      fgPicks.map(p => p.field),
       line("ingame.hud", hud),
       picks.map(p => p.field),
       el("h3", { text: t("ingame.readings") }),
