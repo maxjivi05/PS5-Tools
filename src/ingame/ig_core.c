@@ -321,6 +321,7 @@ uint64_t ig_hook_register(uint64_t handle, uint64_t set, uint64_t start, uint64_
         } else {
             g.surface = next;
             g.new_buffers = 1;
+            g.missed = 0;
             g.state = IG_READY;
             g.why = IG_WHY_NONE;
             g.publish = 1;
