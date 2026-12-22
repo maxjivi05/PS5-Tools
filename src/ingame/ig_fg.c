@@ -97,10 +97,7 @@ static struct {
     void *thread;
     uint32_t thread_failed;
     uint32_t owner[IG_BUFFERS];
-    struct {
-        uint8_t flips;
-        uint8_t paced;
-    } sent[SENT];
+    uint8_t sent[SENT];
     uint32_t sent_count;
     uint32_t sent_added;
     uint64_t seen_count;
@@ -288,14 +285,13 @@ void ig_fg_sent(uint64_t handle, uint32_t index, const ig_fg_frame *frame)
 {
     if (handle != f.handle)
         return;
-    uint32_t added = frame ? frame->added : 0, at = f.sent_count % SENT;
+    uint32_t added = frame ? frame->added : 0, more = frame && !frame->paced ? added : 0;
     if (frame && frame->show != index && frame->show < IG_BUFFERS)
         __atomic_store_n(&f.owner[frame->show], index, __ATOMIC_RELAXED);
     for (uint32_t i = 0; i < added; i++)
         __atomic_store_n(&f.owner[frame->flips[i]], index, __ATOMIC_RELAXED);
-    __atomic_store_n(&f.sent[at].flips, (uint8_t)(added + 1), __ATOMIC_RELAXED);
-    __atomic_store_n(&f.sent[at].paced, (uint8_t)(frame && frame->paced), __ATOMIC_RELAXED);
-    __atomic_store_n(&f.sent_added, f.sent_added + added, __ATOMIC_RELEASE);
+    __atomic_store_n(&f.sent[f.sent_count % SENT], (uint8_t)(more + 1), __ATOMIC_RELAXED);
+    __atomic_add_fetch(&f.sent_added, more, __ATOMIC_RELEASE);
     __atomic_store_n(&f.sent_count, f.sent_count + 1, __ATOMIC_RELEASE);
 }
 
@@ -303,9 +299,9 @@ static uint32_t own_frames(uint32_t flips)
 {
     uint32_t at = __atomic_load_n(&f.sent_count, __ATOMIC_ACQUIRE), frames = 0;
     for (uint32_t i = 1; flips && i <= SENT; i++) {
-        uint32_t of = at >= i ? __atomic_load_n(&f.sent[(at - i) % SENT].flips, __ATOMIC_RELAXED) : 1;
+        uint32_t of = at >= i ? __atomic_load_n(&f.sent[(at - i) % SENT], __ATOMIC_RELAXED) : 1;
         if (flips < of)
-            return frames + (__atomic_load_n(&f.sent[(at - i) % SENT].paced, __ATOMIC_RELAXED) != 0);
+            return frames;
         flips -= of;
         frames++;
     }
@@ -497,7 +493,17 @@ static uint32_t marker(void *ctx)
 static int32_t submit(void *ctx, const ig_job *job, uint32_t index)
 {
     (void)ctx;
-    return ((submit_fn)f.more.submit_flip)((int32_t)job->handle, (int32_t)index, (int32_t)job->mode, (int64_t)job->arg);
+    uint8_t *flips = __atomic_load_n(&f.sent_count, __ATOMIC_ACQUIRE) - job->sent <= SENT ? &f.sent[job->sent % SENT] : NULL;
+    __atomic_add_fetch(&f.sent_added, 1, __ATOMIC_ACQ_REL);
+    if (flips)
+        __atomic_add_fetch(flips, 1, __ATOMIC_ACQ_REL);
+    int32_t rc = ((submit_fn)f.more.submit_flip)((int32_t)job->handle, (int32_t)index, (int32_t)job->mode, (int64_t)job->arg);
+    if (rc != 0) {
+        __atomic_sub_fetch(&f.sent_added, 1, __ATOMIC_ACQ_REL);
+        if (flips)
+            __atomic_sub_fetch(flips, 1, __ATOMIC_ACQ_REL);
+    }
+    return rc;
 }
 
 static uint32_t pending(void *ctx, const ig_job *job)
@@ -705,15 +711,16 @@ uint64_t ig_fg_seal(ig_fg_frame *frame, uint32_t issued)
     return at;
 }
 
-int ig_fg_pass_on(const ig_fg_frame *frame, uint32_t index, uint32_t issued, uint64_t mode, uint64_t arg)
+int ig_fg_pass_on(ig_fg_frame *frame, uint32_t index, uint32_t issued, uint64_t mode, uint64_t arg)
 {
     if (!frame->paced)
         return 0;
-    ig_job job = {.mark = issued, .count = frame->added, .gap_us = frame->gap_us, .handle = f.handle, .mode = mode, .arg = arg};
+    ig_job job = {.mark = issued, .sent = f.sent_count, .count = frame->added, .gap_us = frame->gap_us, .handle = f.handle, .mode = mode, .arg = arg};
     for (uint32_t i = 1; i < frame->added; i++)
         job.index[i - 1] = frame->flips[i];
     job.index[frame->added - 1] = index;
-    return ig_pacer_give(&f.pacer, &job);
+    frame->paced = (uint32_t)ig_pacer_give(&f.pacer, &job);
+    return (int)frame->paced;
 }
 
 void ig_fg_report(ig_outbox *out)

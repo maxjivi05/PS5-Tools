@@ -1537,6 +1537,30 @@ static void case_vrr(void)
     CHECK(ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_FLIPS && game.logged == 1 && game.log[0] == play.index);
 }
 
+static void case_vrr_count(void)
+{
+    uint64_t v[16];
+    fg_start(48, 13, IG_TARGET_90, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    CHECK(ig_hook_flip_status(3, v) == 0 && v[0] == 0);
+    int played = 0;
+    ig_settings s = ig_block.inbox.settings;
+    for (int round = 0; round < 6; round++) {
+        for (int i = 0; i < 150; i++, played++) {
+            play_frame(i % 10 == 9 && round % 2 ? 12000 : 33333);
+            CHECK(ig_hook_flip_status(3, v) == 0 && v[0] <= (uint64_t)played + 1 && v[0] + 3 > (uint64_t)played);
+        }
+        CHECK(round || (ig_block.outbox.fg_times == 3 && tv.submits > 60));
+        if (round == 2)
+            tv.submit_rc = -1;
+        s.fg = round % 2;
+        inbox(1, 10 + (uint32_t)round, &s);
+    }
+    tv_run(g_clock + 200000);
+    CHECK(ig_hook_flip_status(3, v) == 0 && v[0] == (uint64_t)played && ig_hook_flip_pending(3) == 0);
+}
+
 static void case_vrr_full(void)
 {
     fg_start(48, 13, IG_TARGET_120, 0);
@@ -1793,6 +1817,7 @@ int main(void)
     in_child(case_queue);
     in_child(case_rates);
     in_child(case_vrr);
+    in_child(case_vrr_count);
     in_child(case_vrr_full);
     in_child(case_two_buffers);
     in_child(case_fg_refused);
