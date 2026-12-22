@@ -1,11 +1,11 @@
 #include "ingame.h"
 #include "platform.h"
+#include "../core/log.h"
 #include "../core/util.h"
 
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #define LINE_MAX_BYTES 128
@@ -77,9 +77,9 @@ int64_t plat_game_age_ms(const plat_game *g)
 static int game_target(void *ctx, ig_target *out)
 {
     const plat_game *g = ctx;
-    out->data = number(g->pid, "data");
-    out->data_bytes = number(g->pid, "data_bytes");
-    return out->data ? 0 : -1;
+    uint64_t data = number(g->pid, "data"), bytes = number(g->pid, "data_bytes");
+    *out = (ig_target){number(g->pid, "code"), number(g->pid, "code_bytes"), data, bytes / 2, data + bytes / 2, bytes / 2};
+    return data ? 0 : -1;
 }
 
 static uint64_t game_symbol(void *ctx, const char *library, const char *name)
@@ -104,7 +104,7 @@ static int game_write(void *ctx, uint64_t at, const void *buf, size_t bytes)
 
 static int game_hold(void *ctx)
 {
-    return number(((plat_game *)ctx)->pid, "no_attach_yet") ? 1 : 0;
+    return number(((plat_game *)ctx)->pid, "no_stop_yet") ? 1 : 0;
 }
 
 static int game_ready(void *ctx)
@@ -112,63 +112,68 @@ static int game_ready(void *ctx)
     return plat_game_alive(ctx);
 }
 
-static int game_answers(void *ctx)
-{
-    return number(((plat_game *)ctx)->pid, "no_answer") ? -1 : 0;
-}
-
 static void game_release(void *ctx)
 {
     (void)ctx;
 }
 
-static uint64_t g_code;
-static uint64_t g_holes[2];
-
-static int game_map(void *ctx, size_t bytes, uint64_t *at)
+int plat_game_wake(const plat_game *g)
 {
-    char path[PS5T_PATH_MAX];
-    struct stat st;
-    ps5t_path(path, sizeof(path), "/ingame/%d.mem", ((plat_game *)ctx)->pid);
-    if (stat(path, &st) != 0)
-        return -1;
-    g_code = 0;
-    *at = ((uint64_t)st.st_size + IG_PAGE - 1) & ~(uint64_t)(IG_PAGE - 1);
-    return truncate(path, (off_t)(*at + bytes));
+    return plat_game_alive(g) ? 0 : -1;
 }
 
-static int game_unmap(void *ctx, uint64_t at, size_t bytes)
+void plat_game_pulse(const plat_game *g, char *out, size_t cap)
 {
-    (void)ctx;
-    g_holes[0] = g_holes[1];
-    g_holes[1] = at;
-    return at && bytes ? 0 : -1;
+    str_copy(out, cap, plat_game_alive(g) ? "running" : "gone");
+}
+
+static uint64_t g_runnable;
+
+static int game_span(void *ctx, uint64_t at, uint64_t *start, uint64_t *end)
+{
+    int pid = ((plat_game *)ctx)->pid;
+    *start = number(pid, "module");
+    *end = *start + number(pid, "module_code");
+    return *start && at >= *start && at < *end ? 0 : -1;
 }
 
 static int game_protection(void *ctx, uint64_t at, size_t bytes)
 {
-    (void)ctx;
-    if (at == g_holes[0] || at == g_holes[1])
+    const plat_game *g = ctx;
+    uint64_t code = number(g->pid, "code"), data = number(g->pid, "module_data"), start, end;
+    if (!bytes)
         return -1;
-    return bytes && at == g_code ? 5 : 3;
+    if (at >= code && at < code + number(g->pid, "code_bytes"))
+        return 4;
+    if (game_span(ctx, at, &start, &end) == 0)
+        return at == g_runnable ? 7 : 3;
+    if (data && at >= data && at < data + number(g->pid, "module_data_bytes"))
+        return 3;
+    return at < number(g->pid, "data") + number(g->pid, "data_bytes") ? 3 : -1;
 }
 
 static int game_protect(void *ctx, uint64_t at, size_t bytes, int prot)
 {
     (void)ctx;
-    if (prot == 5)
-        g_code = at;
+    g_runnable = prot == 7 ? at : 0;
     return bytes ? 0 : -1;
 }
 
-static int game_step(void *ctx, uint64_t at, uint64_t *next, uint32_t *value)
+static int64_t game_now(void *ctx)
 {
-    uint8_t code[IG_SELFTEST_BYTES];
-    if (game_read(ctx, at, code, sizeof(code)) != 0 || code[0] != 0xb8)
-        return -1;
-    memcpy(value, code + 1, sizeof(*value));
-    *next = at + sizeof(code);
-    return 0;
+    (void)ctx;
+    return now_mono_ms() * 1000;
+}
+
+static void game_nap(void *ctx, int us)
+{
+    (void)ctx;
+    usleep((useconds_t)us);
+}
+
+static void game_say(void *ctx, const char *text)
+{
+    log_msg("ingame: pid %d %s", ((plat_game *)ctx)->pid, text);
 }
 
 void plat_game_ops(plat_game *g, ig_ops *out)
@@ -178,17 +183,16 @@ void plat_game_ops(plat_game *g, ig_ops *out)
         .target = game_target,
         .symbol = game_symbol,
         .read = game_read,
+        .write = game_write,
         .hold = game_hold,
         .ready = game_ready,
-        .answers = game_answers,
         .release = game_release,
-        .held_read = game_read,
-        .held_write = game_write,
-        .map = game_map,
-        .unmap = game_unmap,
         .protection = game_protection,
         .protect = game_protect,
-        .step = game_step,
+        .span = game_span,
+        .now_us = game_now,
+        .nap = game_nap,
+        .say = game_say,
     };
 }
 

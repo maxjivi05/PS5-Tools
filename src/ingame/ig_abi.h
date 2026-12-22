@@ -6,7 +6,6 @@
 
 #define IG_MAGIC 0x3147493554355350ull
 #define IG_ABI 1u
-#define IG_SELFTEST 0x49475354u
 #define IG_PAGE 0x4000u
 #define IG_BUFFERS 16
 
@@ -153,7 +152,7 @@ typedef struct {
     uint32_t data_at;
     uint32_t data_end;
     uint32_t shared_at;
-    uint32_t selftest_at;
+    uint32_t flip_rate_at;
     uint32_t flip_at;
     uint32_t register_at;
     uint32_t pad_read_at;

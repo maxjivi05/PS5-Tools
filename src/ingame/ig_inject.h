@@ -3,13 +3,17 @@
 
 #include "ig_abi.h"
 
-#define IG_SELFTEST_BYTES 5
 #define IG_SLOTS_MAX 4
-#define IG_STAGE_ATTACH 1
-#define IG_STAGE_STEP 2
-#define IG_STAGE_HOOKS 3
+
+enum { IG_STAGE_FULL, IG_STAGE_STOP, IG_STAGE_SPACE, IG_STAGE_PASS, IG_STAGE_MEET, IG_STAGE_HOOKS };
+
+enum { IG_HOOK_FLIP, IG_HOOK_REGISTER, IG_HOOK_PAD_READ, IG_HOOK_PAD_STATE, IG_HOOK_FLIP_RATE, IG_HOOKS };
 
 typedef struct {
+    uint64_t code;
+    uint64_t code_bytes;
+    uint64_t imports;
+    uint64_t imports_bytes;
     uint64_t data;
     uint64_t data_bytes;
 } ig_target;
@@ -21,20 +25,50 @@ typedef struct {
     int (*target)(void *ctx, ig_target *out);
     uint64_t (*symbol)(void *ctx, const char *library, const char *name);
     int (*read)(void *ctx, uint64_t at, void *buf, size_t bytes);
+    int (*write)(void *ctx, uint64_t at, const void *buf, size_t bytes);
     int (*hold)(void *ctx);
     int (*ready)(void *ctx);
-    int (*answers)(void *ctx);
     void (*release)(void *ctx);
-    int (*held_read)(void *ctx, uint64_t at, void *buf, size_t bytes);
-    int (*held_write)(void *ctx, uint64_t at, const void *buf, size_t bytes);
-    int (*map)(void *ctx, size_t bytes, uint64_t *at);
-    int (*unmap)(void *ctx, uint64_t at, size_t bytes);
     int (*protection)(void *ctx, uint64_t at, size_t bytes);
     int (*protect)(void *ctx, uint64_t at, size_t bytes, int prot);
-    int (*step)(void *ctx, uint64_t at, uint64_t *next, uint32_t *value);
+    int (*span)(void *ctx, uint64_t at, uint64_t *start, uint64_t *end);
+    int64_t (*now_us)(void *ctx);
+    void (*nap)(void *ctx, int us);
+    void (*say)(void *ctx, const char *text);
 } ig_ops;
 
-typedef enum { IG_INJECT_DONE, IG_INJECT_LATER, IG_INJECT_REFUSED, IG_INJECT_TRIED } ig_inject_state;
+typedef struct {
+    const uint8_t *module;
+    size_t module_bytes;
+    const uint8_t *stub;
+    size_t stub_bytes;
+    uint64_t tsc_hz;
+} ig_images;
+
+typedef struct {
+    uint64_t at[IG_SLOTS_MAX];
+    uint32_t count;
+    uint64_t from;
+    uint64_t to;
+} ig_hook;
+
+typedef struct {
+    int stage;
+    int armed;
+    uint32_t scans;
+    int64_t armed_us;
+    ig_head head;
+    ig_calls calls;
+    ig_hook hooks[IG_HOOKS];
+    uint64_t stub;
+    uint64_t base;
+    uint64_t code_bytes;
+    uint64_t data_bytes;
+    uint64_t gate;
+    uint64_t token;
+} ig_load;
+
+typedef enum { IG_INJECT_DONE, IG_INJECT_LATER, IG_INJECT_REFUSED, IG_INJECT_TRIED, IG_INJECT_ARMED } ig_inject_state;
 
 typedef struct {
     ig_why why;
@@ -44,6 +78,7 @@ typedef struct {
     uint64_t shared;
 } ig_inject_result;
 
-ig_inject_state ig_inject(const ig_ops *ops, const uint8_t *image, size_t image_bytes, uint64_t tsc_hz, const ig_inbox *inbox, ig_inject_result *out);
+ig_inject_state ig_inject(ig_load *load, const ig_ops *ops, const ig_images *images, const ig_inbox *inbox, ig_inject_result *out);
+int ig_inject_undo(ig_load *load, const ig_ops *ops);
 
 #endif

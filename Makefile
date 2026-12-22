@@ -33,7 +33,7 @@ DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
 endif
 
 INGAME_STAGE ?=
-INGAME_STAGES := attach step hooks
+INGAME_STAGES := stop space pass meet hooks
 INGAME_DEFS = -DPS5T_INGAME_STAGE=IG_STAGE_$(shell echo $(1) | tr a-z A-Z)
 ifneq ($(INGAME_STAGE),)
 ifeq ($(filter $(INGAME_STAGE),$(INGAME_STAGES)),)
@@ -61,7 +61,7 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 else
 CC = $(error PS5_PAYLOAD_SDK is undefined, install https://github.com/ps5-payload-dev/sdk or run make TARGET=host)
 endif
-SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c src/ingame/ig_trace.c
+SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c
 CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
 LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf
@@ -88,7 +88,7 @@ LDLIBS := $(DEPS)/lib/libarchive.a $(DEPS)/lib/liblzma.a $(DEPS)/lib/libz.a $(DE
           $(DEPS)/lib/libmbedtls.a $(DEPS)/lib/libmbedx509.a $(DEPS)/lib/libmbedcrypto.a \
           $(DEPS)/lib/libeverest.a $(DEPS)/lib/libp256m.a $(LDLIBS)
 
-OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(BUILD)/obj/gen/launcher.o $(BUILD)/obj/gen/cacert.o $(BUILD)/obj/gen/icon0.o $(BUILD)/obj/gen/ingame.o \
+OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(BUILD)/obj/gen/launcher.o $(BUILD)/obj/gen/cacert.o $(BUILD)/obj/gen/icon0.o $(BUILD)/obj/gen/ingame.o $(BUILD)/obj/gen/ingame_stub.o \
        $(patsubst third_party/%.c,$(BUILD)/obj/tp/%.o,$(TP_SRC))
 DIST := dist
 HB := $(DIST)/homebrew/PS5-Tools
@@ -109,7 +109,7 @@ $(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(DEFS) -c -o $@ $<
 
-STAGE_FILES := features/ingame ingame/ig_inject
+STAGE_FILES := features/ingame
 STAGE_OBJ := $(STAGE_FILES:%=$(BUILD)/obj/%.o)
 
 $(BUILD)/ingame/stage: FORCE
@@ -157,9 +157,19 @@ $(BUILD)/ingame/module.bin: $(IG_OBJ) src/ingame/ig_module.ld tools/gen_ingame_i
 	$(IG_LD) -m elf_x86_64 -pie --no-dynamic-linker -e 0 -T src/ingame/ig_module.ld -o $(BUILD)/ingame/module.elf $(IG_OBJ)
 	$(PYTHON) tools/gen_ingame_image.py $(BUILD)/ingame/module.elf $@
 
+$(BUILD)/ingame/ig_stub.o: IG_CFLAGS += -Os -mgeneral-regs-only
+
+$(BUILD)/ingame/stub.bin: $(BUILD)/ingame/ig_stub.o src/ingame/ig_stub.ld tools/gen_ingame_image.py
+	$(IG_LD) -m elf_x86_64 -pie --no-dynamic-linker -e 0 -T src/ingame/ig_stub.ld -o $(BUILD)/ingame/stub.elf $<
+	$(PYTHON) tools/gen_ingame_image.py $(BUILD)/ingame/stub.elf $@ stub
+
 $(BUILD)/gen/ingame.c: $(BUILD)/ingame/module.bin tools/gen_blob.py
 	@mkdir -p $(dir $@)
 	$(PYTHON) tools/gen_blob.py $< ps5t_ingame $@
+
+$(BUILD)/gen/ingame_stub.c: $(BUILD)/ingame/stub.bin tools/gen_blob.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_blob.py $< ps5t_ingame_stub $@
 
 $(BUILD)/obj/gen/%.o: $(BUILD)/gen/%.c
 	@mkdir -p $(dir $@)

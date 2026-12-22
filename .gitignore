@@ -5,5 +5,5 @@
 /tests/test_rp
 /tests/test_rp_av
 /tests/test_ingame
-/tests/test_ingame_trace
+/tests/test_ingame_load
 /tests/ingame_preview

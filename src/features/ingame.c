@@ -12,6 +12,9 @@
 #define GAMES_MAX 512
 #define IDLE_MS 200
 #define LOAD_MS 50
+#define ARMED_MS 10
+#define PULSE_MS 1000
+#define PULSES 40
 #define SEND_MS 1000
 #define LOAD_WAIT_MS 15000
 #define LATE_MS 20000
@@ -25,11 +28,14 @@
 
 extern const unsigned char ps5t_ingame[];
 extern const size_t ps5t_ingame_len;
+extern const unsigned char ps5t_ingame_stub[];
+extern const size_t ps5t_ingame_stub_len;
 
 #ifdef PS5T_INGAME_STAGE
 #define MAY_ENABLE 0
 #else
 #define MAY_ENABLE 1
+#define PS5T_INGAME_STAGE IG_STAGE_FULL
 #endif
 
 typedef struct {
@@ -57,6 +63,7 @@ typedef struct {
     int misses;
     int holds;
     int saved;
+    int marked;
     int64_t next_try;
     int64_t read_at;
     ig_settings sent;
@@ -85,6 +92,7 @@ static ig_settings g_defaults;
 static game_choice g_games[GAMES_MAX];
 static int g_ngames;
 static session g_now;
+static ig_load g_load;
 
 static int index_of(const char *const *names, int count, const char *name, int fallback)
 {
@@ -336,6 +344,8 @@ static void readopt(session *s)
         s->language = seen.inbox.language;
         log_msg("ingame: found the module again in %s", s->title);
     } else {
+        if (s->game.pid > 1 && plat_game_wake(&s->game) != 0)
+            log_msg("ingame: could not wake %s", s->title);
         memset(s, 0, sizeof(*s));
     }
 }
@@ -403,6 +413,7 @@ static void look(session *s)
         str_copy(s->title, sizeof(s->title), ids[i]);
         s->state = SESSION_LOADING;
         s->since = now_mono_ms();
+        memset(&g_load, 0, sizeof(g_load));
         s->enabled = 0;
         s->revision = 1;
         s->language = language();
@@ -450,7 +461,16 @@ static int on_time(const session *s)
 static int may_load(void *asker)
 {
     const attempt *a = asker;
-    return running() && !slept(a->mono, a->wall) && switched_on(a->s) && on_time(a->s);
+    return running() && !slept(a->mono, a->wall) && switched_on(a->s) && (g_load.armed || on_time(a->s));
+}
+
+static void disarm(session *s)
+{
+    ig_ops ops;
+    if (!g_load.armed)
+        return;
+    plat_game_ops(&s->game, &ops);
+    log_msg("ingame: import of %s %s", s->title, ig_inject_undo(&g_load, &ops) == 0 ? "put back" : "NOT put back, it passes every call on");
 }
 
 static void try_load(session *s)
@@ -458,10 +478,11 @@ static void try_load(session *s)
     if (now_mono_ms() < s->next_try)
         return;
     if (!switched_on(s)) {
+        disarm(s);
         memset(s, 0, sizeof(*s));
         return;
     }
-    if (!on_time(s)) {
+    if (!g_load.armed && !on_time(s)) {
         refuse(s, IG_WHY_LATE, "");
         return;
     }
@@ -472,7 +493,15 @@ static void try_load(session *s)
     ops.asker = &a;
     ops.allowed = may_load;
     ig_inbox in = next_inbox(s);
-    ig_inject_state state = ig_inject(&ops, ps5t_ingame, ps5t_ingame_len, plat_tsc_hz(), &in, &r);
+    const ig_images images = {ps5t_ingame, ps5t_ingame_len, ps5t_ingame_stub, ps5t_ingame_stub_len, plat_tsc_hz()};
+    g_load.stage = PS5T_INGAME_STAGE;
+    if (!s->marked) {
+        s->marked = 1;
+        remember(s);
+    }
+    ig_inject_state state = ig_inject(&g_load, &ops, &images, &in, &r);
+    if (state == IG_INJECT_ARMED)
+        return;
     if (state == IG_INJECT_DONE) {
         s->state = SESSION_ACTIVE;
         s->shared = r.shared;
@@ -480,6 +509,7 @@ static void try_load(session *s)
         s->saved = remember(s) == 0;
         log_msg("ingame: module loaded into %s (pid %d)", s->title, s->game.pid);
     } else if (state != IG_INJECT_LATER || now_mono_ms() > s->since + LOAD_WAIT_MS || (r.held && ++s->holds == HOLDS_MAX) || slept(a.mono, a.wall)) {
+        disarm(s);
         refuse(s, r.why, r.detail);
     } else if (r.held) {
         s->next_try = now_mono_ms() + HOLD_AGAIN_MS;
@@ -555,6 +585,23 @@ static void rest(int64_t ms)
         sleep_ms(ms < LOAD_MS ? (unsigned)ms : LOAD_MS);
 }
 
+static void pulse(const session *s)
+{
+    static int64_t next;
+    static int left;
+    char text[96];
+    if (PS5T_INGAME_STAGE == IG_STAGE_FULL)
+        return;
+    if (s->state == SESSION_NONE)
+        left = PULSES;
+    if (s->state == SESSION_NONE || !left || now_mono_ms() < next)
+        return;
+    next = now_mono_ms() + PULSE_MS;
+    left--;
+    plat_game_pulse(&s->game, text, sizeof(text));
+    log_msg("ingame: test build, %lld ms after the start: %s", (long long)plat_game_age_ms(&s->game), text);
+}
+
 static void *ingame_thread(void *arg)
 {
     (void)arg;
@@ -563,15 +610,19 @@ static void *ingame_thread(void *arg)
     while (running()) {
         publish(&s);
         int64_t mono = now_mono_ms(), wall = now_unix();
-        rest(s.state == SESSION_LOADING ? LOAD_MS : IDLE_MS);
+        rest(s.state != SESSION_LOADING ? IDLE_MS : g_load.armed ? ARMED_MS : LOAD_MS);
+        pulse(&s);
         if (slept(mono, wall)) {
-            if (s.state == SESSION_LOADING)
+            if (s.state == SESSION_LOADING) {
+                disarm(&s);
                 refuse(&s, IG_WHY_LATE, "");
+            }
             rest(SETTLE_MS);
         }
         if (s.state != SESSION_NONE && !plat_game_alive(&s.game)) {
             log_msg("ingame: %s closed", s.title);
             memset(&s, 0, sizeof(s));
+            memset(&g_load, 0, sizeof(g_load));
         }
         if (s.state == SESSION_NONE)
             look(&s);
@@ -580,6 +631,7 @@ static void *ingame_thread(void *arg)
         else if (s.state == SESSION_ACTIVE)
             talk(&s);
     }
+    disarm(&s);
     return NULL;
 }
 

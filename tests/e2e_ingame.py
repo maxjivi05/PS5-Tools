@@ -5,6 +5,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,12 +13,21 @@ from e2e import Client, free_port
 
 PASS = 0
 MAGIC = 0x3147493554355350
+CODE_AT = 0x10000
+CODE_BYTES = 0x8000
+CODE_USED = 0x5a07
 DATA_AT = 0x20000
 DATA_BYTES = 0x10000
 FROM = [0x7000000000 + i * 64 for i in range(4)]
 HOOKS = ("sceAgcDcbSetFlip", "sceVideoOutRegisterBuffers2", "scePadRead", "scePadReadState")
 CALLS = ("sceAgcCbNop", "sceKernelAllocateDirectMemory", "sceKernelMapDirectMemory", "sceKernelReleaseDirectMemory",
-         "sceKernelAvailableDirectMemorySize", "sceKernelGetDirectMemorySize")
+         "sceKernelAvailableDirectMemorySize", "sceKernelGetDirectMemorySize", "sceKernelMunmap", "sceKernelUsleep")
+STUB = os.path.join("build", "host", "ingame", "stub.bin")
+STUB_MARK = 0x5a5a425453474900
+STUB_VALUES = ("original", "enter", "base", "code", "data_at", "data", "gate", "token", "alloc", "map", "unmap", "release", "size", "sleep")
+GATE = struct.Struct("<Q4I")
+WAITING, LEFT, ENTERED = 1, 2, 3
+TAKEN, GO, LEAVE = 1, 2, 3
 INBOX_AT = 16 + 10 * 8 + 8
 INBOX = struct.Struct("<4I8I6i2I")
 OUTBOX = struct.Struct("<4I8I6IQ8I")
@@ -49,34 +59,80 @@ def until(fn, what, seconds=15):
 
 
 class Game:
-    def __init__(self, root, pid, title, age=0, skip=(), notes=()):
-        self.root, self.pid, self.title = root, pid, title
+    def __init__(self, root, pid, title, age=0, skip=(), notes=(), registers=True, slots=FROM):
+        self.root, self.pid, self.title, self.registers = root, pid, title, registers
+        self.running, self.entered, self.module = None, False, ()
         self.dir = os.path.join(root, "ingame")
         os.makedirs(self.dir, exist_ok=True)
         self.mem = os.path.join(self.dir, "%d.mem" % pid)
         body = bytearray(DATA_AT + DATA_BYTES)
-        for at, v in zip(SLOTS, FROM):
+        body[CODE_AT:CODE_AT + CODE_USED] = b"\xc3" * CODE_USED
+        for at, v in zip(SLOTS, slots):
             struct.pack_into("<Q", body, at, v)
         with open(self.mem, "wb") as f:
             f.write(body)
-        lines = ["title " + title, "started %d" % ((time.time() - age) * 1000), "data %d" % DATA_AT, "data_bytes %d" % DATA_BYTES]
+        lines = ["title " + title, "started %d" % ((time.time() - age) * 1000), "data %d" % DATA_AT, "data_bytes %d" % DATA_BYTES,
+                 "code %d" % CODE_AT, "code_bytes %d" % CODE_BYTES]
         lines += ["%s %d" % (n, a) for n, a in zip(HOOKS, FROM) if n not in skip]
         lines += ["%s %d" % (n, 0x7100000000 + i * 64) for i, n in enumerate(CALLS)]
         self.lines = lines
         self.note(*notes)
 
+    def stub(self):
+        at = self.slots()[1]
+        if at == FROM[1]:
+            return None
+        with open(STUB, "rb") as f:
+            blank = f.read()
+        code = self.read(at, len(blank))
+        return {name: struct.unpack_from("<Q", code, blank.index(struct.pack("<Q", STUB_MARK + i)))[0] for i, name in enumerate(STUB_VALUES)}
+
+    def write(self, at, data):
+        with open(self.mem, "r+b") as f:
+            f.seek(at)
+            f.write(data)
+
+    def gate(self, at):
+        return GATE.unpack(self.read(at, GATE.size).ljust(GATE.size, b"\0"))
+
+    def register(self):
+        v = self.stub()
+        if not v or not v["code"]:
+            return
+        self.module = ("module %d" % v["base"], "module_code %d" % v["code"], "module_data %d" % (v["base"] + v["data_at"]), "module_data_bytes %d" % v["data"])
+        self.note()
+        self.write(v["gate"], GATE.pack(v["token"], WAITING, 0, 0, 0))
+        end = time.time() + 5
+        while time.time() < end and self.gate(v["gate"])[3] not in (GO, LEAVE):
+            time.sleep(0.005)
+        self.entered = self.gate(v["gate"])[3] == GO
+        self.write(v["gate"], GATE.pack(v["token"], ENTERED if self.entered else LEFT, 0, self.gate(v["gate"])[3], 0))
+        if not self.entered:
+            self.module = ()
+            self.note()
+
+    def play(self, stop):
+        while not stop.wait(0.02):
+            if self.registers and not self.entered and self.slots()[1] != FROM[1]:
+                self.register()
+
     def note(self, *notes):
         path = os.path.join(self.dir, "%d.txt" % self.pid)
         with open(path + ".new", "w") as f:
-            f.write("\n".join(self.lines + list(notes)) + "\n")
+            f.write("\n".join(self.lines + list(self.module) + list(notes)) + "\n")
         os.replace(path + ".new", path)
 
     def start(self, others=()):
         with open(os.path.join(self.root, "proc.list"), "w") as f:
             f.write("".join("%d %s\n" % x for x in [(self.pid, "eboot.bin")] + list(others)))
         os.makedirs(os.path.join(self.root, "mnt", "sandbox", self.title + "_000"))
+        self.running = threading.Event()
+        self.player = threading.Thread(target=self.play, args=(self.running,), daemon=True)
+        self.player.start()
 
     def close(self):
+        self.running.set()
+        self.player.join()
         os.unlink(os.path.join(self.root, "proc.list"))
         os.rmdir(os.path.join(self.root, "mnt", "sandbox", self.title + "_000"))
 
@@ -89,7 +145,7 @@ class Game:
         return [struct.unpack("<Q", self.read(at, 8))[0] for at in SLOTS]
 
     def shared(self):
-        base = ((DATA_AT + DATA_BYTES + 0x3fff) & ~0x3fff) + 0x4000
+        base = int(self.module[0].split()[1]) if self.module else 0
         head = struct.unpack("<QIIIIIIIIII", self.read(base, 48))
         return base, head, base + head[5]
 
@@ -125,7 +181,7 @@ def stage(binary, name, outcome):
         proc = subprocess.Popen(["%s-%s" % (binary, name)], env=dict(os.environ, PS5T_ROOT=root), stdout=log, stderr=subprocess.STDOUT)
     try:
         c = Client(port)
-        g = Game(root, 100, "PPSA01234", notes=("no_answer 1",) if outcome == "test build, getpid" else ())
+        g = Game(root, 100, "PPSA01234")
         before = g.read(0, DATA_AT + DATA_BYTES)
         g.start()
 
@@ -136,11 +192,17 @@ def stage(binary, name, outcome):
                 return None
 
         if outcome:
-            s = until(lambda: (session() or {}).get("state") == "refused" and session(), name)
+            s = until(lambda: (session() or {}).get("state") == "refused" and session(), name, 25)
             check(s["detail"] == outcome, "%s: %s" % (name, s))
-            check(g.read(0, DATA_AT + DATA_BYTES + 1) == before, "%s leaves the game's memory alone" % name)
+            check(g.slots() == FROM and not g.entered, "%s leaves the imports as they were" % name)
+            check(name not in ("stop", "space") or g.read(0, DATA_AT + DATA_BYTES + 1) == before, "%s leaves the game's memory alone" % name)
+            time.sleep(1.2)
+            with open(os.path.join(data, "ps5-tools.log")) as f:
+                said = f.read()
+            check("imports found 1 1 1 1" in said and "ms after the start: running" in said, "%s says what it saw" % name)
+            check(name == "stop" or "longest free run" in said, "%s says how much code space is free" % name)
         else:
-            until(lambda: g.slots() != FROM and g.inbox() and g.inbox()[0] > 2, name)
+            until(lambda: g.entered and g.inbox() and g.inbox()[0] > 2, name)
             check(g.slots() != FROM, "hooks are in")
             time.sleep(1.5)
             check(g.inbox()[1] == 0, "but the module stays off")
@@ -232,7 +294,7 @@ def main():
         g.close()
         until(lambda: session() is None, "session ends")
 
-        g = Game(root, 105, "PPSA01234", notes=("no_attach_yet 1",))
+        g = Game(root, 105, "PPSA01234", notes=("no_stop_yet 1",))
         g.start()
         until(lambda: (session() or {}).get("state") == "loading", "loading")
         post({"title": "PPSA01234", "on": False})
@@ -243,7 +305,32 @@ def main():
         g.close()
         post({"title": "PPSA01234", "on": True})
 
-        g = Game(root, 106, "PPSA01234", age=17, notes=("no_attach_yet 1",))
+        g = Game(root, 108, "PPSA01234", registers=False)
+        g.start()
+        until(lambda: g.stub(), "waits for the game")
+        check(session()["state"] == "loading" and g.slots()[0] == FROM[0] and g.slots()[2:] == FROM[2:], "only one import is changed at first")
+        post({"title": "PPSA01234", "on": False})
+        until(lambda: g.slots() == FROM and session() is None, "switched off while waiting: the import is put back")
+        post({"title": "PPSA01234", "on": True})
+        until(lambda: g.stub(), "waits again")
+        proc.terminate()
+        proc.wait(timeout=20)
+        check(g.slots() == FROM, "the import is put back when PS5-Tools ends")
+        proc, c = boot()
+        until(lambda: g.stub(), "waits after a restart")
+        g.registers = True
+        until(lambda: g.entered, "loaded in the end")
+        g.close()
+        until(lambda: session() is None, "session ends")
+
+        g = Game(root, 109, "PPSA01234", slots=FROM[:2] + [0] + FROM[3:])
+        g.start()
+        until(lambda: g.entered, "a game without scePadRead")
+        check(g.slots()[2] == 0, "no import is made up")
+        g.close()
+        until(lambda: session() is None, "session ends")
+
+        g = Game(root, 106, "PPSA01234", age=17, notes=("no_stop_yet 1",))
         g.start()
         s = until(lambda: (session() or {}).get("state") == "refused" and session(), "too late while waiting")
         check(s["why"] == "ingame.why_late" and g.slots() == FROM, "the 20 seconds count on every try: %s" % s)
@@ -256,7 +343,7 @@ def main():
         os.mkdir(blocked)
         g = Game(root, 107, "PPSA01234")
         g.start()
-        v = until(lambda: g.slots() != FROM and g.inbox(), "loaded")
+        v = until(lambda: g.entered and g.inbox(), "loaded")
         check(v[1] == 0, "off while the session is not saved")
         time.sleep(1.5)
         check(g.inbox()[1] == 0, "still off")
@@ -312,7 +399,7 @@ def main():
         proc.wait(timeout=20)
         proc, c = boot()
         until(lambda: (session() or {}).get("state") == "ready", "found again after a restart")
-        check(g.shared()[0] == base and len(open(g.mem, "rb").read()) == os.path.getsize(g.mem), "not loaded twice")
+        check(g.slots() == [base + head[i] for i in (7, 8, 9, 10)], "not loaded twice")
         post({"title": "PPSA01234", "settings": None})
         v3 = until(lambda: g.inbox() and g.inbox()[4 + 4] == 100 and g.inbox(), "back to the defaults")
         check(v3[3] > v2[3] + 1 and "settings" not in get()["games"]["PPSA01234"], "newer revision: %s" % (v3,))
@@ -329,9 +416,8 @@ def main():
         proc.terminate()
         proc.wait(timeout=20)
         log.close()
-    stage(binary, "attach", "test build, passed")
-    stage(binary, "step", "test build, passed")
-    stage(binary, "step", "test build, getpid")
+    for name in ("stop", "space", "pass", "meet"):
+        stage(binary, name, "test build, passed")
     stage(binary, "hooks", "")
     print("e2e_ingame: %d checks passed" % PASS)
 

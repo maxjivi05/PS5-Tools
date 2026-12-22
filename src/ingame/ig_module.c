@@ -12,19 +12,15 @@ __asm__(".section .ig_head,\"ax\",@progbits\n"
         "    .long ig_data_start - ig_image\n"
         "    .long ig_data_end - ig_image\n"
         "    .long ig_block - ig_image\n"
-        "    .long ig_selftest - ig_image\n"
+        "    .long 0\n"
         "    .long ig_hook_flip - ig_image\n"
         "    .long ig_hook_register - ig_image\n"
         "    .long ig_hook_pad_read - ig_image\n"
         "    .long ig_hook_pad_state - ig_image\n"
         "    .balign 16\n"
-        ".globl ig_selftest\n"
-        "ig_selftest:\n"
-        "    movl $" STR(0x49475354) ", %eax\n"
-        "    ud2\n"
         ".text\n");
 
-_Static_assert(IG_MAGIC == 0x3147493554355350ull && IG_ABI == 1 && IG_SELFTEST == 0x49475354, "image head constants");
+_Static_assert(IG_MAGIC == 0x3147493554355350ull && IG_ABI == 1, "image head constants");
 
 void *memset(void *dst, int value, size_t n)
 {
