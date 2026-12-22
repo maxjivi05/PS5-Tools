@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_setup">Set up wake &amp; jailbreak</string>
+    <string name="lan_no_wifi">Connect to the same network as your console</string>
+    <string name="cli_scan">List the consoles on this network</string>
+    <string name="cli_pair">Pair with a console that runs PS5-Tools</string>
+    <string name="cli_jailbreak">Jailbreak a paired console</string>
+    <string name="cli_wake">Wake a paired console</string>
+    <string name="cli_keys">Use the pairing keys in a file</string>
+    <string name="cli_yes">Don’t ask before rest mode</string>
+    <string name="cli_version">Show the version</string>
+    <string name="cli_help">Show this help</string>
+    <string name="cli_not_paired">Pair the console first.</string>
+    <string name="cli_bad_keys">The key file can’t be read.</string>
+    <string name="cli_unknown">Can’t use this option: %1$s</string>
+    <string name="credit_appimage" translatable="false">AppImage</string>
+    <string name="author_appimage" translatable="false">AppImage contributors</string>
+    <string name="credit_compose_multiplatform" translatable="false">Compose Multiplatform</string>
+    <string name="credit_ffmpeg" translatable="false">FFmpeg</string>
+    <string name="author_ffmpeg" translatable="false">FFmpeg contributors</string>
+    <string name="lic_lgpl21_later" translatable="false">LGPL-2.1-or-later</string>
+    <string name="credit_openjdk" translatable="false">OpenJDK</string>
+    <string name="author_openjdk" translatable="false">OpenJDK contributors</string>
+    <string name="lic_gpl2_classpath" translatable="false">GPL-2.0 with Classpath Exception</string>
+    <string name="credit_skia" translatable="false">Skia</string>
+</resources>

@@ -1,0 +1,64 @@
+package dev.ps5tools.remote.desktop
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.rememberWindowState
+import dev.ps5tools.remote.R
+import dev.ps5tools.remote.data.PayloadBundle
+import dev.ps5tools.remote.play.FramePilot
+import dev.ps5tools.remote.ui.AboutScreen
+import dev.ps5tools.remote.ui.ConsoleHome
+import dev.ps5tools.remote.ui.HomeScreen
+import dev.ps5tools.remote.ui.RemoteTheme
+import java.awt.GraphicsEnvironment
+import kotlin.system.exitProcess
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Image
+
+fun main(args: Array<String>) {
+    val store = SettingsFile(SettingsFile.path(System::getenv))
+    if (args.isNotEmpty()) exitProcess(runBlocking { CommandLine(store, ::println, ::readlnOrNull).run(args.toList()) })
+    if (GraphicsEnvironment.isHeadless()) exitProcess(runBlocking { CommandLine(store, ::println, ::readlnOrNull).run(listOf(CommandLine.HELP)) })
+    window(store)
+}
+
+suspend fun loadPayload(): PayloadBundle? = PayloadBundle.load(Resources::open)
+
+private fun window(store: SettingsFile) = application {
+    val icon = remember { BitmapPainter(Image.makeFromEncoded(Resources.open("icon.png").use { it.readBytes() }).toComposeImageBitmap()) }
+    val scope = rememberCoroutineScope()
+    val home = remember { ConsoleHome(scope, store, DesktopNetwork::localLink, DesktopNetwork.changes, ::FramePilot, ::loadPayload) }
+    val window = rememberWindowState(size = DpSize(520.dp, 760.dp), position = WindowPosition.PlatformDefault)
+    Window(onCloseRequest = ::exitApplication, state = window, title = Resources.text(R.string.app_name), icon = icon) {
+        var about by remember { mutableStateOf(false) }
+        val dark by DesktopTheme.dark.collectAsState(remember { DesktopTheme.read() })
+        RemoteTheme(dark) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                if (about) {
+                    AboutScreen(DesktopCredits.all, onBack = { about = false })
+                } else {
+                    HomeScreen(
+                        home = home,
+                        onOpen = { id -> home.consoles.value.firstOrNull { it.id == id }?.let { c -> c.lanIp?.let { Browser.open("http://$it:${c.httpPort}") } } },
+                        onLink = Browser::open,
+                        onAbout = { about = true },
+                        optionsButton = true,
+                    )
+                }
+            }
+        }
+    }
+}

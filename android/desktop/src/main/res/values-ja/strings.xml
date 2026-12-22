@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_setup">起動と脱獄を設定</string>
+    <string name="lan_no_wifi">本体と同じネットワークに接続してください</string>
+    <string name="cli_scan">このネットワーク上の本体を一覧表示</string>
+    <string name="cli_pair">PS5-Toolsが動作している本体を登録</string>
+    <string name="cli_jailbreak">登録済みの本体を脱獄</string>
+    <string name="cli_wake">登録済みの本体を起動</string>
+    <string name="cli_keys">ファイル内の登録キーを使用</string>
+    <string name="cli_yes">レストモードの前に確認しない</string>
+    <string name="cli_version">バージョンを表示</string>
+    <string name="cli_help">このヘルプを表示</string>
+    <string name="cli_not_paired">先に本体を登録してください。</string>
+    <string name="cli_bad_keys">キーファイルを読み込めません。</string>
+    <string name="cli_unknown">このオプションは使えません：%1$s</string>
+</resources>
