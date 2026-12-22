@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build dependencies
-        run: git submodule update --init --recursive third_party
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install -y cmake openssh-client sshpass p7zip-full samba
       - name: Translations and code rules
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build dependencies
-        run: git submodule update --init --recursive third_party
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
       - name: Install toolchain
         run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 cmake wget unzip zip
       - name: Install ps5-payload-sdk

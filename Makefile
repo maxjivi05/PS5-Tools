@@ -67,6 +67,7 @@ CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
 LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf
 CRT_DIR := third_party/ps5upload/payload/third_party/sdk-crt
+CRT_TABLE := upstream/ps5-payload-sdk/crt/kernel.c
 CRT_NAMES := crt syscall klog nid kernel rtld rtld_so rtld_sprx rtld_payload rtld_dlfcn mdbg patch kernel_procio kernel_iommu _start
 CRT_OBJ := $(addprefix $(BUILD)/crt/,$(addsuffix .o,$(CRT_NAMES)))
 CRT1 := $(BUILD)/crt/crt1.o
@@ -183,6 +184,17 @@ ifdef CRT1
 $(CRT1): $(CRT_OBJ)
 	$(CRT_LD) -m elf_x86_64 -r -o $@ $^
 
+$(BUILD)/gen/crt/kernel.c: $(CRT_DIR)/kernel.c $(CRT_TABLE) tools/gen_crt_kernel.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_crt_kernel.py $(CRT_DIR)/kernel.c $(CRT_TABLE) $@
+
+$(CRT_TABLE):
+	$(error Run git submodule update --init upstream/ps5-payload-sdk)
+
+$(BUILD)/crt/kernel.o: $(BUILD)/gen/crt/kernel.c $(wildcard $(CRT_DIR)/*.h)
+	@mkdir -p $(dir $@)
+	$(CRT_CC) -c $(CRT_CFLAGS) -I$(CRT_DIR) -o $@ $<
+
 $(BUILD)/crt/%.o: $(CRT_DIR)/%.c $(wildcard $(CRT_DIR)/*.h)
 	@mkdir -p $(dir $@)
 	$(CRT_CC) -c $(CRT_CFLAGS) -o $@ $<
@@ -227,6 +239,7 @@ test:
 	$(PYTHON) tests/e2e_setup.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_ingame.py build/host/ps5-tools
 	$(PYTHON) tests/kernel_lock_test.py
+	$(PYTHON) tests/crt_kernel_test.py
 	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
 

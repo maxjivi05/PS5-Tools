@@ -1,7 +1,8 @@
 # Sources
 
 PS5-Tools talks to a lot of other PS5 homebrew, so it keeps reference copies of those projects in `upstream/`. They're
-only there to read when checking how a loader, autoloader or payload behaves. None of them is built into PS5-Tools.
+there to read when checking how a loader, autoloader or payload behaves. Only one is used in a build: the console build
+takes the kernel addresses for each firmware from `upstream/ps5-payload-sdk`, so a new firmware needs that copy updated.
 
 | Folder | Project |
 | --- | --- |
@@ -17,7 +18,7 @@ only there to read when checking how a loader, autoloader or payload behaves. No
 | `upstream/ps5-unified-autoloader` | [Unified Autoloader](https://github.com/itsPLK/ps5-unified-autoloader) |
 | `upstream/ps5-payload-manager` | [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) |
 
-You don't need any of them to build. Fetch just the one you want with:
+You don't need the others to build. Fetch just the one you want with:
 
 ```bash
 git submodule update --init upstream/<name>

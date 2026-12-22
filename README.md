@@ -218,7 +218,9 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
 
-PS5-Tools itself runs on firmware up to 14.10 with an ELF loader. On 14.x, Kraken reports that some consoles end up in Safe
+PS5-Tools itself starts on firmware up to 14.23 from an ELF loader you already have running. 14.20, 14.22 and 14.23 are
+untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
+has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.

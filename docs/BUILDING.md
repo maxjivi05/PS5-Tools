@@ -7,7 +7,7 @@ git clone https://github.com/maxjivi05/PS5-Tools.git
 ```
 
 ```bash
-cd PS5-Tools && git submodule update --init --recursive third_party
+cd PS5-Tools && git submodule update --init --recursive third_party upstream/ps5-payload-sdk
 ```
 
 ## The console payload

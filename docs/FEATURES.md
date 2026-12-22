@@ -66,7 +66,7 @@
   | up to 11.60 | kstuff-lite | on |
   | 12.00 to 13.60 | Kstuff NG, not proven stable yet | off, load it by hand |
   | 14.00 and 14.10 | Kstuff NG no-TF test build | off, not selected |
-  | anything else | none | |
+  | 14.20 and later, or anything else | none, so FPKGs won't start | |
 
   On 12.00 to 13.60 a kstuff-lite dr or Kstuff NG p2k that is already on your autoload list is kept. Neither is proven
   stable there yet, and neither is recommended.

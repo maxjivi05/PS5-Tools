@@ -42,7 +42,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Build dependencies
-        run: git submodule update --init --recursive third_party
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
       - name: Tag matches VERSION
         if: github.ref_type == 'tag'
         run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
