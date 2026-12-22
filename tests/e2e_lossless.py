@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from e2e import elf_blob
 from e2e_framegen import FGNG_GAME, Console, upload, write
+from e2e_ingame import Game, until
 from lossless_files import SPIRV3, VK3, dll, pack, vk
 
 PASS = 0
@@ -353,6 +354,30 @@ def run(con):
     con.start()
     j = choose(con, "3.1", 33)
     check(j["result"]["running"] is True, "a running LSFG game keeps its pack until its next start")
+
+    con.stop()
+    os.unlink(con.path("proc.list"))
+    con.start()
+    c.post("/api/ingame", {"enabled": True, "title": "PPSA01234", "on": True, "settings": {"fg": True, "fg_model": "3.1"}})
+    for pid, back in ((201, True), (202, False)):
+        g = Game(con.root, pid, "PPSA01234")
+        g.start()
+        v = until(lambda: g.entered and g.inbox() and g.inbox()[1] == 1 and g.inbox(), "the module is in")
+        fg = lambda: (c.get("/api/ingame").get("session") or {}).get("fg") or {}
+        n = len(elf.orders)
+        g.say(1, 1, v[3], list(v[4:14]), width=1920, height=1080, fg=(3, 2, 1, 0, 60, 0, 2, 60, 0))
+        until(lambda: fg().get("why") == "ingame.fg_why_after_close", "the pack is said to be made after the game")
+        if back:
+            g.say(2, 1, v[3], list(v[4:14]), width=1920, height=1080, fg=(2, 0, 2, 599, 60, 0, 2, 180, 0))
+            until(lambda: fg().get("state") == "on", "running again")
+        g.close()
+        until(lambda: "session" not in c.get("/api/ingame"), "the game is gone")
+        if back:
+            time.sleep(1.5)
+            check(len(elf.orders) == n, "nothing is made for a game that found its pack")
+        else:
+            until(lambda: os.path.exists(small), "the pack for the game's own size")
+            check(elf.orders[-1]["size"] == (1920, 1080) and len(elf.orders) == n + 1, "made once, after the game")
     text = open(os.path.join(con.cfg, "ps5-tools.log"), errors="replace").read()
     check(sha(full) not in text and "Lossless.dll" not in text and "lsfg-vk" not in text, "nothing about the files in the log")
 

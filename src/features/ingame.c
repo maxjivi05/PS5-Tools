@@ -788,6 +788,8 @@ static void plan_pack(session *s, const ig_outbox *is)
 {
     uint32_t model = is->settings.fg_model;
     int needed = is->fg_state == IG_FG_REFUSED && is->fg_why == IG_FG_NO_PACK && is->width && is->height && model < IG_MODEL_COUNT;
+    if (is->fg_state == IG_FG_ON)
+        s->make_w = 0;
     if (!needed || (s->make_w == is->width && s->make_h == is->height && s->make_model == model) || !lossless_convert_can(g_models[model]))
         return;
     s->make_w = is->width;
