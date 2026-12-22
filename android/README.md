@@ -32,7 +32,7 @@ The node pauses when the phone has no network and resumes (new control session, 
 
 **Jailbreak** shows for a console that answers discovery, awake or in rest mode, with neither port 8090 nor 9021 open. It runs by itself only on a paired console with firmware 3.00 to 13.60; the range is read at build time from `METHODS` in `tools/gen_launcher.py`, without the experimental methods. An unpaired console gets a short explanation, and firmware 14.00 and later is sent to the tile on the console.
 
-`JailbreakRun` holds the steps and has no Android code; `ConsolePilot` does the network, video and controller work:
+`JailbreakRun` holds the steps, `ScreenMatch`, `Png` and `YuvPicture` the picture check. They and `Jailbreak`, `Power` and `NativeButton` use no Android code, so another JVM app can compile them. `ConsolePilot` does the network, video and controller work on Android:
 
 1. In rest mode, wake the console and wait 20 seconds: one that was rested while jailbroken comes back by itself.
 2. Open a silent 720p Remote Play stream into an `ImageReader`. If nobody is signed in, ask, send the rest command, wake the console and connect again.

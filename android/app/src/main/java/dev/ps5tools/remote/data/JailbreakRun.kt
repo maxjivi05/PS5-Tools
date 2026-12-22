@@ -125,7 +125,7 @@ class JailbreakRun(private val port: JailbreakPort, private val onStage: (Jailbr
                     wake()
                     port.sleep(WAKE_SETTLE_MS)
                 }
-                RemotePlay.inUse(reason) -> fail(JailbreakFailure.IN_USE)
+                StreamReason.inUse(reason) -> fail(JailbreakFailure.IN_USE)
                 reason == "login_pin" -> fail(JailbreakFailure.LOGIN_PIN)
                 reason == "decoder" -> fail(JailbreakFailure.NO_DECODER)
                 ++tries >= CONNECT_TRIES -> fail(JailbreakFailure.NO_STREAM)

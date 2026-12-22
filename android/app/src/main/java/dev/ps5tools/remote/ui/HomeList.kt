@@ -1,7 +1,8 @@
 package dev.ps5tools.remote.ui
 
-import dev.ps5tools.remote.data.Firmware
+import dev.ps5tools.remote.BuildConfig
 import dev.ps5tools.remote.data.Jailbreak
+import dev.ps5tools.remote.data.JailbreakRange
 import dev.ps5tools.remote.data.LanState
 import dev.ps5tools.remote.data.PeerProbe
 import dev.ps5tools.remote.data.RoutePlanner
@@ -22,6 +23,8 @@ data class HomeEntry(
 )
 
 object HomeList {
+    val jailbreakRange = JailbreakRange(BuildConfig.JAILBREAK_MIN, BuildConfig.JAILBREAK_MAX, BuildConfig.JAILBREAK_KNOWN_MAX)
+
     fun build(saved: List<SavedConsole>, rows: List<NetworkRow>, peers: List<Peer>, probes: List<PeerProbe>, resting: Set<String> = emptySet(), checking: Boolean = false): List<HomeEntry> {
         val usedRows = mutableSetOf<String>()
         val usedPeers = mutableSetOf<String>()
@@ -68,5 +71,5 @@ object HomeList {
     }
 
     private fun jailbreak(row: NetworkRow, saved: SavedConsole?): Jailbreak =
-        if (row.busy || row.done || row.console.jailbroken) Jailbreak.NONE else Firmware.jailbreak(row.console.ddp?.firmware, saved?.rp != null)
+        if (row.busy || row.done || row.console.jailbroken) Jailbreak.NONE else jailbreakRange.offer(row.console.ddp?.firmware, saved?.rp != null)
 }

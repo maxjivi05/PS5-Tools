@@ -1,6 +1,6 @@
 package dev.ps5tools.remote.data
 
-import dev.ps5tools.remote.BuildConfig
+import dev.ps5tools.remote.ui.HomeList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -8,7 +8,7 @@ import org.junit.Test
 class JailbreakTest {
     @Test
     fun rangeComesFromTheLauncher() {
-        assertEquals(listOf(300, 1360, 1410), listOf(BuildConfig.JAILBREAK_MIN, BuildConfig.JAILBREAK_MAX, BuildConfig.JAILBREAK_KNOWN_MAX))
+        assertEquals(JailbreakRange(300, 1360, 1410), HomeList.jailbreakRange)
     }
 
     @Test
@@ -21,10 +21,11 @@ class JailbreakTest {
 
     @Test
     fun onlyPairedConsolesInRangeAreAutomatic() {
-        assertEquals(Jailbreak.READY, Firmware.jailbreak(300, true))
-        assertEquals(Jailbreak.READY, Firmware.jailbreak(1360, true))
-        assertEquals(Jailbreak.MANUAL, Firmware.jailbreak(1400, true))
-        assertEquals(Jailbreak.FIRST_TIME, Firmware.jailbreak(1320, false))
-        for (none in listOf(null, 250, 1420)) assertEquals(Jailbreak.NONE, Firmware.jailbreak(none, true))
+        val range = JailbreakRange(300, 1360, 1410)
+        assertEquals(Jailbreak.READY, range.offer(300, true))
+        assertEquals(Jailbreak.READY, range.offer(1360, true))
+        assertEquals(Jailbreak.MANUAL, range.offer(1400, true))
+        assertEquals(Jailbreak.FIRST_TIME, range.offer(1320, false))
+        for (none in listOf(null, 250, 1420)) assertEquals(Jailbreak.NONE, range.offer(none, true))
     }
 }

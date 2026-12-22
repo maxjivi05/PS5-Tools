@@ -9,7 +9,7 @@ import dev.ps5tools.remote.App
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.ConsoleProbe
 import dev.ps5tools.remote.data.LosslessState
-import dev.ps5tools.remote.data.RemotePlay
+import dev.ps5tools.remote.data.StreamReason
 import dev.ps5tools.remote.play.FeedbackMix
 import dev.ps5tools.remote.play.FeedbackOutput
 import dev.ps5tools.remote.play.FrameGenerator
@@ -281,7 +281,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         fun failureOf(reason: String?): Int = when {
             reason == null -> R.string.play_failed
             reason == "decoder" -> R.string.play_decoder
-            RemotePlay.inUse(reason) -> R.string.pair_in_use
+            StreamReason.inUse(reason) -> R.string.pair_in_use
             else -> R.string.play_failed
         }
     }

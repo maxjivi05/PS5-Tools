@@ -1,6 +1,5 @@
 package dev.ps5tools.remote.play
 
-import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.media.Image
 import android.media.ImageReader
@@ -29,7 +28,7 @@ class ConsolePilot(
     icon: ByteArray,
     private val askRest: suspend () -> Unit,
 ) : JailbreakPort {
-    private val match = ScreenMatch(decode(icon))
+    private val match = ScreenMatch(Png.decode(icon))
     private val wanted = AtomicReference<CompletableDeferred<Screen?>?>(null)
     private var thread: HandlerThread? = null
     private var reader: ImageReader? = null
@@ -103,8 +102,16 @@ class ConsolePilot(
 
     private fun onFrame(source: ImageReader) {
         source.acquireLatestImage()?.use { image ->
-            wanted.getAndSet(null)?.complete(match.read(YuvPicture.of(image)))
+            wanted.getAndSet(null)?.complete(match.read(picture(image)))
         }
+    }
+
+    private fun picture(image: Image): Picture {
+        val crop = image.cropRect
+        val (y, u, v) = image.planes.map { plane ->
+            YuvPlane(ByteArray(plane.buffer.remaining()).also(plane.buffer::get), plane.rowStride, plane.pixelStride)
+        }
+        return YuvPicture.of(crop.left, crop.top, crop.width(), crop.height(), y, u, v)
     }
 
     private companion object {
@@ -116,42 +123,5 @@ class ConsolePilot(
         const val FRAMES = 3
         const val FRAME_MS = 2_000L
         const val PORT_MS = 2_000
-
-        fun decode(png: ByteArray): Picture {
-            val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size)
-            val rgb = IntArray(bitmap.width * bitmap.height)
-            bitmap.getPixels(rgb, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-            return Picture(bitmap.width, bitmap.height, rgb)
-        }
-    }
-}
-
-class YuvPlane(val bytes: ByteArray, val rowStride: Int, val pixelStride: Int) {
-    fun at(x: Int, y: Int): Int = bytes[y * rowStride + x * pixelStride].toInt() and 0xff
-}
-
-object YuvPicture {
-    fun of(image: Image): Picture {
-        val crop = image.cropRect
-        val (y, u, v) = image.planes.map { plane ->
-            YuvPlane(ByteArray(plane.buffer.remaining()).also(plane.buffer::get), plane.rowStride, plane.pixelStride)
-        }
-        return of(crop.left, crop.top, crop.width(), crop.height(), y, u, v)
-    }
-
-    fun of(left: Int, top: Int, width: Int, height: Int, y: YuvPlane, u: YuvPlane, v: YuvPlane): Picture {
-        val rgb = IntArray(width * height)
-        for (row in 0 until height) for (column in 0 until width) {
-            val px = left + column
-            val py = top + row
-            val l = 298 * (y.at(px, py) - 16)
-            val cb = u.at(px / 2, py / 2) - 128
-            val cr = v.at(px / 2, py / 2) - 128
-            val r = (l + 459 * cr + 128 shr 8).coerceIn(0, 255)
-            val g = (l - 55 * cb - 136 * cr + 128 shr 8).coerceIn(0, 255)
-            val b = (l + 541 * cb + 128 shr 8).coerceIn(0, 255)
-            rgb[row * width + column] = r shl 16 or (g shl 8) or b
-        }
-        return Picture(width, height, rgb)
     }
 }

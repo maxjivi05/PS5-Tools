@@ -12,8 +12,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
-enum class Power { AWAKE, REST, UNREACHABLE }
-
 @Serializable
 data class PairReply(
     val ok: Boolean = false,
@@ -49,8 +47,6 @@ object RemotePlay {
         reply.standby -> Power.REST
         else -> Power.AWAKE
     }
-
-    fun inUse(reason: String): Boolean = reason.endsWith("8b10", ignoreCase = true)
 
     suspend fun probe(host: String, timeoutMs: Int = PROBE_MS): DdpReply? = withContext(Dispatchers.IO) {
         try {
