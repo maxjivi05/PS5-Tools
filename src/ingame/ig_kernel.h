@@ -7,6 +7,8 @@
 #define IG_PROCS_MAX 2048
 #define IG_MODULES_MAX 512
 #define IG_DEPTH_MAX 4096
+#define IG_GAPS_MAX 64
+#define IG_GAP_ALIGN 0x200000ull
 #define IG_SYMBOLS_MAX (8u << 20)
 #define IG_SECTIONS 4
 
@@ -46,6 +48,7 @@ int ig_kernel_ptr(uint64_t p);
 int ig_kernel_proc(const ig_kernel *k, uint64_t all, int pid, uint64_t *proc);
 int ig_kernel_survey(const ig_kernel *k, uint64_t proc, ig_section sections[IG_SECTIONS], ig_symbol *symbols, int count);
 int ig_kernel_entry(const ig_kernel *k, uint64_t proc, uint64_t at, uint64_t bytes, ig_entry *out);
+uint64_t ig_kernel_gap(const ig_kernel *k, uint64_t proc, uint64_t from, uint64_t limit, uint64_t bytes);
 int ig_kernel_pages(const ig_kernel *k, uint64_t proc, ig_pages *out);
 int ig_kernel_translate(const ig_kernel *k, const ig_pages *p, uint64_t at, uint64_t *kaddr, size_t *room);
 

@@ -141,9 +141,9 @@ static int game_protection(void *ctx, uint64_t at, size_t bytes)
     return at < number(g->pid, "data") + number(g->pid, "data_bytes") ? 3 : -1;
 }
 
-static int game_vacant(void *ctx, uint64_t at, size_t bytes)
+static uint64_t game_vacant(void *ctx, uint64_t from, uint64_t limit, size_t bytes)
 {
-    return bytes && game_protection(ctx, at, IG_PAGE) < 0;
+    return bytes && bytes <= limit && from <= limit - bytes && game_protection(ctx, from, IG_PAGE) < 0 ? from : 0;
 }
 
 static int game_protect(void *ctx, uint64_t at, size_t bytes, int prot)

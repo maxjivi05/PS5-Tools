@@ -277,6 +277,11 @@ static void test_entries(void)
     CHECK(ig_kernel_entry(&K, proc_at(2), 0x408000, 0xf8001, &e) == 1 && e.start == 0x500000);
     CHECK(ig_kernel_entry(&K, proc_at(2), 0x700000, 0x8000, &e) == 0 && ig_kernel_entry(&K, proc_at(2), 0x100000, 0x8000, &e) == 0);
     CHECK(ig_kernel_entry(&K, proc_at(2), ~0ull, 0x8000, &e) == -1 && ig_kernel_entry(&K, 0, 0x400000, 1, &e) == -1 && !g_wild);
+    CHECK(ig_kernel_gap(&K, proc_at(2), 0x100000, 0x10000000, 0x8000) == 0x100000);
+    CHECK(ig_kernel_gap(&K, proc_at(2), 0x400000, 0x10000000, 0x8000) == 0x600000 + 0x200000);
+    CHECK(ig_kernel_gap(&K, proc_at(2), 0x408000, 0x10000000, 0xf8000) == 0x408000);
+    CHECK(ig_kernel_gap(&K, proc_at(2), 0x400000, 0x607000, 0x8000) == 0 && ig_kernel_gap(&K, proc_at(2), 0x100000, 0x104000, 0x8000) == 0);
+    CHECK(ig_kernel_gap(&K, proc_at(2), 0, 0x10000000, 0x8000) == 0 && ig_kernel_gap(&K, 0, 0x400000, 0x10000000, 0x8000) == 0 && !g_wild);
     const uint64_t pointers[] = {proc_at(2) + SPACE_AT, SPACE + ROOT_AT, node_at(0) + 0x10};
     for (size_t p = 0; p < 3; p++)
         for (size_t i = 0; i < BADS; i++) {

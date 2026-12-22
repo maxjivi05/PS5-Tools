@@ -36,7 +36,7 @@ typedef struct {
     int (*ready)(void *ctx);
     void (*release)(void *ctx);
     int (*protection)(void *ctx, uint64_t at, size_t bytes);
-    int (*vacant)(void *ctx, uint64_t at, size_t bytes);
+    uint64_t (*vacant)(void *ctx, uint64_t from, uint64_t limit, size_t bytes);
     int (*protect)(void *ctx, uint64_t at, size_t bytes, int prot);
     int64_t (*now_us)(void *ctx);
     void (*nap)(void *ctx, int us);

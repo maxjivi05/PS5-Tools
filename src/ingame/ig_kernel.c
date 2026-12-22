@@ -227,6 +227,20 @@ int ig_kernel_entry(const ig_kernel *k, uint64_t proc, uint64_t at, uint64_t byt
     return -1;
 }
 
+uint64_t ig_kernel_gap(const ig_kernel *k, uint64_t proc, uint64_t from, uint64_t limit, uint64_t bytes)
+{
+    for (int i = 0; i < IG_GAPS_MAX && from && bytes <= limit && from <= limit - bytes; i++) {
+        ig_entry e;
+        int rc = ig_kernel_entry(k, proc, from, bytes, &e);
+        if (rc == 0)
+            return from;
+        if (rc < 0 || e.end <= from || e.end > limit)
+            return 0;
+        from = (e.end + IG_GAP_ALIGN - 1) & ~(IG_GAP_ALIGN - 1);
+    }
+    return 0;
+}
+
 int ig_kernel_pages(const ig_kernel *k, uint64_t proc, ig_pages *out)
 {
     uint64_t space = 0, tables = 0, root = 0;

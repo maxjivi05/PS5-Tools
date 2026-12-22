@@ -437,19 +437,19 @@ static int box_protect(void *ctx, uint64_t at, size_t bytes, int prot)
     return t == FAIL_AFTER ? -1 : 0;
 }
 
-static int box_vacant(void *ctx, uint64_t at, size_t bytes)
+static uint64_t box_vacant(void *ctx, uint64_t from, uint64_t limit, size_t bytes)
 {
     (void)ctx;
-    CHECK(g.held);
+    CHECK(g.held && from + bytes <= limit);
     if (trip() == FAIL_BEFORE)
         return 0;
-    for (uint64_t end = at + bytes; at < end; at += IG_PAGE) {
+    for (uint64_t at = from, end = from + bytes; at < end; at += IG_PAGE) {
         uint64_t start, stop;
         int prot;
         if (entry_of(at, &start, &stop, &prot) == 0)
             return 0;
     }
-    return 1;
+    return from;
 }
 
 static int64_t box_now(void *ctx)

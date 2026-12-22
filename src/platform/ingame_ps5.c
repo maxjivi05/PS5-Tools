@@ -379,12 +379,11 @@ static int game_protection(void *ctx, uint64_t at, size_t bytes)
     return prot;
 }
 
-static int game_vacant(void *ctx, uint64_t at, size_t bytes)
+static uint64_t game_vacant(void *ctx, uint64_t from, uint64_t limit, size_t bytes)
 {
     const ig_kernel k = kernel();
-    ig_entry e;
     uint64_t proc = game_ready(ctx) ? proc_of(ctx) : 0;
-    return proc && ig_kernel_entry(&k, proc, at, bytes, &e) == 0;
+    return proc ? ig_kernel_gap(&k, proc, from, limit, bytes) : 0;
 }
 
 static int game_protect(void *ctx, uint64_t at, size_t bytes, int prot)

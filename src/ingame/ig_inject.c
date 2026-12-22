@@ -50,6 +50,7 @@ static const import g_imports[] = {
 static const ig_wish g_helpers[] = {{"libkernel.sprx", "sceKernelMunmap", 0}, {"libkernel.sprx", "sceKernelUsleep", 0}};
 
 static const uint64_t g_places[] = {0x6d40000000ull, 0x8740000000ull, 0xa340000000ull, 0x5940000000ull};
+#define PLACES_END 0xfc00000000ull
 
 typedef struct {
     const ig_ops *ops;
@@ -327,9 +328,10 @@ static int find_place(work *w)
     l->base = 0;
     l->code_bytes = page_up(l->head.code_bytes);
     l->data_bytes = page_up(l->head.data_end) - l->head.data_at + IG_PAGE;
-    for (size_t i = 0; i < sizeof(g_places) / sizeof(g_places[0]) && !l->base; i++)
-        if (w->ops->vacant(w->ops->ctx, g_places[i] - IG_PAGE, l->head.data_at + l->data_bytes + 2 * IG_PAGE))
-            l->base = g_places[i];
+    for (size_t i = 0; i < sizeof(g_places) / sizeof(g_places[0]) && !l->base; i++) {
+        uint64_t at = w->ops->vacant(w->ops->ctx, g_places[i] - IG_PAGE, PLACES_END, l->head.data_at + l->data_bytes + 2 * IG_PAGE);
+        l->base = at ? at + IG_PAGE : 0;
+    }
     l->gate = l->base + page_up(l->head.data_end);
     note(w, "; place for the module %#llx, %llu KB", (unsigned long long)l->base, (unsigned long long)(l->code_bytes + l->data_bytes) >> 10);
     if (l->base)
