@@ -12,8 +12,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
-enum class Power { AWAKE, REST, UNREACHABLE }
-
 @Serializable
 data class PairReply(
     val ok: Boolean = false,

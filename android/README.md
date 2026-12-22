@@ -28,6 +28,19 @@ When a console is opened, the app tries its LAN address first and uses the tailn
 
 The node pauses when the phone has no network and resumes (new control session, new paths) when a network comes back or changes. Turning remote access off stops the node and keeps the sign-in. **Sign out** stops it and deletes the keys in `files/tailnet`; the old machine stays listed in the Tailscale admin console until it is removed there.
 
+## One-tap jailbreak
+
+**Jailbreak** shows for a console that answers discovery, awake or in rest mode, with neither port 8090 nor 9021 open. It runs by itself only on a paired console with firmware 3.00 to 13.60; the range is read at build time from `METHODS` in `tools/gen_launcher.py`, without the experimental methods. An unpaired console gets a short explanation, and firmware 14.00 and later is sent to the tile on the console.
+
+`JailbreakRun` holds the steps, `ScreenMatch`, `Png` and `YuvPicture` the picture check. They and `Jailbreak`, `Power` and `NativeButton` use no Android code, so another JVM app can compile them. `ConsolePilot` does the network, video and controller work on Android:
+
+1. In rest mode, wake the console and wait 20 seconds: one that was rested while jailbroken comes back by itself.
+2. Open a silent 720p Remote Play stream into an `ImageReader`. If nobody is signed in, ask, send the rest command, wake the console and connect again.
+3. Hold PS for the home screen, open the Media tab and move along the row until the selected tile looks like `art/icon0.png`.
+4. Press Cross on it, wait for the launcher page with its icon and blue button, press Cross again and wait for port 8090 or 9021.
+
+Cross is only pressed after `ScreenMatch` recognises the tile or the launcher page. The stream is closed at the end, on errors and on cancel. The steps and the picture check have unit tests; the whole run is not yet tested on a console.
+
 ## Frame generation
 
 **Frame generation** in the Remote Play touch control editor offers a target: 60, 90 or 120 frames per second, plus other rates the screen has. It is off by default, only listed on phones with Vulkan 1.3, and needs the user's own Lossless Scaling file: `Lossless.dll` (LSFG 3.1, and LSFG 4 from version 3.3) or `lsfg-vk.dll` 3.3 (LSFG 4). **About > Lossless Scaling file** imports it, checks it as untrusted input and keeps only a private shader cache that is left out of backups. The app never keeps, bundles, logs or uploads the file; on a tap it sends it to a paired console on the same network through `PUT /api/lossless`.

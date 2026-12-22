@@ -192,4 +192,19 @@
     <string name="lossless_imported">Importé</string>
     <string name="lossless_send">Importer aussi sur la PS5</string>
     <string name="lossless_sign_in">Connectez-vous d’abord à PS5-Tools</string>
+    <string name="jailbreak">Jailbreak</string>
+    <string name="jailbreak_continue">Continuer</string>
+    <string name="jailbreak_resting">Passage en mode repos…</string>
+    <string name="jailbreak_finding">Recherche de PS5-Tools…</string>
+    <string name="jailbreak_starting">Ouverture de PS5-Tools…</string>
+    <string name="jailbreak_running">Jailbreak en cours…</string>
+    <string name="jailbreak_first_time">Lancez le jailbreak une fois dans le navigateur de la PS5, puis touchez Installer ici et associez la console. Ensuite, un seul geste suffit.</string>
+    <string name="jailbreak_manual">Avec ce firmware, lancez le jailbreak depuis l’icône PS5-Tools sur la console.</string>
+    <string name="jailbreak_rest_warning">Personne n’est connecté sur la console. Elle va passer en mode repos puis se réveiller. Un jeu en cours sera suspendu.</string>
+    <string name="jailbreak_no_rest">La console n’est pas passée en mode repos. Réessayez.</string>
+    <string name="jailbreak_sign_in">Connectez votre utilisateur sur la console, puis réessayez.</string>
+    <string name="jailbreak_login_pin">La console demande un code de connexion. Connectez-vous sur la console, puis réessayez.</string>
+    <string name="jailbreak_no_tile">L’icône PS5-Tools n’est pas dans l’onglet Médias de la console.</string>
+    <string name="jailbreak_no_page">PS5-Tools n’a pas affiché son bouton de jailbreak.</string>
+    <string name="jailbreak_failed">Le jailbreak n’a pas abouti. Redémarrez la console et réessayez.</string>
 </resources>

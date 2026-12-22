@@ -32,6 +32,10 @@ val webClientId: String = providers.environmentVariable("GDRIVE_WEB_CLIENT_ID").
         ?.firstNotNullOfOrNull { Regex("""^\s*GDRIVE_WEB_CLIENT_ID\s*[:?]?=\s*(\S+)""").find(it)?.groupValues?.get(1) }
     ?: ""
 
+val jailbreakRanges = Regex("""\{"id": "\w+".*"min": ([\d.]+), "max": ([\d.]+)(.*)""").findAll(rootProject.file("../tools/gen_launcher.py").readText())
+    .map { Triple(it.groupValues[1].toBigDecimal().movePointRight(2).toInt(), it.groupValues[2].toBigDecimal().movePointRight(2).toInt(), "experimental" in it.groupValues[3]) }
+    .toList()
+
 val ps5tVersion = rootProject.file("../VERSION").readText().trim()
 val ps5tVersionCode = ps5tVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
@@ -47,6 +51,11 @@ android {
         versionCode = ps5tVersionCode
         versionName = ps5tVersion
         buildConfigField("String", "GDRIVE_WEB_CLIENT_ID", "\"$webClientId\"")
+        jailbreakRanges.filterNot { it.third }.let { stable ->
+            buildConfigField("int", "JAILBREAK_MIN", stable.minOf { it.first }.toString())
+            buildConfigField("int", "JAILBREAK_MAX", stable.maxOf { it.second }.toString())
+        }
+        buildConfigField("int", "JAILBREAK_KNOWN_MAX", jailbreakRanges.maxOf { it.second }.toString())
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }

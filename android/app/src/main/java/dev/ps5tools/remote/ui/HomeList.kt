@@ -1,5 +1,8 @@
 package dev.ps5tools.remote.ui
 
+import dev.ps5tools.remote.BuildConfig
+import dev.ps5tools.remote.data.Jailbreak
+import dev.ps5tools.remote.data.JailbreakRange
 import dev.ps5tools.remote.data.LanState
 import dev.ps5tools.remote.data.PeerProbe
 import dev.ps5tools.remote.data.RoutePlanner
@@ -16,32 +19,38 @@ data class HomeEntry(
     val row: NetworkRow? = null,
     val probe: PeerProbe? = null,
     val version: String? = null,
+    val jailbreak: Jailbreak = Jailbreak.NONE,
 )
 
 object HomeList {
+    val jailbreakRange = JailbreakRange(BuildConfig.JAILBREAK_MIN, BuildConfig.JAILBREAK_MAX, BuildConfig.JAILBREAK_KNOWN_MAX)
+
     fun build(saved: List<SavedConsole>, rows: List<NetworkRow>, peers: List<Peer>, probes: List<PeerProbe>, resting: Set<String> = emptySet(), checking: Boolean = false): List<HomeEntry> {
         val usedRows = mutableSetOf<String>()
         val usedPeers = mutableSetOf<String>()
         val out = mutableListOf<HomeEntry>()
         for (console in saved) {
+            val peer = RoutePlanner.findPeer(console, peers)
             val row = rows.firstOrNull { it.console.ip == console.lanIp && it.console.info != null }
                 ?: rows.firstOrNull { r -> r.console.info?.name?.let { it.isNotBlank() && it.equals(console.name, ignoreCase = true) } == true }
+                ?: rows.firstOrNull { peer?.online != true && it.console.ip == console.lanIp && (it.console.ddp != null || it.console.jailbroken) }
             row?.let { usedRows += it.console.ip }
-            val peer = RoutePlanner.findPeer(console, peers)
             peer?.let { usedPeers += it.ip }
             val reach = when {
-                row != null -> Reach.LOCAL
+                row?.console?.info != null -> Reach.LOCAL
                 peer?.online == true -> Reach.INTERNET
-                console.id in resting -> Reach.REST
+                console.id in resting || row?.console?.asleep == true -> Reach.REST
+                row != null -> Reach.SETUP
                 checking -> Reach.CHECKING
                 else -> Reach.OFFLINE
             }
-            out += HomeEntry("saved-" + console.id, console.name, reach, saved = console, row = row, version = row?.console?.info?.version)
+            out += HomeEntry("saved-" + console.id, console.name, reach, saved = console, row = row, version = row?.console?.info?.version, jailbreak = row?.let { jailbreak(it, console) } ?: Jailbreak.NONE)
         }
+        val savedIps = saved.mapNotNull { it.lanIp }.toSet()
         for (row in rows) {
-            if (row.console.ip in usedRows || row.console.shownState == LanState.NO_LOADER) continue
-            val reach = if (row.console.info != null && !row.busy) Reach.LOCAL else Reach.SETUP
-            out += HomeEntry("lan-" + row.console.ip, row.console.label, reach, row = row, version = row.console.info?.version)
+            val plain = row.console.shownState == LanState.NO_LOADER
+            if (row.console.ip in usedRows || (plain && (row.console.ip in savedIps || jailbreak(row, null) == Jailbreak.NONE))) continue
+            out += lan(row, null)
         }
         val consolesByIp = probes.filter { it.isConsole }.associateBy { it.ip }
         for (peer in peers) {
@@ -51,4 +60,16 @@ object HomeList {
         }
         return out.sortedBy { it.reach.ordinal }
     }
+
+    fun lan(row: NetworkRow, saved: SavedConsole?): HomeEntry {
+        val reach = when {
+            row.console.info != null && !row.busy -> Reach.LOCAL
+            row.console.asleep && !row.busy -> Reach.REST
+            else -> Reach.SETUP
+        }
+        return HomeEntry("lan-" + row.console.ip, row.console.label, reach, saved = saved, row = row, version = row.console.info?.version, jailbreak = jailbreak(row, saved))
+    }
+
+    private fun jailbreak(row: NetworkRow, saved: SavedConsole?): Jailbreak =
+        if (row.busy || row.done || row.console.jailbroken) Jailbreak.NONE else jailbreakRange.offer(row.console.ddp?.firmware, saved?.rp != null)
 }

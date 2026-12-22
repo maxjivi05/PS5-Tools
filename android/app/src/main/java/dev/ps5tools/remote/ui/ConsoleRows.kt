@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.InstallStep
+import dev.ps5tools.remote.data.Jailbreak
 import dev.ps5tools.remote.data.LanState
 import dev.ps5tools.remote.data.PayloadManager
 
@@ -139,7 +140,7 @@ fun networkRowDetail(row: NetworkRow, bundled: String?): String {
     }
 }
 
-private enum class RowAction { NONE, INSTALL, UPDATE, OPEN, PROGRESS, WAKE }
+private enum class RowAction { NONE, INSTALL, UPDATE, OPEN, PROGRESS, WAKE, JAILBREAK }
 
 @Composable
 private fun reachColor(reach: Reach): Color {
@@ -163,9 +164,8 @@ private fun reachLabel(reach: Reach): Int = when (reach) {
 }
 
 @Composable
-fun NetworkConsoleRow(row: NetworkRow, bundled: String?, modifier: Modifier, onInstall: () -> Unit, onOpen: () -> Unit) {
-    val reach = if (row.console.info != null && !row.busy) Reach.LOCAL else Reach.SETUP
-    ConsoleCard(HomeEntry("lan-" + row.console.ip, row.console.label, reach, row = row), bundled, modifier, onOpen = onOpen, onInstall = onInstall)
+fun NetworkConsoleRow(entry: HomeEntry, bundled: String?, modifier: Modifier, onInstall: () -> Unit, onOpen: () -> Unit, onJailbreak: () -> Unit) {
+    ConsoleCard(entry, bundled, modifier, onOpen = onOpen, onInstall = onInstall, onJailbreak = onJailbreak)
 }
 
 @Composable
@@ -178,12 +178,15 @@ fun ConsoleCard(
     onInstall: () -> Unit = {},
     onLongPress: (() -> Unit)? = null,
     onWake: (() -> Unit)? = null,
+    onJailbreak: () -> Unit = {},
 ) {
     val row = entry.row
     val console = row?.console
     val failed = row?.error != null && row.step == null
+    val asleep = console?.asleep == true
     val action = when {
-        row == null && onWake != null && (entry.reach == Reach.REST || entry.reach == Reach.OFFLINE) -> RowAction.WAKE
+        entry.jailbreak == Jailbreak.READY || (entry.jailbreak != Jailbreak.NONE && (!asleep || onWake == null)) -> RowAction.JAILBREAK
+        (row == null || asleep) && onWake != null && (entry.reach == Reach.REST || entry.reach == Reach.OFFLINE) -> RowAction.WAKE
         row == null -> if (entry.reach == Reach.OFFLINE || entry.reach == Reach.REST || entry.reach == Reach.CHECKING) RowAction.NONE else RowAction.OPEN
         row.busy || row.done -> RowAction.PROGRESS
         console?.shownState == LanState.OUTDATED -> RowAction.UPDATE
@@ -192,6 +195,7 @@ fun ConsoleCard(
         else -> RowAction.NONE
     }
     val detail = when {
+        row != null && asleep -> row.console.ip
         row != null -> networkRowDetail(row, bundled).let { if (console != null && console.label != console.ip) stringResource(R.string.peer_line, console.ip, it) else it }
         entry.reach == Reach.INTERNET -> entry.saved?.tailnetIp ?: entry.probe?.ip.orEmpty()
         else -> listOfNotNull(entry.saved?.lanIp, entry.saved?.tailnetIp).joinToString(" · ")
@@ -207,6 +211,7 @@ fun ConsoleCard(
         RowAction.OPEN -> onOpen
         RowAction.INSTALL, RowAction.UPDATE -> install
         RowAction.WAKE -> onWake
+        RowAction.JAILBREAK -> onJailbreak
         else -> null
     }
     RowCard(
@@ -275,6 +280,7 @@ fun ConsoleCard(
                             }
                             RowAction.UPDATE -> PressButton(onClick = install) { Text(stringResource(R.string.lan_update)) }
                             RowAction.INSTALL -> PressButton(onClick = install) { Text(stringResource(R.string.lan_install)) }
+                            RowAction.JAILBREAK -> PressButton(onClick = onJailbreak) { Text(stringResource(R.string.jailbreak)) }
                             RowAction.WAKE -> FilledTonalButton(onClick = { onWake?.invoke() }) {
                                 Icon(painterResource(R.drawable.ic_power), contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))

@@ -265,4 +265,19 @@
     <string name="lossless_sign_in">Sign in to PS5-Tools first</string>
     <string name="lossless_models" translatable="false">LSFG 3.1 · LSFG 4</string>
     <string name="lossless_lsfg4" translatable="false">LSFG 4</string>
+    <string name="jailbreak">Jailbreak</string>
+    <string name="jailbreak_continue">Continue</string>
+    <string name="jailbreak_resting">Going to rest mode…</string>
+    <string name="jailbreak_finding">Looking for PS5-Tools…</string>
+    <string name="jailbreak_starting">Opening PS5-Tools…</string>
+    <string name="jailbreak_running">Jailbreaking…</string>
+    <string name="jailbreak_first_time">Run the jailbreak once in the PS5 browser, then tap Install here and pair the console. After that, one tap is enough.</string>
+    <string name="jailbreak_manual">On this firmware, start the jailbreak from the PS5-Tools tile on the console.</string>
+    <string name="jailbreak_rest_warning">No one is signed in on the console. It will go to rest mode and wake again. A running game is suspended.</string>
+    <string name="jailbreak_no_rest">The console didn’t go to rest mode. Try again.</string>
+    <string name="jailbreak_sign_in">Sign in to your user on the console, then try again.</string>
+    <string name="jailbreak_login_pin">The console asks for a login passcode. Sign in on the console, then try again.</string>
+    <string name="jailbreak_no_tile">The PS5-Tools tile isn’t on the Media tab of the console.</string>
+    <string name="jailbreak_no_page">The PS5-Tools tile didn’t show its Jailbreak button.</string>
+    <string name="jailbreak_failed">The jailbreak didn’t finish. Restart the console and try again.</string>
 </resources>

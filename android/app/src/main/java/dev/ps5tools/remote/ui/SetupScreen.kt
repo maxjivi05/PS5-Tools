@@ -79,6 +79,8 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val bundled by vm.bundled.collectAsStateWithLifecycle()
+    val consoles by vm.consoles.collectAsStateWithLifecycle()
+    val link by vm.link.collectAsStateWithLifecycle()
     val row = rows.firstOrNull { it.console.ip == target }
     val finish: (String?) -> Unit = { id ->
         vm.finishSetup()
@@ -120,7 +122,7 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
                 when (shown) {
                     PAGE_WELCOME -> WelcomePage(onStart = { page = PAGE_FIND })
                     PAGE_FIND -> FindPage(
-                        rows = rows,
+                        entries = rows.map { r -> HomeList.lan(r, consoles.firstOrNull { it.lanIp == r.console.ip }) },
                         scan = scan,
                         bundled = bundled,
                         onScan = { vm.scan() },
@@ -132,6 +134,7 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
                             vm.install(ip, open = false)
                         },
                         onOpen = { vm.openLan(it) },
+                        onJailbreak = { vm.jailbreak(it) },
                     )
                     else -> InstallPage(
                         row = row,
@@ -143,6 +146,8 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
             }
         }
     }
+
+    LinkHost(link, onDismiss = vm::dismissLink, onConfirm = vm::confirmLink)
 
     if (adding) {
         AddConsoleDialog(vm, onDone = { id ->
@@ -222,30 +227,31 @@ private fun WelcomePage(onStart: () -> Unit) {
 
 @Composable
 private fun FindPage(
-    rows: List<NetworkRow>,
+    entries: List<HomeEntry>,
     scan: NetworkScan,
     bundled: String?,
     onScan: () -> Unit,
     onAdd: () -> Unit,
     onInstall: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onJailbreak: (HomeEntry) -> Unit,
 ) {
     val title = when {
         scan.noWifi -> stringResource(R.string.lan_no_wifi)
-        rows.isNotEmpty() -> stringResource(R.string.setup_find_found)
+        entries.isNotEmpty() -> stringResource(R.string.setup_find_found)
         scan.scanning || !scan.scanned -> stringResource(R.string.setup_find_scanning)
         else -> stringResource(R.string.lan_empty)
     }
     val idle = !scan.scanning && scan.scanned
-    val radar by animateDpAsState(if (rows.isEmpty()) 240.dp else 148.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "radar-size")
+    val radar by animateDpAsState(if (entries.isEmpty()) 240.dp else 148.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "radar-size")
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
-        ScanRadar(active = scan.scanning, found = rows.map { it.console.ip }, modifier = Modifier.size(radar).rise(0))
+        ScanRadar(active = scan.scanning, found = entries.mapNotNull { it.row?.console?.ip }, modifier = Modifier.size(radar).rise(0))
         Spacer(Modifier.height(20.dp))
         SwapText(title, Modifier.padding(horizontal = 28.dp).rise(1)) {
             Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         }
-        AnimatedVisibility(visible = idle && rows.isEmpty() && !scan.noWifi, enter = fadeIn(tween(300)), exit = fadeOut(tween(150))) {
+        AnimatedVisibility(visible = idle && entries.isEmpty() && !scan.noWifi, enter = fadeIn(tween(300)), exit = fadeOut(tween(150))) {
             Text(
                 stringResource(R.string.setup_find_hint),
                 style = MaterialTheme.typography.bodyLarge,
@@ -256,13 +262,14 @@ private fun FindPage(
         }
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(rows, key = { it.console.ip }) { row ->
+            items(entries, key = { it.key }) { entry ->
                 NetworkConsoleRow(
-                    row = row,
+                    entry = entry,
                     bundled = bundled,
                     modifier = Modifier.animateItem(fadeInSpec = tween(320), placementSpec = spring(dampingRatio = 0.8f, stiffness = 300f)),
-                    onInstall = { onInstall(row.console.ip) },
-                    onOpen = { onOpen(row.console.ip) },
+                    onInstall = { entry.row?.let { onInstall(it.console.ip) } },
+                    onOpen = { entry.row?.let { onOpen(it.console.ip) } },
+                    onJailbreak = { onJailbreak(entry) },
                 )
             }
         }

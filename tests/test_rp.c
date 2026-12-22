@@ -331,6 +331,48 @@ static int late_listener(void)
     return s;
 }
 
+typedef struct {
+    int refuse;
+    uint8_t message[8];
+} rest_console;
+
+static void *serve_rest(void *arg)
+{
+    rest_console *r = arg;
+    static const char ok[] = "HTTP/1.1 200 OK\r\nRP-Nonce: AgAAAAAAAAAAAAAAAAAAAA==\r\n\r\n";
+    static const char busy[] = "HTTP/1.1 403 Forbidden\r\nRP-Application-Reason: 80108b10\r\n\r\n";
+    char req[2048];
+    int s = late_listener();
+    if (s < 0)
+        return NULL;
+    for (int i = 0; i < (r->refuse ? 1 : 2); i++) {
+        int c = accept(s, NULL, NULL);
+        if (c < 0)
+            break;
+        const char *reply = r->refuse ? busy : ok;
+        if (recv(c, req, sizeof(req), 0) > 0 && send(c, reply, strlen(reply), MSG_NOSIGNAL) > 0 && i == 1)
+            (void)!recv(c, r->message, sizeof(r->message), MSG_WAITALL);
+        close(c);
+    }
+    close(s);
+    return NULL;
+}
+
+static void test_rest(void)
+{
+    static const uint8_t key[16] = {1}, want[8] = {0, 0, 0, 0, 0, 0x50, 0, 0};
+    for (int refuse = 0; refuse < 2; refuse++) {
+        rest_console r = {.refuse = refuse};
+        char why[16];
+        pthread_t t;
+        CHECK(pthread_create(&t, NULL, serve_rest, &r) == 0);
+        usleep(200000);
+        int rc = rp_rest("127.0.0.77", key, key, why);
+        pthread_join(t, NULL);
+        CHECK(refuse ? rc == RP_E_REFUSED && strcmp(why, "80108b10") == 0 : rc == RP_OK && memcmp(r.message, want, 8) == 0);
+    }
+}
+
 static void *reopen_port(void *arg)
 {
     static const char ok[] = "HTTP/1.1 200 OK\r\nRP-Version: 1.0\r\n\r\n";
@@ -374,6 +416,7 @@ int main(void)
     test_ddp();
     test_regist();
     test_ctrl_port_reopens();
+    test_rest();
     printf("rp tests: %s\n", fails ? "FAILED" : "passed");
     return fails ? 1 : 0;
 }

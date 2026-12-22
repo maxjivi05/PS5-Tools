@@ -174,6 +174,11 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
 - Orbit Store downloads show up as notifications with progress.
 - Puts a paired console into rest mode at home, and wakes it again.
+- **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with
+  Remote Play, finds the tile, starts the jailbreak and then installs or opens PS5-Tools. If nobody is signed in on the
+  console, it asks first, then puts it into rest mode and wakes it. This is new and not yet tested on a console from
+  start to finish.
+- On firmware 14.00 and later the app never starts the jailbreak. Use the tile on the console.
 
 ## Everywhere
 

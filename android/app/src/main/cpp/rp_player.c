@@ -246,7 +246,7 @@ static int unhex(JNIEnv *env, jstring s, uint8_t out[16])
 }
 
 JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
-                                                                                  jint width, jint height, jint fps, jint kbps, jint codec, jint mtu,
+                                                                                  jint width, jint height, jint fps, jint kbps, jint codec, jint mtu, jboolean sound,
                                                                                   jobject surface, jobject listener, jobjectArray reasonOut)
 {
     (void)cls;
@@ -268,7 +268,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(
     char reason[32] = "bad_key";
     if (h && p->window && p->on_state && unhex(env, regist, rk) == 0 && unhex(env, rpKey, mk) == 0 && start_video(p) == 0) {
         rp_stream_cfg cfg = {width, height, fps, kbps, codec, mtu};
-        rp_stream_cb cb = {p, on_video, on_audio, on_state, on_rumble, on_triggers, on_haptics};
+        rp_stream_cb cb = {p, on_video, sound ? on_audio : NULL, on_state, on_rumble, on_triggers, on_haptics};
         reason[0] = 0;
         p->stream = rp_stream_open(h, rk, mk, &cfg, &cb, reason);
     } else if (h && p->window) {

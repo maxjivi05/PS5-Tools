@@ -7,6 +7,18 @@ import dev.ps5tools.remote.App
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.Addresses
 import dev.ps5tools.remote.data.ConsoleProbe
+import dev.ps5tools.remote.data.DdpReply
+import dev.ps5tools.remote.data.Jailbreak
+import dev.ps5tools.remote.data.JailbreakFailure
+import dev.ps5tools.remote.data.JailbreakResult
+import dev.ps5tools.remote.data.JailbreakRun
+import dev.ps5tools.remote.data.JailbreakStage
+import dev.ps5tools.remote.data.Loader
+import dev.ps5tools.remote.data.reachable
+import dev.ps5tools.remote.play.ConsolePilot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import dev.ps5tools.remote.data.InstallResult
 import dev.ps5tools.remote.data.InstallStep
 import dev.ps5tools.remote.data.Installer
@@ -77,9 +89,9 @@ data class NetworkRow(
         }
 }
 
-enum class LinkStage { PAIRING, PAIRED, WAKING, CONNECTING, CONNECTED, FAILED }
+enum class LinkStage { PAIRING, PAIRED, WAKING, CONNECTING, CONNECTED, FAILED, NOTE, CONFIRM, RESTING, FINDING, STARTING, JAILBREAKING }
 
-data class LinkState(val name: String, val stage: LinkStage, @StringRes val message: Int? = null)
+data class LinkState(val name: String, val stage: LinkStage, @StringRes val message: Int? = null, val cancellable: Boolean = false)
 
 data class NetworkScan(val scanning: Boolean = false, val scanned: Boolean = false, val noWifi: Boolean = false)
 
@@ -161,7 +173,7 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
             }
             _rows.update { m ->
                 m.filterValues { it.busy || it.console.ip in seen }.mapValues { (ip, row) ->
-                    if (row.busy || ip in probed) row else row.copy(console = LanConsole(ip, name = row.console.name))
+                    if (row.busy || ip in probed) row else row.copy(console = LanConsole(ip, name = row.console.name, ddp = row.console.ddp))
                 }
             }
             checkRest()
@@ -181,6 +193,7 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
         val candidates = consoles.value.filter { it.lanIp != null && (everyone || it.lanIp !in running) }
         val version = _bundled.value
         val gone = ConcurrentHashMap.newKeySet<String>()
+        val answers = ConcurrentHashMap<String, LanConsole>()
         val rest = coroutineScope {
             candidates.map { c ->
                 async {
@@ -191,20 +204,88 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
                         null
                     } else {
                         gone += ip
-                        c.id.takeIf { RemotePlay.power(RemotePlay.probe(ip)) == Power.REST }
+                        val reply = RemotePlay.probe(ip)
+                        reply?.let { answers[ip] = seen(ip, it) }
+                        c.id.takeIf { RemotePlay.power(reply) == Power.REST }
                     }
                 }
             }.awaitAll()
         }.filterNotNull().toSet()
         if (everyone && gone.isNotEmpty()) {
-            _rows.update { m -> m.filter { (ip, row) -> ip !in gone || row.busy || row.console.info == null } }
+            _rows.update { m -> m.filter { (ip, row) -> ip !in gone || row.busy || (row.console.info == null && (answers.containsKey(ip) || row.console.jailbroken)) } }
         }
+        answers.values.forEach(::put)
         _resting.value = rest
     }
 
+    private suspend fun seen(ip: String, reply: DdpReply): LanConsole {
+        val known = _rows.value[ip]?.console?.takeIf { it.info == null }
+        val state = when {
+            reply.standby -> LanState.NO_LOADER
+            known?.jailbroken == true -> null
+            withContext(Dispatchers.IO) { reachable(ip, Loader.PORT) } -> LanState.LOADER
+            else -> LanState.NO_LOADER
+        }
+        return LanConsole(ip, name = reply.name, state = state, ddp = reply)
+    }
+
     fun dismissLink() {
-        if (linkJob?.isActive == true) return
+        val state = _link.value
+        if (linkJob?.isActive == true && state?.cancellable != true) return
+        if (state?.cancellable == true) linkJob?.cancel()
         _link.value = null
+    }
+
+    private var restAnswer: CompletableDeferred<Unit>? = null
+
+    fun confirmLink() {
+        restAnswer?.complete(Unit)
+    }
+
+    fun jailbreak(entry: HomeEntry) {
+        val console = entry.saved
+        val ip = entry.row?.console?.ip ?: return
+        val keys = console?.rp
+        val before = linkJob
+        if (before?.isActive == true || entry.jailbreak == Jailbreak.NONE) return
+        if (entry.jailbreak != Jailbreak.READY || keys == null) {
+            val message = if (entry.jailbreak == Jailbreak.MANUAL) R.string.jailbreak_manual else R.string.jailbreak_first_time
+            _link.value = LinkState(entry.name, LinkStage.NOTE, message)
+            return
+        }
+        val show = { stage: LinkStage, message: Int? -> _link.value = LinkState(entry.name, stage, message, cancellable = true) }
+        show(LinkStage.CONNECTING, null)
+        linkJob = viewModelScope.launch {
+            before?.join()
+            val payload = bundle.await()
+            if (payload == null) {
+                _link.value = LinkState(entry.name, LinkStage.FAILED, R.string.install_error_bundle)
+                return@launch
+            }
+            val pilot = ConsolePilot(ip, console.httpPort, keys, payload.icon) {
+                val answer = CompletableDeferred<Unit>()
+                restAnswer = answer
+                show(LinkStage.CONFIRM, R.string.jailbreak_rest_warning)
+                answer.await()
+            }
+            when (val result = JailbreakRun(pilot) { show(jailbreakStage(it), null) }.run()) {
+                is JailbreakResult.Failed -> _link.value = LinkState(entry.name, LinkStage.FAILED, jailbreakMessage(result.reason))
+                JailbreakResult.LoaderUp -> finishJailbreak(entry, LanConsole(ip, state = LanState.LOADER, loader = true))
+                JailbreakResult.ToolsUp -> {
+                    val info = ConsoleProbe.discover(ip, console.httpPort)
+                    finishJailbreak(entry, LanConsole.probed(ip, info == null, info, payload.version) ?: return@launch)
+                }
+            }
+        }
+    }
+
+    private suspend fun finishJailbreak(entry: HomeEntry, console: LanConsole) {
+        put(console)
+        _resting.update { it - entry.saved?.id.orEmpty() }
+        _link.value = LinkState(entry.name, LinkStage.CONNECTED)
+        delay(LINK_HOLD_MS * 2)
+        _link.value = null
+        if (console.shownState == LanState.RUNNING) openLan(console.ip) else install(console.ip)
     }
 
     fun pair(entry: HomeEntry) {
@@ -287,7 +368,7 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
             val old = m[found.ip]
             val console = when {
                 old == null -> found
-                found.state != null && !old.busy -> found.copy(name = found.name ?: old.console.name)
+                found.state != null && !old.busy -> found.copy(name = found.name ?: old.console.name, ddp = found.ddp ?: old.console.ddp)
                 else -> old.console.merge(found)
             }
             m + (found.ip to (old?.copy(console = console) ?: NetworkRow(found)))
@@ -413,6 +494,31 @@ class ConsolesViewModel(private val app: App) : ViewModel() {
             PairFailure.OFFLINE -> R.string.error_offline
             PairFailure.REFUSED -> R.string.pair_refused
             PairFailure.NEEDS_UPDATE -> R.string.pair_needs_update
+        }
+
+        private fun jailbreakStage(stage: JailbreakStage): LinkStage = when (stage) {
+            JailbreakStage.WAKING -> LinkStage.WAKING
+            JailbreakStage.RESTING -> LinkStage.RESTING
+            JailbreakStage.CONNECTING -> LinkStage.CONNECTING
+            JailbreakStage.FINDING -> LinkStage.FINDING
+            JailbreakStage.STARTING -> LinkStage.STARTING
+            JailbreakStage.JAILBREAKING -> LinkStage.JAILBREAKING
+        }
+
+        @StringRes
+        private fun jailbreakMessage(f: JailbreakFailure): Int = when (f) {
+            JailbreakFailure.UNREACHABLE -> R.string.error_offline
+            JailbreakFailure.NO_WAKE -> R.string.wake_timeout
+            JailbreakFailure.NO_REST -> R.string.jailbreak_no_rest
+            JailbreakFailure.NOT_SIGNED_IN -> R.string.jailbreak_sign_in
+            JailbreakFailure.IN_USE -> R.string.pair_in_use
+            JailbreakFailure.LOGIN_PIN -> R.string.jailbreak_login_pin
+            JailbreakFailure.NO_DECODER -> R.string.play_decoder
+            JailbreakFailure.NO_STREAM -> R.string.play_failed
+            JailbreakFailure.NO_PICTURE -> R.string.play_lost
+            JailbreakFailure.NO_TILE -> R.string.jailbreak_no_tile
+            JailbreakFailure.NO_PAGE -> R.string.jailbreak_no_page
+            JailbreakFailure.NOT_STARTED -> R.string.jailbreak_failed
         }
 
         const val STALE_MS = 60_000L

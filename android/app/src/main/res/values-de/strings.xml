@@ -191,4 +191,19 @@
     <string name="lossless_imported">Importiert</string>
     <string name="lossless_send">Auch auf der PS5 importieren</string>
     <string name="lossless_sign_in">Melde dich zuerst bei PS5-Tools an</string>
+    <string name="jailbreak">Jailbreak</string>
+    <string name="jailbreak_continue">Weiter</string>
+    <string name="jailbreak_resting">Geht in den Ruhemodus…</string>
+    <string name="jailbreak_finding">PS5-Tools wird gesucht…</string>
+    <string name="jailbreak_starting">PS5-Tools wird geöffnet…</string>
+    <string name="jailbreak_running">Jailbreak läuft…</string>
+    <string name="jailbreak_first_time">Führe den Jailbreak einmal im PS5-Browser aus, tippe dann hier auf „Installieren“ und kopple die Konsole. Danach reicht ein Tippen.</string>
+    <string name="jailbreak_manual">Starte den Jailbreak bei dieser Firmware über die PS5-Tools-Kachel auf der Konsole.</string>
+    <string name="jailbreak_rest_warning">Auf der Konsole ist niemand angemeldet. Sie geht in den Ruhemodus und wacht wieder auf. Ein laufendes Spiel wird angehalten.</string>
+    <string name="jailbreak_no_rest">Die Konsole ist nicht in den Ruhemodus gegangen. Versuche es erneut.</string>
+    <string name="jailbreak_sign_in">Melde deinen Benutzer auf der Konsole an und versuche es erneut.</string>
+    <string name="jailbreak_login_pin">Die Konsole verlangt einen Anmeldecode. Melde dich auf der Konsole an und versuche es erneut.</string>
+    <string name="jailbreak_no_tile">Die PS5-Tools-Kachel ist nicht im Medien-Tab der Konsole.</string>
+    <string name="jailbreak_no_page">Die PS5-Tools-Kachel hat keine Jailbreak-Taste angezeigt.</string>
+    <string name="jailbreak_failed">Der Jailbreak wurde nicht fertig. Starte die Konsole neu und versuche es erneut.</string>
 </resources>

@@ -21,6 +21,9 @@
 #define CTRL_MAX 8192
 #define REOPEN_MS 3000
 #define REOPEN_NAP_US 50000
+#define REST_INIT_MS 5000
+#define REST_CTRL_MS 8000
+#define REST_SETTLE_MS 1500
 
 static const char b64t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -371,4 +374,20 @@ void rp_ctrl_close(rp_ctrl *c)
     }
     c->fd = -1;
     pthread_mutex_destroy(&c->send_lock);
+}
+
+int rp_rest(const char *host, const uint8_t regist_key[16], const uint8_t rp_key[16], char reason[16])
+{
+    uint8_t nonce[16];
+    int rc = rp_session_init(host, regist_key, nonce, reason, REST_INIT_MS);
+    if (rc != RP_OK)
+        return rc;
+    rp_ctrl c;
+    rc = rp_ctrl_open(&c, host, regist_key, rp_key, nonce, RP_CODEC_H264, reason, REST_CTRL_MS);
+    if (rc == RP_OK) {
+        rc = rp_ctrl_send(&c, RP_CTRL_REST_MODE, NULL, 0);
+        rp_sleep_ms(REST_SETTLE_MS);
+    }
+    rp_ctrl_close(&c);
+    return rc;
 }
