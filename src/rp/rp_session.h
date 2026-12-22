@@ -40,5 +40,6 @@ int rp_ctrl_wait_session(rp_ctrl *c, int timeout_ms);
 void rp_ctrl_launch_keystream(const rp_ctrl *c, uint8_t *out, size_t n);
 void rp_ctrl_shutdown(rp_ctrl *c);
 void rp_ctrl_close(rp_ctrl *c);
+int rp_rest(const char *host, const uint8_t regist_key[16], const uint8_t rp_key[16], char reason[16]);
 
 #endif
