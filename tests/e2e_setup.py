@@ -257,6 +257,51 @@ def firmware_14(binary):
     check(s["early"] is False and s["smp"]["id"] == "shadowmountplus" and s["mounter"] == "", "13.60 keeps ShadowMountPlus %s" % s)
     k.close()
 
+    k = console(binary, "14.22")
+    k.start()
+    s = setup(k)
+    check(s["early"] is True and s["kstuff"] is None and s["smp"]["id"] == "kraken-mount", "later firmware is warned about too %s" % s)
+    k.close()
+
+
+class Kraken(BaseHTTPRequestHandler):
+    status, seen, on_quit = 200, [], None
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        Kraken.seen.append((self.path, body))
+        if Kraken.status == 200:
+            Kraken.on_quit()
+        self.send_response(Kraken.status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+def kraken_quits(binary):
+    k = console(binary, "13.60")
+    k.lists("kraken-mount.elf\nps5-tools.elf\n", files={"kraken-mount.elf": elf_blob("kraken")})
+    write(k.path("proc.list"), "700 kraken-mount.elf\n")
+    k.start()
+    want = dict(kstuff=False, smp=True, boot_smp=True, fix_mounter=True)
+    j = apply(k, "games", **want)
+    check(j["state"] == "failed" and j["error"] == "error.stop_failed" and "kraken-mount.elf" in k.list(), "no answer: left alone %s" % j)
+    srv = ThreadingHTTPServer(("127.0.0.1", 8097), Kraken)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    Kraken.on_quit = lambda: write(k.path("proc.list"), "")
+    Kraken.status = 409
+    j = apply(k, "games", **want)
+    check(j["state"] == "failed" and j["error"] == "error.mounter_busy" and "kraken-mount.elf" in k.list(), "a game is running: left alone %s" % j)
+    Kraken.status = 200
+    j = apply(k, "games", **want)
+    check(j["state"] == "done" and "kraken-mount.elf" not in k.list() and "shadowmountplus.elf" in k.list(), "replaced after it quit %s %r" % (j, k.list()))
+    check(Kraken.seen == [("/api/quit", "shutdown")] * 2 and not os.path.exists(k.path("proc.signals")), "asked, never signalled %s" % Kraken.seen)
+    srv.shutdown()
+    srv.server_close()
+    k.close()
+
 
 def moved_source(binary):
     old = "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/artifacts/kstuff/kstuff-ng-14.10-notf-fpkgp2.elf"
@@ -266,6 +311,16 @@ def moved_source(binary):
         k.start()
         s = [x for x in k.c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
         check((s["type"] == "github" and s["repo"] == "maxjivi05/kstuff-ng") is moved and (s["url"] == url) is not moved, "old 14.x download address %s" % s)
+        k.close()
+
+    for sha, updated in (("08a2591cfd2608186508646c9c4d0b3a38d36d8554cb71a3e0887d2cced42e04", True), ("11" * 32, False)):
+        k = console(binary, "14.00")
+        home = k.path("data", "ps5-tools", "payloads", "kstuff-ng-notf")
+        write(os.path.join(home, "v-old.elf"), elf_blob("old"))
+        write(os.path.join(home, "meta.json"), json.dumps({"current": {"version": "old", "sha256": sha, "file": "v-old.elf", "name": "old.elf", "size": 1, "installed": 1}, "previous": None, "pinned": False}))
+        k.start()
+        j = apply(k, "apps", kstuff=True)
+        check(j["state"] == "done" and (Repos.asked == ["maxjivi05/kstuff-ng"]) is updated, "the replaced 14.x build is updated, others are kept %s %s" % (j, Repos.asked))
         k.close()
 
 
@@ -411,7 +466,7 @@ def page(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (firmware_bands, choices, not_proven, failures, firmware_14, moved_source, conflicts, other_variant, settings_file, page):
+    for part in (firmware_bands, choices, not_proven, failures, firmware_14, kraken_quits, moved_source, conflicts, other_variant, settings_file, page):
         part(binary)
     print("setup tests: %d passed" % PASS)
 

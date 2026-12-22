@@ -1,4 +1,5 @@
 #include "remote.h"
+#include "kraken.h"
 #include "payloads.h"
 #include "services.h"
 #include "smp.h"
@@ -109,7 +110,7 @@ static int serve_list(const ps5t_config *cfg, tn_serve *list)
     pl_web web[REMOTE_WEB_MAX];
     int nweb = payloads_web(web, REMOTE_WEB_MAX);
     for (int i = 0; i < nweb; i++)
-        if (!smp_guarded(web[i].port))
+        if (!smp_guarded(web[i].port) && web[i].port != KRAKEN_PORT)
             serve_add(list, &n, 6, web[i].port);
     return n;
 }

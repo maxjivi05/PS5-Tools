@@ -195,6 +195,7 @@
   "error.not_installed": "先にこのペイロードをダウンロードしてください。",
   "error.not_linked": "先にクラウドアカウントにサインインしてください。",
   "error.not_payload": "ダウンロードしたファイルはPS5のペイロード（ELF）ではありません。",
+  "error.mounter_busy": "ゲーム、インストール、またはファイルの処理中です。先に終わらせてください。",
   "error.not_running": "実行されていません。",
   "error.oauth": "サインインに失敗しました。",
   "error.offline": "PS5-Toolsに接続できません。",

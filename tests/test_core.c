@@ -758,9 +758,13 @@ static void test_kraken(void)
     kraken_parse("# web_ui = \"loopback\"\nweb_ui_x = \"loopback\"\nweb_ui = \"all\"\nbackports = true\n", &c);
     CHECK(c.fakelib && strcmp(c.bind, SMP_LOCAL) != 0);
     kraken_parse("  web_ui=\"loopback\" # mine\r\nbackports = false\r\n", &c);
-    CHECK(!c.fakelib && strcmp(c.bind, SMP_LOCAL) == 0);
+    CHECK(c.fakelib && strcmp(c.bind, SMP_LOCAL) == 0);
     kraken_parse("web_ui = \"loopback\"", &c);
     CHECK(strcmp(c.bind, SMP_LOCAL) == 0);
+    kraken_parse("web_ui = 'loopback'\n", &c);
+    CHECK(strcmp(c.bind, SMP_LOCAL) == 0);
+    kraken_parse("web_ui = \"loopback\"\nweb_ui = \"all\"\n", &c);
+    CHECK(strcmp(c.bind, SMP_LOCAL) != 0);
     kraken_parse("[games.X]\nweb_ui = \"loopback\"\nbackports = false\n", &c);
     CHECK(c.fakelib && strcmp(c.bind, SMP_LOCAL) != 0);
 }

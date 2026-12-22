@@ -331,7 +331,7 @@ void setup_json(sbuf *b)
     sb_json_str(b, fw);
     put_text(b, "goal", v.goal);
     put_flag(b, "chosen", v.chosen);
-    put_flag(b, "early", v.rule && v.rule->trust == KSTUFF_TEST);
+    put_flag(b, "early", !is_smp(&v));
     put_goals(b);
     sb_puts(b, ",\"kstuff\":");
     if (v.pick.name[0]) {
@@ -390,8 +390,11 @@ static void stop_proc(int wanted, int pid, const char *name)
         log_msg("setup: %s could not be stopped", name);
 }
 
-static int drop_conflicts(const setup_view *v, const setup_choice *s, char *err, size_t cap)
+static int drop_conflicts(job *j, const setup_view *v, const setup_choice *s, char *err, size_t cap)
 {
+    int quits = s->fix_mounter && v->other_pid && strcmp(v->other->id, KRAKEN_ID) == 0;
+    if (quits && payloads_quit(j, v->other->id, err, cap) != 0)
+        return -1;
     for (int i = 0; i < v->nlist; i++) {
         const bootlist_entry *e = &v->list[i];
         int drop = unwanted(v, s, base_of(e->line));
@@ -415,7 +418,7 @@ static int drop_conflicts(const setup_view *v, const setup_choice *s, char *err,
     if (n != c.autoload_count && autoload_save_list(keep, n, err, cap) != 0)
         return -1;
     stop_proc(s->fix_backpork, v->backpork_pid, "BackPork");
-    stop_proc(s->fix_mounter, v->other_pid, v->other->name);
+    stop_proc(s->fix_mounter && !quits, v->other_pid, v->other->name);
     return 0;
 }
 
@@ -482,7 +485,7 @@ static int apply(job *j, const setup_view *v, setup_choice *s, char *err, size_t
     }
     if (s->smp && s->bind && is_smp(v) && smp_bind_local(err, cap) != 0)
         return -1;
-    if ((s->fix_kstuff || s->fix_backpork || s->fix_mounter) && drop_conflicts(v, s, err, cap) != 0)
+    if ((s->fix_kstuff || s->fix_backpork || s->fix_mounter) && drop_conflicts(j, v, s, err, cap) != 0)
         return -1;
     if (s->kstuff && pick_source(v->pick.id, err, cap) != 0)
         return -1;

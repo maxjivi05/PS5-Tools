@@ -7,31 +7,38 @@
 #define KRAKEN_CONFIG "/data/krakenmount/config.toml"
 #define CONFIG_MAX (1u << 20)
 
-static int line_is(const char *line, const char *key, const char *value)
+static const char *value_of(const char *line, const char *key)
 {
-    size_t k = strlen(key), v = strlen(value);
+    size_t k = strlen(key);
     line += strspn(line, " \t");
     if (strncmp(line, key, k) != 0)
-        return 0;
+        return NULL;
     line += k;
     line += strspn(line, " \t");
     if (*line++ != '=')
-        return 0;
-    line += strspn(line, " \t");
-    return strncmp(line, value, v) == 0 && strchr(" \t\r\n#", line[v]) != NULL;
+        return NULL;
+    return line + strspn(line, " \t");
+}
+
+static int is_text(const char *value, const char *text)
+{
+    size_t n = strlen(text);
+    char quote = *value;
+    return (quote == '"' || quote == '\'') && strncmp(value + 1, text, n) == 0 && value[n + 1] == quote &&
+           strchr(" \t\r\n#", value[n + 2]) != NULL;
 }
 
 void kraken_parse(const char *text, smp_config *out)
 {
     smp_ini_defaults(out, SMP_READY);
     out->port = KRAKEN_PORT;
+    smp_config open = *out;
     for (const char *p = text; p && *p;) {
         if (p[strspn(p, " \t")] == '[')
             break;
-        if (line_is(p, "web_ui", "\"loopback\""))
-            str_copy(out->bind, sizeof(out->bind), SMP_LOCAL);
-        else if (line_is(p, "backports", "false"))
-            out->fakelib = 0;
+        const char *who = value_of(p, "web_ui");
+        if (who)
+            str_copy(out->bind, sizeof(out->bind), is_text(who, "loopback") ? SMP_LOCAL : open.bind);
         const char *end = strchr(p, '\n');
         p = end ? end + 1 : NULL;
     }

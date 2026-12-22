@@ -195,6 +195,7 @@
   "error.not_installed": "Descarga primero este payload.",
   "error.not_linked": "Inicia sesión primero en tu cuenta de la nube.",
   "error.not_payload": "La descarga no es un payload de PS5 (ELF).",
+  "error.mounter_busy": "Está ocupado con un juego, una instalación o archivos. Termina eso primero.",
   "error.not_running": "No está en ejecución.",
   "error.oauth": "Error al iniciar sesión.",
   "error.offline": "No se puede acceder a PS5-Tools.",

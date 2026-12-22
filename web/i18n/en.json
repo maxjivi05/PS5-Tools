@@ -195,6 +195,7 @@
   "error.not_installed": "Download this payload first.",
   "error.not_linked": "Sign in to your cloud account first.",
   "error.not_payload": "The download isn't a PS5 payload (ELF).",
+  "error.mounter_busy": "It is busy with a game, an installation or files. Finish that first.",
   "error.not_running": "Not running.",
   "error.oauth": "Sign-in failed.",
   "error.offline": "PS5-Tools is not reachable.",

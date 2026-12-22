@@ -30,6 +30,7 @@
 #define PROBE_CONNECT_MS 500
 #define PROBE_BANNER_MS 300
 #define PROBE_READ_MS 2500
+#define POST_READ_MS 20000
 #define PROBE_MAX (128 * 1024)
 #define ORBIT_PORT 34177
 
@@ -271,6 +272,37 @@ static void page_title(const char *html, size_t len, char *out, size_t cap)
         str_copy_utf8(out, cap, buf);
         return;
     }
+}
+
+int services_post(int port, const char *path, const char *body)
+{
+    int fd = connect_local(port, PROBE_CONNECT_MS);
+    if (fd < 0)
+        return -1;
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf),
+                     "POST %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                     path, port, strlen(body), body);
+    int status = -1;
+    if (n > 0 && (size_t)n < sizeof(buf) && send(fd, buf, (size_t)n, MSG_NOSIGNAL) == n) {
+        struct pollfd p = {fd, POLLIN, 0};
+        size_t have = 0;
+        int64_t deadline = now_mono_ms() + POST_READ_MS;
+        while (have < 12) {
+            int64_t left = deadline - now_mono_ms();
+            if (left <= 0 || poll(&p, 1, (int)left) != 1)
+                break;
+            ssize_t r = recv(fd, buf + have, sizeof(buf) - 1 - have, 0);
+            if (r <= 0)
+                break;
+            have += (size_t)r;
+        }
+        buf[have] = 0;
+        if (have >= 12 && strncmp(buf, "HTTP/1.", 7) == 0)
+            status = atoi(buf + 9);
+    }
+    hang_up(fd);
+    return status;
 }
 
 static int probe_once(int port, const char *path, char *title, size_t tcap, char *next, size_t ncap)

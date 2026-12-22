@@ -19,5 +19,6 @@ void services_launched(void);
 void services_wanted(void);
 int services_web(svc_web *out, int max);
 int services_tunnel_allowed(int port);
+int services_post(int port, const char *path, const char *body);
 
 #endif

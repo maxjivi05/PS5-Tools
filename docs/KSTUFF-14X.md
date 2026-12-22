@@ -23,4 +23,7 @@ for games that freeze the console while loading, so it is on here.
   for another on 14.10.
 - Some games still freeze the console, and only holding the power button helps.
 
-PS5-Tools' own developers have no 14.x console. This exact build has not been run on one yet.
+PS5-Tools' own developers have no 14.x console. No owner has reported on this exact build yet.
+
+This build leaves out the extra crypto hook that [TLG's 14.10 build](https://github.com/thelogicalgate/PS5-TLG-Jailbreak)
+has for fake packages, so some packages may start only with that one. TLG's build does not have the freeze fix.

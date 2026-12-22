@@ -75,7 +75,8 @@
   ShellCore addresses it only knows up to 13.60, so on 14.x it finds games but can't add them to the home screen.
   Game folders with Kraken Mount are not proven on 14.x yet. The two can't run together, so guided setup offers to stop
   the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
-  the console.
+  the console. PS5-Tools never passes that page on over Tailscale.
+- PS5-Tools stops Kraken Mount through its own shutdown request, so it can unmount first. It refuses while a game runs.
 - The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
   some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
@@ -155,7 +156,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - On firmware 3.00 to 13.60 it jailbreaks with Relapse. On 14.00 and 14.10 it uses the Kraken chain, and on 14.10 you
   can also pick TLG's chain. Both 14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe
   Mode after a power cut, and a reset there erases all user data. Back up your saves first.
-- **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Fake packages install with it but don't launch yet.
+- **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Some fake packages start with it, others don't yet.
 
 ## Remote access
 

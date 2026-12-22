@@ -67,6 +67,7 @@ int autoload_refresh_submit(void);
 void autoload_status_json(sbuf *out);
 void payloads_processes_json(sbuf *out);
 int payloads_stop_submit(const char *id);
+int payloads_quit(job *j, const char *id, char *err, size_t cap);
 int payloads_config_json(const char *id, sbuf *out, char *err, size_t cap);
 int payloads_config_submit(const char *id, const jval *values, char *err, size_t cap);
 

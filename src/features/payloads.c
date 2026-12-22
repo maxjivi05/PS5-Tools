@@ -43,12 +43,14 @@
 #define PROC_SCAN_MAX 2048
 #define STOP_POLLS 30
 #define STOP_POLL_MS 50
+#define QUIT_POLLS 400
 #define CONFIG_MAX_BYTES 65536
 #define CONFIG_MAX_KEYS 64
 #define CONFIG_KEY_MAX 64
 #define SELF_ID "ps5-tools"
 #define NOTF_ID "kstuff-ng-notf"
 #define NOTF_OLD_URL "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/"
+#define NOTF_OLD_SHA "08a2591cfd2608186508646c9c4d0b3a38d36d8554cb71a3e0887d2cced42e04"
 #define AUTOLOAD_DIR "/data/ps5_autoloader"
 #define PAYLOAD_MAX_BYTES (512ull << 20)
 #define PAYLOAD_MAX_ENTRIES 20000
@@ -3604,7 +3606,8 @@ int payloads_installed(const char *id, char *version, size_t cap)
 int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap)
 {
     char have[64];
-    if (payloads_installed(id, have, sizeof(have)))
+    pl_source s;
+    if (payloads_installed(id, have, sizeof(have)) && (get_source(id, &s) != 0 || strcmp(s.current.sha256, NOTF_OLD_SHA) != 0))
         return 0;
     sbuf res;
     sb_init(&res);
@@ -4759,6 +4762,16 @@ static int wait_gone(const pl_source *s, const int *pids, int n, int polls)
     return 1;
 }
 
+static int quit_kraken(const pl_source *s, const int *pids, int n, char *err, size_t cap)
+{
+    int status = services_post(KRAKEN_PORT, "/api/quit", "shutdown");
+    if (status == 200 && !wait_gone(s, pids, n, QUIT_POLLS))
+        return 0;
+    log_msg("payloads: %s did not quit (%d)", s->name, status);
+    str_copy(err, cap, status == 409 ? "error.mounter_busy" : "error.stop_failed");
+    return -1;
+}
+
 static int stop_source(const pl_source *s, job *j, int *stopped, int *killed_out, char *err, size_t cap)
 {
     int pids[64];
@@ -4778,6 +4791,11 @@ static int stop_source(const pl_source *s, job *j, int *stopped, int *killed_out
             return -1;
         }
     job_progress(j, 30, "job.stopping", s->name);
+    if (strcmp(s->id, KRAKEN_ID) == 0) {
+        *stopped = n;
+        *killed_out = 0;
+        return quit_kraken(s, pids, n, err, cap);
+    }
     for (int i = 0; i < n; i++)
         if (plat_proc_signal(pids[i], SIGTERM) != 0)
             log_msg("payloads: SIGTERM to %d failed", pids[i]);
@@ -4855,6 +4873,17 @@ static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     i18n_arg args[] = {{"name", s.name}};
     i18n_notify("notify.payload_stopped", args, 1);
     return 0;
+}
+
+int payloads_quit(job *j, const char *id, char *err, size_t cap)
+{
+    pl_source s;
+    int n = 0, killed = 0;
+    if (get_source(id, &s) != 0) {
+        str_copy(err, cap, "error.stop_failed");
+        return -1;
+    }
+    return stop_source(&s, j, &n, &killed, err, cap);
 }
 
 int payloads_stop_submit(const char *id)
