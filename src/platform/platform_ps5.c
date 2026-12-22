@@ -1,4 +1,5 @@
 #include "platform.h"
+#include "kernel_lock.h"
 #include "../core/util.h"
 #include "../core/log.h"
 
@@ -38,14 +39,29 @@ int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppUnInstall(const char *);
 int sceAppInstUtilAppInstallAll(void *);
 
+static pthread_mutex_t g_kernel_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void plat_kernel_lock(void)
+{
+    pthread_mutex_lock(&g_kernel_lock);
+}
+
+void plat_kernel_unlock(void)
+{
+    pthread_mutex_unlock(&g_kernel_lock);
+}
+
 static intptr_t dyn_sym(const char *lib, const char *nid, const char *name)
 {
     uint32_t handle;
-    if (kernel_dynlib_handle(-1, lib, &handle) != 0)
-        return 0;
-    intptr_t p = nid ? kernel_dynlib_resolve(-1, handle, nid) : 0;
-    if (!p && name)
-        p = kernel_dynlib_dlsym(-1, handle, name);
+    intptr_t p = 0;
+    plat_kernel_lock();
+    if (kernel_dynlib_handle(-1, lib, &handle) == 0) {
+        p = nid ? kernel_dynlib_resolve(-1, handle, nid) : 0;
+        if (!p && name)
+            p = kernel_dynlib_dlsym(-1, handle, name);
+    }
+    plat_kernel_unlock();
     return p;
 }
 
@@ -215,9 +231,11 @@ static int go_home(void)
     int module = sceKernelLoadStartModule("/system_ex/common_ex/lib/libSceShellUIUtil.sprx", 0, NULL, 0, NULL, NULL);
     if (module < 0)
         return -1;
+    plat_kernel_lock();
     int (*init)(void) = (int (*)(void))kernel_dynlib_dlsym(-1, (uint32_t)module, "sceShellUIUtilInitialize");
     int (*launch)(const char *, shellui_uri_param *) =
         (int (*)(const char *, shellui_uri_param *))kernel_dynlib_dlsym(-1, (uint32_t)module, "sceShellUIUtilLaunchByUri");
+    plat_kernel_unlock();
     if (!init || !launch)
         return -1;
     shellui_uri_param param;
@@ -378,7 +396,10 @@ int64_t plat_boot_time(void)
 
 int plat_firmware(void)
 {
-    return (int)(kernel_get_fw_version() >> 16);
+    plat_kernel_lock();
+    uint32_t version = kernel_get_fw_version();
+    plat_kernel_unlock();
+    return (int)(version >> 16);
 }
 
 #define KSTUFF_CHECK_CALL 0xffffffff00000027ull
@@ -527,6 +548,7 @@ static void rp_resolve(void)
         "/system/priv/lib/libSceRemoteplay.sprx",
     };
     void *lib = NULL;
+    plat_kernel_lock();
     for (size_t i = 0; i < sizeof(libs) / sizeof(libs[0]) && !lib; i++)
         lib = dlopen(libs[i], RTLD_NOW | RTLD_GLOBAL);
     if (!lib)
@@ -538,6 +560,7 @@ static void rp_resolve(void)
     g_rp.get_int = (reg_get_int_fn)dlsym(RTLD_DEFAULT, "sceRegMgrGetInt");
     g_rp.set_int = (reg_set_int_fn)dlsym(RTLD_DEFAULT, "sceRegMgrSetInt");
     g_rp.get_bin = (reg_get_bin_fn)dlsym(RTLD_DEFAULT, "sceRegMgrGetBin");
+    plat_kernel_unlock();
 }
 
 static uint32_t rp_slot_key(uint32_t slot, uint32_t base, uint32_t fallback)

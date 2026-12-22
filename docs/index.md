@@ -11,6 +11,7 @@ the PS5-Tools Remote app for Android.
 
 - [Source code and downloads](https://github.com/maxjivi05/PS5-Tools)
 - [Features](FEATURES.md)
+- [In-game menu and HUD](INGAME.md)
 - [Installing](INSTALL.md)
 - [Privacy policy](privacy)
 - [Terms of service](terms)

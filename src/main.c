@@ -9,6 +9,7 @@
 #include "features/backup.h"
 #include "features/live.h"
 #include "features/guard.h"
+#include "features/ingame.h"
 #include "features/awake.h"
 #include "features/lossless.h"
 #include "features/payloads.h"
@@ -112,6 +113,7 @@ int main(int argc, char **argv)
     jobs_start();
     live_start();
     awake_start();
+    ingame_start();
     plat_boot_mark("jobs");
     payloads_init();
     guard_start(boot_autoload);
@@ -143,6 +145,7 @@ int main(int argc, char **argv)
     log_msg("shutting down");
     guard_stop(power == 1);
     live_stop();
+    ingame_stop();
     httpd_stop();
     remote_stop();
     services_stop();

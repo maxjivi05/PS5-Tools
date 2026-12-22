@@ -125,6 +125,8 @@
 
   These files can be replaced or removed, but not opened, downloaded, copied or archived through the website, FTP or
   SSH. For the same reason the folder `/data/ps5-fg-ng` can't be copied, archived or deleted as a whole.
+- An optional HUD strip and in-game menu for PS5 games (hold **L3 + R3**), off by default and switched on per game. For
+  offline play only, and not tried on a console yet. See [INGAME.md](INGAME.md).
 
 ## Toolbox
 

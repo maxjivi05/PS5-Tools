@@ -6,7 +6,7 @@ PS5_HOST ?= ps5
 PS5_PORT ?= 9021
 PYTHON ?= python3
 
-SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) \
+SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) src/ingame/ig_inject.c \
               src/net/https_common.c src/net/https_curl.c src/net/dnsfb.c src/net/httpd.c src/net/oauth_device.c src/platform/platform_common.c
 WEB_FILES := $(shell find web -type f)
 LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-galberik/document/en/ps5/src -type f 2>/dev/null) $(shell find third_party/ps5-webkit-remote-loader/src third_party/ps5-webkit-remote-loader/offsets third_party/ps5-webkit-remote-loader/shared third_party/ps5-webkit-remote-loader/payloads third_party/ps5-webkit-remote-loader/vendor/wobkot/src -type f 2>/dev/null)
@@ -32,6 +32,16 @@ ifneq ($(GITHUB_CLIENT_ID),)
 DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
 endif
 
+INGAME_STAGE ?=
+INGAME_STAGES := attach step hooks
+INGAME_DEFS = -DPS5T_INGAME_STAGE=IG_STAGE_$(shell echo $(1) | tr a-z A-Z)
+ifneq ($(INGAME_STAGE),)
+ifeq ($(filter $(INGAME_STAGE),$(INGAME_STAGES)),)
+$(error INGAME_STAGE is one of: $(INGAME_STAGES))
+endif
+STAGE_DEFS := $(call INGAME_DEFS,$(INGAME_STAGE))
+endif
+
 TP_SRC :=
 TP_CFLAGS :=
 -include toolbox.mk
@@ -39,9 +49,11 @@ TP_CFLAGS :=
 
 ifeq ($(TARGET),host)
 CC := cc
-SRC := $(SRC_COMMON) src/platform/platform_host.c
+SRC := $(SRC_COMMON) src/platform/platform_host.c src/platform/ingame_host.c
 CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread
 LDLIBS := -pthread
+IG_CC := $(CC) -fcf-protection=none
+IG_LD := ld -z noexecstack
 OUT := $(BUILD)/ps5-tools
 else
 ifdef PS5_PAYLOAD_SDK
@@ -49,7 +61,7 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 else
 CC = $(error PS5_PAYLOAD_SDK is undefined, install https://github.com/ps5-payload-dev/sdk or run make TARGET=host)
 endif
-SRC := $(SRC_COMMON) src/platform/platform_ps5.c
+SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c src/ingame/ig_trace.c
 CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
 LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf
@@ -62,6 +74,8 @@ CRT_LD := $(shell $(PS5_PAYLOAD_SDK)/bin/prospero-llvm-config --bindir 2>/dev/nu
 CRT_CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -target x86_64-sie-ps5 -fno-plt -fno-stack-protector \
               -fvisibility-nodllstorageclass=default -Wall -fms-extensions -Wno-microsoft-anon-tag -O1
 CRT_LINK := -nostartfiles
+IG_CC := $(CRT_CC) -target x86_64-sie-ps5 -fvisibility-nodllstorageclass=hidden
+IG_LD := $(CRT_LD)
 endif
 
 TAILNET := third_party/ps5upload/tailnet
@@ -74,7 +88,7 @@ LDLIBS := $(DEPS)/lib/libarchive.a $(DEPS)/lib/liblzma.a $(DEPS)/lib/libz.a $(DE
           $(DEPS)/lib/libmbedtls.a $(DEPS)/lib/libmbedx509.a $(DEPS)/lib/libmbedcrypto.a \
           $(DEPS)/lib/libeverest.a $(DEPS)/lib/libp256m.a $(LDLIBS)
 
-OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(BUILD)/obj/gen/launcher.o $(BUILD)/obj/gen/cacert.o $(BUILD)/obj/gen/icon0.o \
+OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(BUILD)/obj/gen/launcher.o $(BUILD)/obj/gen/cacert.o $(BUILD)/obj/gen/icon0.o $(BUILD)/obj/gen/ingame.o \
        $(patsubst third_party/%.c,$(BUILD)/obj/tp/%.o,$(TP_SRC))
 DIST := dist
 HB := $(DIST)/homebrew/PS5-Tools
@@ -95,6 +109,23 @@ $(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(DEFS) -c -o $@ $<
 
+STAGE_FILES := features/ingame ingame/ig_inject
+STAGE_OBJ := $(STAGE_FILES:%=$(BUILD)/obj/%.o)
+
+$(BUILD)/ingame/stage: FORCE
+	@mkdir -p $(dir $@)
+	@echo "$(INGAME_STAGE)" | cmp -s - $@ || echo "$(INGAME_STAGE)" > $@
+
+$(STAGE_OBJ): $(BUILD)/ingame/stage
+$(STAGE_OBJ): DEFS += $(STAGE_DEFS)
+
+$(BUILD)/ps5-tools-%: $(OUT)
+	for f in $(STAGE_FILES); do $(CC) $(CFLAGS) $(DEFS) $(call INGAME_DEFS,$*) -c -o $(BUILD)/obj/$$f.$*.o src/$$f.c || exit 1; done
+	$(CC) $(CFLAGS) -o $@ $(filter-out $(STAGE_OBJ),$(OBJ)) $(STAGE_FILES:%=$(BUILD)/obj/%.$*.o) $(TN_LIBS) $(LDLIBS)
+
+.PHONY: FORCE ingame-stages
+ingame-stages: $(INGAME_STAGES:%=$(BUILD)/ps5-tools-%)
+
 $(BUILD)/obj/tp/%.o: third_party/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -w -c -o $@ $<
@@ -110,6 +141,25 @@ $(BUILD)/gen/cacert.c: src/net/cacert.pem tools/gen_blob.py
 $(BUILD)/gen/icon0.c: art/icon0.png tools/gen_blob.py
 	@mkdir -p $(dir $@)
 	$(PYTHON) tools/gen_blob.py $< ps5t_icon0 $@
+
+IG_CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -fno-plt -fvisibility=hidden -fno-stack-protector -fno-jump-tables \
+             -fno-asynchronous-unwind-tables -fno-math-errno -O2 -std=gnu11 -Wall -Wextra -I$(BUILD)/gen
+IG_OBJ := $(addprefix $(BUILD)/ingame/,ig_module.o ig_clock.o ig_core.o ig_ui.o ig_draw.o ig_pad.o ig_stats.o ig_gpu.o)
+
+$(BUILD)/gen/ig_text.h: tools/gen_ingame_text.py $(wildcard web/i18n/*.json)
+	$(PYTHON) tools/gen_ingame_text.py $(BUILD)/gen
+
+$(BUILD)/ingame/%.o: src/ingame/%.c $(wildcard src/ingame/*.h) $(BUILD)/gen/ig_text.h
+	@mkdir -p $(dir $@)
+	$(IG_CC) $(IG_CFLAGS) -c -o $@ $<
+
+$(BUILD)/ingame/module.bin: $(IG_OBJ) src/ingame/ig_module.ld tools/gen_ingame_image.py
+	$(IG_LD) -m elf_x86_64 -pie --no-dynamic-linker -e 0 -T src/ingame/ig_module.ld -o $(BUILD)/ingame/module.elf $(IG_OBJ)
+	$(PYTHON) tools/gen_ingame_image.py $(BUILD)/ingame/module.elf $@
+
+$(BUILD)/gen/ingame.c: $(BUILD)/ingame/module.bin tools/gen_blob.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_blob.py $< ps5t_ingame $@
 
 $(BUILD)/obj/gen/%.o: $(BUILD)/gen/%.c
 	@mkdir -p $(dir $@)
@@ -147,7 +197,7 @@ rptool: $(RP_SRC) $(wildcard src/rp/*.h)
 	$(CC) -O2 -std=gnu11 -Wall -Wextra -pthread -Ibuild/host/deps/include -o build/host/rptool $(filter-out src/rp/rptool.c,$(RP_SRC)) src/rp/rptool.c build/host/deps/lib/libmbedcrypto.a
 
 test:
-	$(MAKE) TARGET=host
+	$(MAKE) TARGET=host all ingame-stages
 	$(MAKE) -C tests
 	$(MAKE) TARGET=host rptool
 	$(PYTHON) tests/e2e.py build/host/ps5-tools
@@ -163,6 +213,8 @@ test:
 	$(PYTHON) tests/e2e_changes.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_guard.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_setup.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_ingame.py build/host/ps5-tools
+	$(PYTHON) tests/kernel_lock_test.py
 	$(PYTHON) tests/release_notes_test.py
 
 upstream-status:
@@ -174,6 +226,7 @@ upstream-update:
 check:
 	$(PYTHON) tools/check_i18n.py
 	$(PYTHON) tools/check_no_comments.py
+	$(PYTHON) tools/gen_ingame_text.py --check
 	for f in web/js/*.js web/js/views/*.js homebrew/*.js; do node --check $$f || exit 1; done
 
 homebrew: $(OUT)
@@ -183,6 +236,7 @@ homebrew: $(OUT)
 	cp homebrew/homebrew.js $(HB)/homebrew.js
 
 dist: homebrew
+	@test -z "$(INGAME_STAGE)" || { echo "INGAME_STAGE is for tests, not for a release"; exit 1; }
 	cp $(OUT) $(DIST)/ps5-tools.elf
 	cd $(DIST)/homebrew && zip -qr ../PS5-Tools-homebrew-$(VERSION).zip PS5-Tools
 	cd $(DIST) && sha256sum ps5-tools.elf PS5-Tools-homebrew-$(VERSION).zip > SHA256SUMS
