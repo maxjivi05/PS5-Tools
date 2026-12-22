@@ -196,7 +196,7 @@ class TailnetManager(private val stateDir: File, private val hostname: () -> Str
             pinned[localPort] = n - 1
         } else {
             pinned.remove(localPort)
-            if (running) TailnetNative.nativeUnmap(TailnetCodes.PROTO_TCP, localPort)
+            if (running && localPort != ORBIT_PORT) TailnetNative.nativeUnmap(TailnetCodes.PROTO_TCP, localPort)
         }
     }
 

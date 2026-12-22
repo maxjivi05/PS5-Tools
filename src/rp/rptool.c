@@ -39,13 +39,14 @@ typedef struct {
     size_t bytes;
 } sink;
 
-static void on_video(void *user, const uint8_t *d, size_t n, int key)
+static int on_video(void *user, const uint8_t *d, size_t n, int key)
 {
     sink *k = user;
     fwrite(d, 1, n, k->video);
     k->frames++;
     k->keyframes += key ? 1 : 0;
     k->bytes += n;
+    return 0;
 }
 
 static void on_audio(void *user, const uint8_t *d, size_t n)
@@ -128,7 +129,7 @@ int main(int argc, char **argv)
         if (!k.video)
             return 2;
         rp_stream_cfg cfg = {1280, 720, 60, 10000, RP_CODEC_H264, 0};
-        rp_stream_cb cb = {&k, on_video, on_audio, on_state, NULL, NULL, NULL};
+        rp_stream_cb cb = {&k, on_video, on_audio, on_state, NULL, NULL, NULL, NULL};
         char reason[32];
         rp_stream *s = rp_stream_open(argv[2], regist, rk, &cfg, &cb, reason);
         if (!s) {

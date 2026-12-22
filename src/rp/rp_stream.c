@@ -112,20 +112,29 @@ static void on_data(void *user, uint16_t channel, uint8_t type, const uint8_t *d
     }
 }
 
+static void on_lost(void *user, uint16_t from, uint16_t to);
+
+static int cancelled(const rp_stream *s)
+{
+    return s->cb.cancelled && s->cb.cancelled(s->cb.user);
+}
+
 static void on_video(void *user, const uint8_t *frame, size_t n, int keyframe, int stream_index, uint16_t frame_index)
 {
     rp_stream *s = user;
-    (void)frame_index;
     if (!s->cb.video || stream_index < 0 || stream_index >= s->info.nres)
         return;
     if (stream_index != s->last_index) {
         const rp_resolution *r = &s->info.res[stream_index];
-        if (r->header_len)
-            s->cb.video(s->cb.user, r->header, r->header_len, 1);
+        if (r->header_len && s->cb.video(s->cb.user, r->header, r->header_len, 1) != 0) {
+            on_lost(s, frame_index, frame_index);
+            return;
+        }
         s->last_index = stream_index;
     }
     atomic_fetch_add(&s->frames, 1);
-    s->cb.video(s->cb.user, frame, n, keyframe);
+    if (s->cb.video(s->cb.user, frame, n, keyframe) != 0)
+        on_lost(s, frame_index, frame_index);
 }
 
 static void on_audio(void *user, const uint8_t *data, size_t n, int haptics)
@@ -204,7 +213,7 @@ static int pump_until(rp_stream *s, int *flag, int timeout_ms)
     uint8_t buf[RP_TK_PKT];
     while (!*flag && !s->ended) {
         long long left = deadline - now_ms();
-        if (left <= 0)
+        if (left <= 0 || cancelled(s))
             return RP_E_TIMEOUT;
         int n = rp_takion_recv(&s->tk, buf, sizeof(buf), left < 50 ? (int)left : 50);
         if (n > 0)
@@ -355,7 +364,7 @@ rp_stream *rp_stream_open(const char *host, const uint8_t regist_key[16], const 
         goto bad;
     }
     int rc = RP_E_NET;
-    for (int attempt = 0; attempt < 8; attempt++) {
+    for (int attempt = 0; attempt < 8 && !cancelled(s); attempt++) {
         rc = rp_ctrl_open(&s->ctrl, host, regist_key, rp_key, nonce, cfg->codec, why, 8000);
         if (rc == RP_OK || (strcmp(why, "80108bff") != 0 && strcmp(why, "net") != 0))
             break;
@@ -367,7 +376,9 @@ rp_stream *rp_stream_open(const char *host, const uint8_t regist_key[16], const 
         goto bad;
     }
     notify(s, RP_STREAM_STARTING, "ctrl");
-    rc = rp_ctrl_wait_session(&s->ctrl, 15000);
+    rc = RP_E_TIMEOUT;
+    for (int i = 0; i < 15 && rc == RP_E_TIMEOUT && !cancelled(s); i++)
+        rc = rp_ctrl_wait_session(&s->ctrl, 1000);
     if (rc != RP_OK) {
         fail(s, reason, s->ctrl.login_pin_wanted ? "login_pin" : "session");
         goto bad;

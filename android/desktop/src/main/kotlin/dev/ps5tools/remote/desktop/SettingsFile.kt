@@ -24,6 +24,7 @@ data class Settings(val consoles: List<SavedConsole> = emptyList(), val onboarde
 class SettingsFile(private val file: Path) : ConsoleStore {
     private val lock = Mutex()
     private val state = MutableStateFlow(read())
+    private var unsaved = false
 
     override val consoles: Flow<List<SavedConsole>> = state.map { it.consoles }
     override val onboarded: Flow<Boolean> = state.map { it.onboarded }
@@ -34,8 +35,14 @@ class SettingsFile(private val file: Path) : ConsoleStore {
 
     private suspend fun update(change: (Settings) -> Settings) = lock.withLock {
         withContext(Dispatchers.IO) {
-            val next = change(read())
-            write(next)
+            val next = change(if (unsaved) state.value else read())
+            unsaved = try {
+                write(next)
+                false
+            } catch (e: IOException) {
+                System.err.println("settings not saved: $e")
+                true
+            }
             state.value = next
         }
     }

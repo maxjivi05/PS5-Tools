@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        pendingInstall = app().updater.held(savedInstanceState?.getString(PENDING_INSTALL))
         setContent {
             val dark = isSystemInDarkTheme()
             DisposableEffect(dark) {
@@ -119,6 +120,11 @@ class MainActivity : ComponentActivity() {
                 app().notificationAsks.collect { askForNotifications() }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PENDING_INSTALL, pendingInstall?.name)
     }
 
     @android.annotation.SuppressLint("RestrictedApi")
@@ -318,3 +324,4 @@ private fun NavHostController.popFrom(entry: NavBackStackEntry) {
 }
 
 private const val TAB_ORBIT = "orbit"
+private const val PENDING_INSTALL = "pending-install"

@@ -98,7 +98,6 @@ fun HomeScreen(
     var optionsKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(home) { home.opens.collect(onOpen) }
-    LaunchedEffect(home) { home.scanIfStale() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(home, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { home.live() } }
     val checking = !scan.scanned

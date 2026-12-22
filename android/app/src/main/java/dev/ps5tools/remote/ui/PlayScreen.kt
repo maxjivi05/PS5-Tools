@@ -2,6 +2,7 @@ package dev.ps5tools.remote.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.hardware.input.InputManager
 import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +74,7 @@ import dev.ps5tools.remote.play.AirTriggerInput
 import dev.ps5tools.remote.play.DisplayRate
 import dev.ps5tools.remote.play.FrameGenChoice
 import dev.ps5tools.remote.play.GamepadRouter
+import dev.ps5tools.remote.play.HardPad
 import dev.ps5tools.remote.play.PadInput
 import dev.ps5tools.remote.play.PadEditor
 import dev.ps5tools.remote.play.PadOverlay
@@ -111,6 +114,27 @@ fun PlayScreen(vm: PlayViewModel, onBack: () -> Unit) {
     }
     LaunchedEffect(pad) { pad?.let(airInput::configure) }
     DisposableEffect(airInput) { onDispose { airInput.release() } }
+    val pads = remember { mutableSetOf<Int>() }
+    val letGo = {
+        airInput.release()
+        airLit = emptySet()
+        vm.hard { HardPad() }
+        pads.clear()
+    }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (!focused) letGo() }
+    DisposableEffect(vm, context) {
+        val input = context.getSystemService(InputManager::class.java)
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) {}
+            override fun onInputDeviceChanged(deviceId: Int) {}
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                if (deviceId in pads) letGo()
+            }
+        }
+        input?.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { input?.unregisterInputDeviceListener(listener) }
+    }
     DisposableEffect(vm, air, airInput) {
         GamepadRouter.sink = sink@{ e ->
             if (e is KeyEvent) AirTrigger.of(e)?.let { trigger ->
@@ -131,6 +155,7 @@ fun PlayScreen(vm: PlayViewModel, onBack: () -> Unit) {
             }
             if (used) {
                 showPad = false
+                pads += e.deviceId
                 vm.gamepad(e.deviceId)
             }
             used

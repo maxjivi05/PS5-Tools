@@ -17,11 +17,12 @@ typedef struct {
     jobjectArray planes;
 } copy;
 
-static void on_video(void *user, const uint8_t *data, size_t n, int keyframe)
+static int on_video(void *user, const uint8_t *data, size_t n, int keyframe)
 {
     frames *f = user;
     (void)keyframe;
     picture_feed(f->picture, data, n);
+    return 0;
 }
 
 static int unhex(JNIEnv *env, jstring s, uint8_t out[16])
@@ -56,7 +57,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpFrames_nativeOpen(JNIEnv
         f->picture = picture_open();
         if (f->picture) {
             rp_stream_cfg cfg = {width, height, fps, kbps, codec, 0};
-            rp_stream_cb cb = {f, on_video, NULL, NULL, NULL, NULL, NULL};
+            rp_stream_cb cb = {f, on_video, NULL, NULL, NULL, NULL, NULL, NULL};
             reason[0] = 0;
             f->stream = rp_stream_open(h, rk, mk, &cfg, &cb, reason);
         } else {

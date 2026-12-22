@@ -19,9 +19,12 @@ object RpPlayer {
         mtu: Int,
         sound: Boolean,
         surface: Surface,
+        attempt: Int,
         listener: StreamListener,
         reason: Array<String?>,
     ): Long
+
+    external fun nativeStreamCancel(attempt: Int)
 
     external fun nativeStreamPad(handle: Long, buttons: Int, lx: Int, ly: Int, rx: Int, ry: Int, l2: Int, r2: Int)
 

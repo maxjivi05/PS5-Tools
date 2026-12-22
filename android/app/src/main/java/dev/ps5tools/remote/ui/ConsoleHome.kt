@@ -128,12 +128,17 @@ class ConsoleHome(
 
     suspend fun live() {
         coroutineScope {
-            launch { networkChanges.collect { scan() } }
+            launch { follow() }
             while (true) {
                 refreshKnown()
                 delay(LIVE_MS)
             }
         }
+    }
+
+    suspend fun follow() {
+        scanIfStale()
+        networkChanges.collect { scan() }
     }
 
     private suspend fun refreshKnown() {
@@ -143,7 +148,7 @@ class ConsoleHome(
         checkRest(everyone = true)
     }
 
-    fun scanIfStale() {
+    private fun scanIfStale() {
         if (System.currentTimeMillis() - scannedAt > STALE_MS) scan()
     }
 

@@ -163,6 +163,7 @@ val sharedSources = listOf(
 
 val sharedTests = listOf(
     "data/DiscoverTest.kt",
+    "data/FakeConsole.kt",
     "data/InstallerTest.kt",
     "data/JailbreakRunTest.kt",
     "data/JailbreakTest.kt",

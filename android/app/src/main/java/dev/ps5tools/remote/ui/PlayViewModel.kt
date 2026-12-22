@@ -20,6 +20,7 @@ import dev.ps5tools.remote.play.PadInput
 import dev.ps5tools.remote.play.PadState
 import dev.ps5tools.remote.play.RpPlayer
 import dev.ps5tools.remote.play.StreamListener
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,9 +34,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlin.concurrent.thread
 
 enum class PlayStage { CONNECTING, RUNNING, ENDED, FAILED }
 
@@ -55,9 +53,9 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val generating: StateFlow<Int> = combine(frameGenTarget, frameGenBlocked) { target, blocked -> if (blocked || !frameGenSupported) 0 else target }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
-    private val openLock = Mutex()
     private val padLock = Any()
     private var handle = 0L
+    @Volatile private var attempt = 0
     private var generator: FrameGenerator? = null
     private var displayId = 0
     @Volatile private var surface: Surface? = null
@@ -73,7 +71,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         }
         viewModelScope.launch(Dispatchers.IO) {
             generating.drop(1).collect { target ->
-                openLock.withLock {
+                app.play.hold(this@PlayViewModel) {
                     stopFrameGen()
                     if (target > 0) startFrameGen()
                 }
@@ -90,11 +88,9 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
 
     fun detach() {
         surface = null
+        cancelOpen()
         viewModelScope.launch(Dispatchers.IO) {
-            openLock.withLock {
-                close()
-                app.tailnet.unmapRemotePlay()
-            }
+            app.play.hold(this@PlayViewModel) { if (surface == null) shut() }
         }
     }
 
@@ -145,14 +141,14 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         val s = surface ?: return
         _ui.update { it.copy(stage = PlayStage.CONNECTING, message = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            openLock.withLock {
+            app.play.take(this@PlayViewModel, ::shut) {
                 close()
-                if (surface !== s) return@withLock
+                if (surface !== s) return@take
                 val console = app.store.console(consoleId)
                 val keys = console?.rp
                 if (keys == null) {
                     fail(R.string.play_failed)
-                    return@withLock
+                    return@take
                 }
                 val lan = console.lanIp?.takeIf { ConsoleProbe.discover(it, console.httpPort, LAN_PROBE_MS) != null }
                 val peer = console.tailnetIp
@@ -160,21 +156,24 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                 val host = lan ?: if (viaTailnet) LOOPBACK else console.lanIp
                 if (host == null) {
                     fail(R.string.play_failed)
-                    return@withLock
+                    return@take
                 }
                 val reason = arrayOfNulls<String>(1)
+                val id = attempts.incrementAndGet()
+                attempt = id
+                if (surface !== s) return@take
                 val h = RpPlayer.nativeStreamOpen(
                     host, keys.registKey, keys.rpKey, WIDTH, HEIGHT, FPS, if (viaTailnet) TAILNET_KBPS else KBPS, CODEC_H264,
                     if (viaTailnet) TAILNET_MTU else 0, true, s,
-                    StreamListener { state, _ -> onState(state) }, reason,
+                    id, StreamListener { state, _ -> onState(id, state) }, reason,
                 )
+                if (surface !== s) {
+                    if (h != 0L) RpPlayer.nativeStreamClose(h)
+                    return@take
+                }
                 if (h == 0L) {
                     fail(failureOf(reason[0]))
-                    return@withLock
-                }
-                if (surface !== s) {
-                    RpPlayer.nativeStreamClose(h)
-                    return@withLock
+                    return@take
                 }
                 synchronized(padLock) { handle = h }
                 sent = NativePad()
@@ -231,14 +230,23 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         }
     }
 
-    private fun onState(state: Int) {
+    private fun onState(id: Int, state: Int) {
         if (state != STATE_ENDED && state != STATE_FAILED) return
-        _ui.update {
-            if (it.stage != PlayStage.RUNNING) it
-            else if (state == STATE_ENDED) it.copy(stage = PlayStage.ENDED, message = R.string.play_ended)
-            else it.copy(stage = PlayStage.FAILED, message = R.string.play_lost)
+        app.scope.launch(Dispatchers.IO) {
+            app.play.hold(this@PlayViewModel) {
+                if (id != attempt) return@hold
+                _ui.update {
+                    if (it.stage != PlayStage.RUNNING) it
+                    else if (state == STATE_ENDED) it.copy(stage = PlayStage.ENDED, message = R.string.play_ended)
+                    else it.copy(stage = PlayStage.FAILED, message = R.string.play_lost)
+                }
+                close()
+            }
         }
-        thread(name = "rp-close") { close() }
+    }
+
+    private fun cancelOpen() {
+        if (attempt != 0) RpPlayer.nativeStreamCancel(attempt)
     }
 
     private fun fail(message: Int) {
@@ -252,16 +260,17 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         g?.release()
     }
 
+    private suspend fun shut() {
+        close()
+        app.tailnet.unmapRemotePlay()
+    }
+
     override fun onCleared() {
         surface = null
+        cancelOpen()
         feedbackJob?.cancel()
         feedback.release()
-        app.scope.launch(Dispatchers.IO) {
-            openLock.withLock {
-                close()
-                app.tailnet.unmapRemotePlay()
-            }
-        }
+        app.scope.launch(Dispatchers.IO) { app.play.leave(this@PlayViewModel) }
     }
 
     companion object {
@@ -270,6 +279,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         const val FPS = 60
         const val KBPS = 10_000
         const val CODEC_H264 = 1
+        private val attempts = AtomicInteger()
         private const val TAILNET_KBPS = 6_000
         private const val TAILNET_MTU = 1234
         private const val LAN_PROBE_MS = 1_500

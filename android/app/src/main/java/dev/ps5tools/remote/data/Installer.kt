@@ -82,18 +82,18 @@ object Installer {
             running
         }
         step(InstallStep.COPYING)
-        copyHomebrew(ip, info.port, bundle)
+        copyHomebrew(ip, port, bundle)
         val current = if (info.version != bundle.version) {
             step(InstallStep.STARTING)
-            restart(ip, info.port)
-            waitUntil(ip, info.port) { it.version == bundle.version }
+            restart(ip, port)
+            waitUntil(ip, port) { it.version == bundle.version }
         } else {
             info
         }
         step(InstallStep.AUTOLOAD)
-        val autoload = addToAutoload(ip, current.port)
+        val autoload = addToAutoload(ip, port)
         step(InstallStep.TILE)
-        InstallResult.Done(current, autoload, addToHomeScreen(ip, current.port))
+        InstallResult.Done(current, autoload, addToHomeScreen(ip, port))
     } catch (e: Abort) {
         InstallResult.Failed(e.reason)
     }
