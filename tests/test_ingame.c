@@ -1522,12 +1522,14 @@ static void case_faster_asked(void)
     game_register();
     play_frames(100, 33333);
     CHECK(game.logged == 2 && tv.rate == 0);
+    ig_hook_flip_rate(3, 0);
+    CHECK(frames_until_free(80) < 80 && tv.rate == 0);
+    ig_hook_flip_rate(3, 1);
+    play_frames(80, 33333);
     for (int i = 0; i < 1200; i++) {
         play_frame(33333);
         CHECK(game.logged == 2);
     }
-    ig_hook_flip_rate(3, 0);
-    CHECK(frames_until_free(80) < 80 && tv.rate == 0);
 }
 
 static void case_queue(void)
