@@ -489,6 +489,8 @@ static int host_key_cb(const byte *key, word32 n, void *ctx)
 {
     sf_conn *c = ctx;
     fingerprint(key, n, c->fp, sizeof(c->fp));
+    if (strcmp(c->d->id, DEST_PROBE) == 0)
+        return 0;
     char name[64];
     store_name(c->d, name, sizeof(name));
     char *saved = NULL;

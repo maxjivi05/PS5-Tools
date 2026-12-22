@@ -631,6 +631,7 @@ static int op_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         if (fs_copy_tree(s->real, dst, cancel, &bytes, &skip) != 0) {
             rc = -1;
             str_copy(err, cap, *cancel ? "error.cancelled" : errno == ENOSPC ? "error.no_space" : "error.copy_failed");
+            fs_remove_tree(dst);
             break;
         }
         skipped += skip;
@@ -874,7 +875,7 @@ void h_fs_upload(http_ctx *c)
         return;
     http_query(c, "name", name, sizeof(name));
     http_query(c, "overwrite", ow, sizeof(ow));
-    if (!is_safe_name(name) || !fs_is_dir(dir.real) || !fsp_may_write(dir.norm)) {
+    if (!is_file_name(name) || !fs_is_dir(dir.real) || !fsp_may_write(dir.norm)) {
         http_error(c, 400, "error.invalid_path");
         return;
     }

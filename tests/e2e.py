@@ -1507,6 +1507,8 @@ def main():
         check(c.get("/api/status")["busy"] == 0, "no stuck jobs")
         j = c.job("/api/cloud/unlink")
         check(j["state"] == "done" and not os.path.exists(tok) and DRIVE.revoked == ["rt-1"], "unlink revokes and deletes token")
+        kept = [n for n in os.listdir(os.path.join(root, "data", "ps5-tools", "state")) if "_" in n and "@" not in n]
+        check(kept == [], "signing out forgets what was uploaded to that account %s" % kept)
         check(not c.get("/api/cloud/status")["linked"], "unlinked")
 
         ds = c.get("/api/backup/destinations")["destinations"]

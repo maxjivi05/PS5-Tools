@@ -741,6 +741,16 @@ int is_title_id(const char *s)
     return 1;
 }
 
+int is_file_name(const char *s)
+{
+    if (!s || !s[0] || strlen(s) > 255 || strcmp(s, ".") == 0 || strcmp(s, "..") == 0)
+        return 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++)
+        if (*p < 0x20 || *p == '/' || *p == '\\')
+            return 0;
+    return 1;
+}
+
 int is_safe_name(const char *s)
 {
     if (!s || !s[0] || strlen(s) > 128)

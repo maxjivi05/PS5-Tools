@@ -251,7 +251,8 @@ static int send_file(smb_conn *c, const char *remote, int fd, int64_t total, job
 static int smb_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local, job *j, char *err,
                       size_t cap)
 {
-    if (!is_safe_name(name)) {
+    char file[256];
+    if (clean_part(name, file, sizeof(file)) != 0) {
         str_copy(err, cap, "error.bad_request");
         return -1;
     }
@@ -268,7 +269,7 @@ static int smb_upload(const cloud_dest *d, const char *folder_id, const char *na
     }
     char rel[CLOUD_ID_MAX], dir[CLOUD_ID_MAX + 256], final_path[CLOUD_ID_MAX + 320], part[CLOUD_ID_MAX + 330];
     full_path(&c, folder_id, dir, sizeof(dir));
-    join(rel, sizeof(rel), dir, name);
+    join(rel, sizeof(rel), dir, file);
     str_copy(final_path, sizeof(final_path), rel);
     snprintf(part, sizeof(part), "%s.part", final_path);
     int rc = 0;

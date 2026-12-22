@@ -198,7 +198,8 @@ static int copy_file(const char *src, const char *dst, job *j, char *err, size_t
 static int usb_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local, job *j, char *err,
                       size_t cap)
 {
-    if (!is_safe_name(name)) {
+    char file[256];
+    if (clean_part(name, file, sizeof(file)) != 0) {
         str_copy(err, cap, "error.bad_request");
         return -1;
     }
@@ -209,7 +210,7 @@ static int usb_upload(const cloud_dest *d, const char *folder_id, const char *na
         str_copy(err, cap, "error.not_found");
         return -1;
     }
-    join(final_path, sizeof(final_path), dir, name);
+    join(final_path, sizeof(final_path), dir, file);
     snprintf(part, sizeof(part), "%s.part", final_path);
     int rc = copy_file(local, part, j, err, cap);
     if (rc == 0 && rename(part, final_path) != 0) {

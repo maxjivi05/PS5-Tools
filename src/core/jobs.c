@@ -190,7 +190,7 @@ int jobs_submit_key(const char *type, const char *key, int lane, job_fn fn, void
     pthread_mutex_lock(&g_lock);
     for (int i = 0; key && i < JOB_SLOTS; i++) {
         job *j = &g_jobs[i];
-        if ((j->state == JS_QUEUED || j->state == JS_RUNNING) && !j->nodedup && strcmp(j->type, type) == 0 &&
+        if ((j->state == JS_QUEUED || j->state == JS_RUNNING) && !j->nodedup && !j->cancel && strcmp(j->type, type) == 0 &&
             strcmp(j->key, key) == 0) {
             int id = j->id;
             pthread_mutex_unlock(&g_lock);

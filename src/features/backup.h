@@ -6,6 +6,8 @@
 
 int backup_start_scheduler(void);
 void backup_stop_scheduler(void);
+void backup_clean_temp(void);
+int dests_save(const jval *arr, char *err, size_t cap);
 int backup_submit(const char *user_hex, const char *title, int force);
 int restore_submit(const char *user_hex, const char *title, const char *file_id);
 int restore_submit_ex(const char *user_hex, const char *title, const char *file_id, int other_user, const char *dest);

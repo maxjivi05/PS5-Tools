@@ -39,7 +39,7 @@ static char g_error[160];
 static char g_self_name[64];
 static uint32_t g_self_ip;
 static int g_state;
-static int g_running_cfg;
+static int g_nserve;
 
 static void set_text(char *dst, size_t cap, const char *src)
 {
@@ -124,7 +124,7 @@ static int start_locked(const ps5t_config *cfg)
         set_text(g_error, sizeof(g_error), "state");
         return -1;
     }
-    int n = serve_list(cfg, g_serve);
+    g_nserve = serve_list(cfg, g_serve);
     tn_config tc;
     memset(&tc, 0, sizeof(tc));
     tc.state_dir = g_state_dir;
@@ -134,7 +134,7 @@ static int start_locked(const ps5t_config *cfg)
     tc.app = "ps5-tools";
     tc.cb = on_event;
     tc.serve = g_serve;
-    tc.n_serve = (uint32_t)n;
+    tc.n_serve = (uint32_t)g_nserve;
     tc.thread_stack = 256 * 1024;
     tc.max_peers = 64;
     tc.max_regions = 64;
@@ -179,16 +179,37 @@ static int config_ok(const ps5t_config *cfg)
     return cfg->remote_enabled && cfg->remote_control_url[0];
 }
 
+static int serves_current(const ps5t_config *cfg)
+{
+    tn_serve now[TN_SERVE_MAX];
+    int n = serve_list(cfg, now);
+    int same = n == g_nserve;
+    for (int i = 0; same && i < n; i++)
+        same = serve_has(g_serve, g_nserve, now[i].proto, now[i].port);
+    return same;
+}
+
+void remote_refresh(void)
+{
+    ps5t_config cfg;
+    config_get(&cfg);
+    pthread_mutex_lock(&g_lock);
+    int stale = g_ctx && !serves_current(&cfg);
+    pthread_mutex_unlock(&g_lock);
+    if (stale)
+        remote_reload();
+}
+
 void remote_reload(void)
 {
     ps5t_config cfg;
     config_get(&cfg);
     pthread_mutex_lock(&g_lock);
     int want = config_ok(&cfg);
-    if (g_ctx && (!want || g_running_cfg != cfg.http_port * 131 + (cfg.ssh_enabled ? cfg.ssh_port : 0)))
+    if (g_ctx && (!want || !serves_current(&cfg)))
         stop_locked();
-    if (want && !g_ctx && start_locked(&cfg) == 0)
-        g_running_cfg = cfg.http_port * 131 + (cfg.ssh_enabled ? cfg.ssh_port : 0);
+    if (want && !g_ctx)
+        start_locked(&cfg);
     pthread_mutex_unlock(&g_lock);
 }
 
@@ -378,7 +399,11 @@ void remote_discover_json(sbuf *b, const char *version)
     sb_puts(b, ",\"name\":");
     sb_json_str(b, cfg.remote_hostname);
     tn_serve served[TN_SERVE_MAX];
-    int nserved = serve_list(&cfg, served);
+    pthread_mutex_lock(&g_lock);
+    int nserved = g_ctx ? g_nserve : serve_list(&cfg, served);
+    if (g_ctx)
+        memcpy(served, g_serve, sizeof(served));
+    pthread_mutex_unlock(&g_lock);
     sb_printf(b, ",\"http_port\":%d,\"tunnel\":true,\"services\":[{\"id\":\"orbit\",\"name\":\"Orbit Store\",\"port\":%d,\"path\":\"/\",\"available\":%s,\"tailnet\":%s}",
               cfg.http_port, REMOTE_ORBIT_PORT, port_open(REMOTE_ORBIT_PORT) ? "true" : "false",
               serve_has(served, nserved, 6, REMOTE_ORBIT_PORT) ? "true" : "false");
