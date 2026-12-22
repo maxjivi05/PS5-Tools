@@ -21,6 +21,8 @@
 #define MAX_HEADER 8192
 #define MAX_BODY (1 << 20)
 #define SAVE_BLOCK (256 * 1024)
+#define DRAIN_MS 3000
+#define DRAIN_BLOCK 65536
 #define HEADER_DEADLINE_MS 20000
 #define BODY_DEADLINE_MS 60000
 #define ERR_NAP_MS 50
@@ -309,6 +311,15 @@ static ssize_t recv_until(int fd, void *buf, size_t cap, int64_t deadline)
     }
 }
 
+static void drain(int fd)
+{
+    char *buf = malloc(DRAIN_BLOCK);
+    int64_t deadline = mono_ms() + DRAIN_MS;
+    while (buf && atomic_load(&g_running) && recv_until(fd, buf, DRAIN_BLOCK, deadline) > 0)
+        ;
+    free(buf);
+}
+
 static int port_ok(const char *p)
 {
     if (!*p)
@@ -392,8 +403,8 @@ static int parse_request(http_ctx *c, char *buf, size_t have, size_t *body_off, 
     char *line_end = strstr(buf, "\r\n");
     if (line_end)
         *line_end = 0;
-    char method[sizeof(c->method) + 1], target[1601];
-    if (sscanf(buf, "%8s %1600s", method, target) != 2 || strlen(method) >= sizeof(c->method) ||
+    char method[sizeof(c->method) + 1], target[4353];
+    if (sscanf(buf, "%8s %4352s", method, target) != 2 || strlen(method) >= sizeof(c->method) ||
         strlen(target) >= sizeof(target) - 1)
         return -1;
     str_copy(c->method, sizeof(c->method), method);
@@ -656,6 +667,8 @@ static void *conn_thread(void *arg)
                 c.send_failed ? " (send failed)" : "");
     if (c.fd >= 0) {
         shutdown(fd, SHUT_WR);
+        if (c.status >= 400 && clen && (stream || clen > MAX_BODY))
+            drain(fd);
         close(fd);
     }
     atomic_fetch_sub(active, 1);

@@ -7,7 +7,7 @@ typedef struct {
     int fd;
     char method[8];
     char path[512];
-    char query[1024];
+    char query[4096];
     char *body;
     size_t body_len;
     int has_csrf_header;

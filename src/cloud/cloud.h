@@ -5,6 +5,7 @@
 #include "../core/jobs.h"
 #include "../net/oauth_device.h"
 
+#define DEST_PROBE "probe"
 #define CLOUD_ID_MAX 384
 #define DEST_MAX 8
 #define DEST_ID_MAX 16

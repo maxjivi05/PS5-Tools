@@ -1,4 +1,5 @@
 #include "payloads.h"
+#include "bootlist.h"
 #include "guard.h"
 #include "framegen_mods.h"
 #include "kraken.h"
@@ -33,6 +34,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -98,6 +100,7 @@ typedef struct {
     char web_path[64];
     char config[256];
     int has_role;
+    int has_web;
     pl_version current;
     pl_version previous;
     char latest[64];
@@ -438,6 +441,20 @@ static void catalog_write(const pl_source *defs, int n)
     sb_free(&b);
 }
 
+static int has_port(const pl_source *s, int port)
+{
+    for (int i = 0; i < s->nports; i++)
+        if (s->ports[i] == port)
+            return 1;
+    return 0;
+}
+
+static void copy_web(pl_source *d, const pl_source *from)
+{
+    d->web_port = from->web_port;
+    str_copy(d->web_path, sizeof(d->web_path), from->web_path);
+}
+
 static void copy_runtime(pl_source *d, const pl_source *from)
 {
     str_copy(d->role, sizeof(d->role), from->role);
@@ -445,10 +462,8 @@ static void copy_runtime(pl_source *d, const pl_source *from)
     d->nprocs = from->nprocs;
     memcpy(d->ports, from->ports, sizeof(d->ports));
     d->nports = from->nports;
-    if (!d->web_port) {
-        d->web_port = from->web_port;
-        str_copy(d->web_path, sizeof(d->web_path), from->web_path);
-    }
+    if (!d->web_port)
+        copy_web(d, from);
     if (!d->config[0])
         str_copy(d->config, sizeof(d->config), from->config);
     settle_role(d);
@@ -529,6 +544,10 @@ static int merge_defaults_locked(int saved)
             }
             if (!g_src[i].has_role && strcmp(g_src[i].repo, defs[k].repo) == 0 && strcmp(g_src[i].kind, defs[k].kind) == 0) {
                 copy_runtime(&g_src[i], &defs[k]);
+                changed = 1;
+            }
+            if (!g_src[i].web_port && defs[k].web_port && strcmp(g_src[i].repo, defs[k].repo) == 0 && has_port(&g_src[i], defs[k].web_port)) {
+                copy_web(&g_src[i], &defs[k]);
                 changed = 1;
             }
         }
@@ -703,7 +722,7 @@ static int stoppable(const pl_source *s)
     return 1;
 }
 
-#define CONSOLE_CACHE 24
+#define CONSOLE_CACHE 64
 #define CONSOLE_SCAN_MAX (64 * 1024 * 1024)
 
 typedef struct {
@@ -1232,7 +1251,7 @@ static int parse_sources(const jval *arr, pl_source *out, int *n, int strict, ch
                 return -1;
             }
         str_copy(s->id, sizeof(s->id), id);
-        str_copy(s->name, sizeof(s->name), json_str(it, "name", id));
+        str_copy_utf8(s->name, sizeof(s->name), json_str(it, "name", id));
         const char *grp = json_str(it, "group", "");
         if (grp[0] && !valid_id(grp)) {
             str_copy(err, cap, "error.invalid_source");
@@ -1286,6 +1305,7 @@ static int parse_sources(const jval *arr, pl_source *out, int *n, int strict, ch
             }
         }
         const jval *wv = json_get(it, "web_port");
+        s->has_web = wv != NULL;
         if (wv && wv->t != J_NULL) {
             if (wv->t != J_NUM || wv->n < 0 || wv->n > 65535 || wv->n != (double)(int)wv->n)
                 bad_meta = 1;
@@ -1351,7 +1371,9 @@ int payloads_set_sources(const jval *arr, char *err, size_t cap)
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < n; i++) {
         load_meta_locked(&tmp[i]);
-        for (int k = 0; k < g_nsrc; k++)
+        for (int k = 0; k < g_nsrc; k++) {
+            if (!tmp[i].has_web && strcmp(g_src[k].id, tmp[i].id) == 0)
+                copy_web(&tmp[i], &g_src[k]);
             if (strcmp(g_src[k].id, tmp[i].id) == 0 && strcmp(g_src[k].repo, tmp[i].repo) == 0 &&
                 strcmp(g_src[k].url, tmp[i].url) == 0) {
                 str_copy(tmp[i].latest, sizeof(tmp[i].latest), g_src[k].latest);
@@ -1363,6 +1385,7 @@ int payloads_set_sources(const jval *arr, char *err, size_t cap)
                 tmp[i].latest_size = g_src[k].latest_size;
                 tmp[i].checked = g_src[k].checked;
             }
+        }
     }
     memcpy(g_src, tmp, sizeof(pl_source) * (size_t)n);
     g_nsrc = n;
@@ -1957,9 +1980,9 @@ static int resolve_release(pl_source *s, const char *want, job *j, char *err, si
     if (!o)
         return -1;
     const jval *rel = o->t == J_ARR ? o->child : o;
-    while (rel && json_bool(rel, "draft", 0))
+    while (rel && (json_bool(rel, "draft", 0) || pick_asset(s, rel) != 0))
         rel = rel->next;
-    int rc = rel ? pick_asset(s, rel) : -1;
+    int rc = rel ? 0 : -1;
     if (rc == 0 && !(want && want[0]))
         notes_store(s->id, json_str(rel, "body", ""));
     json_free(o);
@@ -3187,6 +3210,8 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     }
     store_versions(s.id, &nc, &np, 1);
     sweep_dir(s.id, &nc, &np);
+    if (strcmp(s.id, SELF_ID) == 0 && utimes(b, NULL) != 0)
+        log_msg("payloads: %s could not be marked as the newest file", b);
     settle_change(&s, b, j, res);
     sb_putc(res, '}');
     return 0;
@@ -3336,6 +3361,8 @@ static int send_elf(const char *path, job *j, char *err, size_t cap)
     return rc;
 }
 
+#define SPAWN_REPLY_MS 15000
+
 static int spawn_by_path(const char *real)
 {
     char req[PS5T_PATH_MAX * 3 + 64];
@@ -3354,15 +3381,22 @@ static int spawn_by_path(const char *real)
     int fd = elfldr_connect();
     if (fd < 0)
         return -1;
-    int ok = send(fd, req, n, MSG_NOSIGNAL) == (ssize_t)n;
+    if (send(fd, req, n, MSG_NOSIGNAL) != (ssize_t)n) {
+        close(fd);
+        return -1;
+    }
+    shutdown(fd, SHUT_WR);
     char reply[32] = "";
     struct pollfd pfd = {fd, POLLIN, 0};
-    if (ok && poll(&pfd, 1, 1500) == 1) {
+    int answered = poll(&pfd, 1, SPAWN_REPLY_MS) == 1;
+    if (answered) {
         ssize_t got = recv(fd, reply, sizeof(reply) - 1, 0);
         reply[got > 0 ? got : 0] = 0;
+    } else {
+        log_msg("payloads: the loader is busy and will start %s when it is free", real);
     }
     close(fd);
-    return ok && strncmp(reply, "HTTP/1.1 200", 12) == 0 ? 0 : -1;
+    return !answered || strncmp(reply, "HTTP/1.1 200", 12) == 0 ? 0 : -1;
 }
 
 int payloads_run_file(const char *real, job *j, char *err, size_t cap)
@@ -4130,6 +4164,10 @@ static int autoload_add_to(const char *virt_dir, const char *src, const char *fn
     char *text = NULL;
     size_t len = 0;
     int exists = fs_read_all(path, &text, &len, 65536) == 0;
+    if (!exists && fs_is_file(path)) {
+        str_copy(err, cap, "error.io");
+        return -1;
+    }
     int rc = 0;
     if (!(exists && autoload_has_line(text, fname))) {
         sbuf out;
@@ -4433,7 +4471,9 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
             n++;
             continue;
         }
-        items[n++] = c.autoload[i];
+        char file[PS5T_PATH_MAX];
+        if (payloads_file(c.autoload[i].id, file, sizeof(file)) == 0)
+            items[n++] = c.autoload[i];
     }
     if (a->on && !found) {
         if (n >= AUTOLOAD_MAX) {
@@ -4517,10 +4557,10 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
             if (autoload_swap_in(lists[i].dir, src, peers[k], fname, &one, err, cap) != 0)
                 return -1;
         for (int k = 0; !a->on && k < npeers; k++)
-            if (autoload_remove_from(lists[i].dir, peers[k], err, cap) != 0)
+            if (bootlist_drop(lists[i].dir, peers[k], err, cap) != 0)
                 return -1;
         if (!one && (a->on ? autoload_add_to(lists[i].dir, src, fname, kernel ? KERNEL_WAIT_MS : AUTOLOAD_WAIT_MS, kernel, &one, err, cap) != 0
-                           : autoload_remove_from(lists[i].dir, fname, err, cap) != 0))
+                           : bootlist_drop(lists[i].dir, fname, err, cap) != 0))
             return -1;
     }
     pthread_mutex_lock(&g_lock);
@@ -4567,6 +4607,13 @@ static int boot_running(const plat_proc *procs, int n, const char *base)
     return 0;
 }
 
+static void job_sleep(job *j, int ms)
+{
+    int64_t end = now_mono_ms() + ms;
+    for (int64_t left = ms; left > 0 && !job_cancelled(j); left = end - now_mono_ms())
+        sleep_ms(left < 200 ? (unsigned)left : 200);
+}
+
 static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)arg;
@@ -4608,7 +4655,7 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
         if (*line == '!') {
             int ms = atoi(line + 1);
             if (ms > 0 && ms <= 600000)
-                sleep_ms((unsigned)ms);
+                job_sleep(j, ms);
             continue;
         }
         char virt[PS5T_PATH_MAX], file[PS5T_PATH_MAX];
@@ -4662,6 +4709,10 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
     }
     free(procs);
     free(text);
+    if (job_cancelled(j)) {
+        str_copy(err, cap, "error.cancelled");
+        return -1;
+    }
     sb_printf(res, "{\"launched\":%d,\"skipped\":%d,\"missing\":%d,\"list\":", launched, skipped, missing);
     sb_json_str(res, list);
     sb_puts(res, "}");

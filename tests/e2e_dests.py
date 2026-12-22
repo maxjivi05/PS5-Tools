@@ -250,6 +250,9 @@ def main():
                     "user": "nasuser", "password": "nas-pass-7"}
             j = c.job("/api/backup/destinations/test", dict(sftp, password="nope"))
             check(j["state"] == "failed" and j["error"] == "error.login_failed", "SFTP wrong password %s" % j)
+            j = c.job("/api/backup/destinations/test", sftp)
+            keys = [n for n in os.listdir(os.path.join(root, "data", "ps5-tools", "secure")) if n.startswith("sftphk_")]
+            check(j["state"] == "done" and keys == [], "testing an unsaved SFTP server does not remember its key %s %s" % (j, keys))
             run_cycle(c, root, u1, sftp, stored, "SFTP")
             down = {"type": "smb", "name": "Offline NAS", "host": "127.0.0.1", "port": free_port(), "share": "x", "user": "a", "password": "b"}
             code, r = c.post("/api/backup/destinations", {"destinations": [down, dict(smb), dict(ftp)]})

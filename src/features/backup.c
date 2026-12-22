@@ -9,6 +9,7 @@
 #include "../core/log.h"
 #include "../platform/platform.h"
 
+#include <dirent.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,7 @@
 #define MAX_VERSIONS 200
 #define MAX_RECENT 40
 #define SETTLE_SECS 180
+#define CATCH_UP_RETRY_SECS 900
 #define UPLOAD_SKIPPED 1
 #define UPLOAD_LOCAL_FAILED -2
 
@@ -55,11 +57,13 @@ static pthread_t g_sched;
 static int g_sched_running;
 static int64_t g_next_due;
 static int64_t g_next_due_wall;
+static int64_t g_catch_up_after;
 static int64_t g_last_run;
 static char g_last_error[64];
 static char g_pending[MAX_PENDING][32];
 static int g_npending;
 static link_state g_link = LINK_STATE_INIT;
+static char g_link_code[513];
 
 static void due_in_locked(int64_t secs)
 {
@@ -142,7 +146,7 @@ static int dest_fatal(const char *e)
 {
     static const char *const keys[] = {"error.relink_required", "error.not_linked", "error.login_failed",
                                        "error.server_unreachable", "error.share_not_found", "error.host_key_changed",
-                                       "error.no_provider"};
+                                       "error.no_provider", "error.no_client_id", "error.invalid_client"};
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
         if (strcmp(e, keys[i]) == 0)
             return 1;
@@ -457,18 +461,17 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
     time_stamp(stamp, sizeof(stamp), now_unix());
     snprintf(name, sizeof(name), "%s_%s.tar", t->title, stamp);
     snprintf(tmp, sizeof(tmp), "%s/%s_%s", tmpdir, u->hex, name);
+    saves_measure(u, t);
     int arc = saves_archive(u, t, tmp);
     if (arc != 0) {
         str_copy(err, cap, arc == SAVE_ERR_SPACE ? "error.no_space" : "error.archive_failed");
         return UPLOAD_LOCAL_FAILED;
     }
-    if (live) {
-        save_title after = *t;
-        saves_measure(u, &after);
-        if (strcmp(after.fingerprint, t->fingerprint) != 0) {
-            unlink(tmp);
-            return UPLOAD_SKIPPED;
-        }
+    save_title after = *t;
+    saves_measure(u, &after);
+    if (live ? strcmp(after.fingerprint, t->fingerprint) != 0 : after.files != t->files) {
+        unlink(tmp);
+        return UPLOAD_SKIPPED;
     }
     int64_t size = fs_size(tmp);
     int failed = 0;
@@ -517,7 +520,7 @@ static void list_append(sbuf *b, int *first, const char *hex, const char *title)
     sb_putc(b, '}');
 }
 
-static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
 {
     backup_arg *a = argp;
     cloud_dest enabled[DEST_MAX];
@@ -655,6 +658,15 @@ static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     if (nup || !a->scheduled)
         i18n_notify("notify.backup_done", args, 1);
     return 0;
+}
+
+static int backup_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+{
+    int rc = run_backup(j, argp, res, err, cap);
+    pthread_mutex_lock(&g_lock);
+    g_catch_up_after = rc == 0 ? 0 : now_mono() + CATCH_UP_RETRY_SECS;
+    pthread_mutex_unlock(&g_lock);
+    return rc;
 }
 
 static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
@@ -883,6 +895,7 @@ static int unlink_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.io");
         return -1;
     }
+    saves_state_forget("gdrive");
     return 0;
 }
 
@@ -1102,12 +1115,33 @@ int dest_test_submit(const jval *o, char *err, size_t cap)
         free_dest(d);
         return -2;
     }
-    return jobs_submit("cloud.test", LANE_CLOUD, test_job, d, free_dest);
+    return jobs_submit_key("cloud.test", NULL, LANE_CLOUD, test_job, d, free_dest);
+}
+
+int dests_save(const jval *arr, char *err, size_t cap)
+{
+    cloud_dest old[DEST_MAX], now;
+    int n = dests_load(old, DEST_MAX, 0);
+    if (dests_replace(arr, err, cap) != 0)
+        return -1;
+    for (int i = 0; i < n; i++)
+        if (strcmp(old[i].id, "gdrive") != 0 &&
+            (dests_get(old[i].id, &now, 0) != 0 || strcmp(old[i].host, now.host) != 0 || old[i].port != now.port ||
+             strcmp(old[i].share, now.share) != 0 || strcmp(old[i].path, now.path) != 0))
+            saves_state_forget(old[i].id);
+    return 0;
 }
 
 int link_submit(void)
 {
     return submit_on("cloud.link", LANE_LINK, 0, link_job, mkarg("", "", "", 0, 0));
+}
+
+static void cancel_link(void)
+{
+    int id = jobs_active("cloud.link");
+    if (id)
+        jobs_cancel(id);
 }
 
 int link_code_submit(const char *code)
@@ -1121,14 +1155,18 @@ int link_code_submit(const char *code)
     char *arg = strdup(code);
     if (!arg)
         return -1;
-    return jobs_submit("cloud.link", LANE_LINK, link_code_job, arg, free);
+    pthread_mutex_lock(&g_lock);
+    int fresh = strcmp(g_link_code, code) != 0;
+    str_copy(g_link_code, sizeof(g_link_code), code);
+    pthread_mutex_unlock(&g_lock);
+    if (fresh)
+        cancel_link();
+    return jobs_submit_key("cloud.link", n < 200 ? code : code + n - 200, LANE_LINK, link_code_job, arg, free);
 }
 
 int unlink_submit(void)
 {
-    int id = jobs_active("cloud.link");
-    if (id)
-        jobs_cancel(id);
+    cancel_link();
     return submit_on("cloud.unlink", LANE_CLOUD, 0, unlink_job, mkarg("", "", "", 0, 0));
 }
 
@@ -1210,17 +1248,31 @@ static void *sched_thread(void *arg)
         int64_t now = now_mono();
         pthread_mutex_lock(&g_lock);
         int due = ready && now >= g_next_due;
+        int rested = now >= g_catch_up_after;
         int interval = c.backup_interval_min;
         if (due)
             due_in_locked((int64_t)interval * 60);
         pthread_mutex_unlock(&g_lock);
-        int catch_up = ready && !due && pending_ready();
+        int catch_up = ready && rested && !due && pending_ready();
         if ((due || catch_up) && !jobs_active("backup"))
             submit("backup", backup_job, mkarg("", "", "", 0, 1));
         pthread_mutex_lock(&g_lock);
     }
     pthread_mutex_unlock(&g_lock);
     return NULL;
+}
+
+void backup_clean_temp(void)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s/tmp", ps5t_data_dir());
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d)) != NULL)
+        if (str_ends_with(e->d_name, ".tar") && snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path))
+            unlink(path);
+    if (d)
+        closedir(d);
 }
 
 int backup_start_scheduler(void)

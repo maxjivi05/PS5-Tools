@@ -102,9 +102,9 @@ int main(int argc, char **argv)
         return 1;
     }
     saves_recover();
+    backup_clean_temp();
     lossless_init();
     lossless_convert_load();
-    api_set_ready();
     plat_boot_mark("saves");
     int nlauncher = 0;
     const http_route *lroutes = tile_launcher_routes(&nlauncher);
@@ -118,6 +118,7 @@ int main(int argc, char **argv)
     ingame_start();
     plat_boot_mark("jobs");
     payloads_init();
+    api_set_ready();
     guard_start(boot_autoload);
     payloads_set_restart_hook(api_restart_self);
     lossless_convert_start();
@@ -143,6 +144,8 @@ int main(int argc, char **argv)
         sleep_ms(500);
         if (tick % 10 == 9)
             toolbox_retry();
+        if (tick % 20 == 19)
+            remote_refresh();
     }
     int power = api_power_action();
     log_msg("shutting down");

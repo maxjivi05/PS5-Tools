@@ -21,6 +21,7 @@ static const char *const ROOTS[] = {"savedata_prospero", "savedata_prospero_meta
 #define PS4_ROOT 2
 #define SAVE_SPACE_MARGIN (512ull << 20)
 #define SAFETY_KEEP 5
+#define SAVE_MAX_DEPTH 64
 
 static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -79,7 +80,7 @@ static int file_digest(const char *path, unsigned char *buf, char *hex)
 
 static void walk_files(const char *base, const char *rel, walk_acc *acc, int depth)
 {
-    if (depth > 16)
+    if (depth > SAVE_MAX_DEPTH)
         return;
     char full[PS5T_PATH_MAX];
     if (snprintf(full, sizeof(full), "%s/%s", base, rel) >= (int)sizeof(full))
@@ -1339,6 +1340,33 @@ void saves_state_set(const plat_user *u, const char *key, const save_title *t)
     char content[65] = "";
     saves_content_digest(u, t, content, sizeof(content));
     state_write(u, key, t->fingerprint, content, now_unix());
+}
+
+static const char *state_dest(const char *file)
+{
+    const char *at = strrchr(file, '@');
+    if (!at || strlen(at) != 15 || at[1] != 'd')
+        return "gdrive";
+    return at + 1;
+}
+
+void saves_state_forget(const char *dest)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s/state", ps5t_data_dir());
+    pthread_mutex_lock(&g_state_lock);
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d)) != NULL) {
+        if (!strchr(e->d_name, '_') || !str_ends_with(e->d_name, ".json"))
+            continue;
+        const char *owner = state_dest(e->d_name);
+        if (strncmp(owner, dest, strlen(dest)) == 0 && snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < (int)sizeof(path))
+            unlink(path);
+    }
+    if (d)
+        closedir(d);
+    pthread_mutex_unlock(&g_state_lock);
 }
 
 int saves_state_check(const plat_user *u, const char *key, const save_title *t, int64_t *when)
