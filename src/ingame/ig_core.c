@@ -1,5 +1,5 @@
 #include "ig_core.h"
-#include "ig_gpu.h"
+#include "ig_fg.h"
 #include "ig_pad.h"
 #include "ig_ui.h"
 
@@ -26,6 +26,7 @@
 #define HELD_MAX 4096u
 #define LOCK_TRIES 20000
 #define PIXELS_PER_FLIP 200000u
+#define INLINE_WORDS 192
 
 enum { STRIP, MENU, LAYERS };
 
@@ -99,15 +100,11 @@ static struct {
     ig_pads pads;
     layer layers[LAYERS];
     ig_words words;
+    uint32_t word[INLINE_WORDS];
+    ig_inbox inbox;
+    ig_fg_frame frame;
     ig_font font;
 } g;
-
-static void flush(uint64_t at, size_t bytes)
-{
-    for (uint64_t p = at & ~63ull; p < at + bytes; p += 64)
-        __asm__ volatile("clflush (%0)" : : "r"(p) : "memory");
-    __asm__ volatile("mfence" : : : "memory");
-}
 
 static int try_lock(uint32_t *lock)
 {
@@ -144,6 +141,7 @@ static void refuse(ig_why why)
 {
     g.state = IG_REFUSED;
     g.why = why;
+    ig_fg_stop();
     g.publish = 1;
 }
 
@@ -160,6 +158,7 @@ static void take_inbox(uint64_t now)
     if (!ig_inbox_ok(&in) || !try_lock(&g.pad_lock))
         return;
     g.inbox_seen = in.seq;
+    g.inbox = in;
     g.enabled = in.enabled;
     g.sensors = in.sensors;
     g.inbox_us = now;
@@ -204,6 +203,7 @@ static void publish(uint64_t now)
         .cost_us = g.cost_us,
         .skipped = g.skipped,
     };
+    ig_fg_report(&out);
     unlock(&g.pad_lock);
     if (!out.seq)
         out.seq = 1;
@@ -242,7 +242,7 @@ static int take_memory(void)
     g.gpu_bytes = want;
     __builtin_memset(map, 0, PIXELS_AT);
     ig_shader((uint32_t *)map);
-    flush(g.gpu, PIXELS_AT);
+    ig_flush(g.gpu, PIXELS_AT);
     g.layers[STRIP].room = (uint32_t)(strip / 4);
     g.layers[MENU].room = (uint32_t)(menu / 4);
     uint64_t p = g.gpu + PIXELS_AT;
@@ -254,10 +254,30 @@ static int take_memory(void)
     return 0;
 }
 
+static int expand(uint64_t start, uint64_t buffers, uint64_t count, uint64_t attribute, ig_surface *next, ig_video_buffer *all)
+{
+    ig_inbox in = *(const volatile ig_inbox *)&ig_block.inbox;
+    if (!ig_inbox_ok(&in) || !buffers || !attribute || (uint32_t)start || !wait_lock(&g.flip_lock))
+        return 0;
+    uint32_t n = 0;
+    if (g.why != IG_WHY_GPU && g.why != IG_WHY_COMMANDS && !ig_surface_read(next, (const ig_video_buffer *)(uintptr_t)buffers, (uint32_t)count, (const ig_video_attribute *)(uintptr_t)attribute))
+        n = ig_fg_expand(&ig_block, &in, next, (const ig_video_buffer *)(uintptr_t)buffers, all);
+    unlock(&g.flip_lock);
+    return (int)n;
+}
+
 uint64_t ig_hook_register(uint64_t handle, uint64_t set, uint64_t start, uint64_t buffers, uint64_t count, uint64_t attribute, uint64_t category,
                           uint64_t option)
 {
-    uint64_t rc = ((register_fn)ig_block.calls.register_buffers)(handle, set, start, buffers, count, attribute, category, option);
+    register_fn real = (register_fn)ig_block.calls.register_buffers;
+    ig_video_buffer all[IG_BUFFERS];
+    ig_surface next = {0};
+    int n = expand(start, buffers, count, attribute, &next, all), more = n > 0;
+    uint64_t rc = n > 0 ? real(handle, set, start, (uint64_t)(uintptr_t)all, (uint64_t)n, attribute, category, option) : 0;
+    if (n <= 0 || (int32_t)rc < 0) {
+        more = n > 0 ? -1 : 0;
+        rc = real(handle, set, start, buffers, count, attribute, category, option);
+    }
     if ((int32_t)rc < 0 || !buffers || !attribute)
         return rc;
     if (!wait_lock(&g.flip_lock)) {
@@ -265,23 +285,21 @@ uint64_t ig_hook_register(uint64_t handle, uint64_t set, uint64_t start, uint64_
         return rc;
     }
     if (g.why != IG_WHY_GPU && g.why != IG_WHY_COMMANDS) {
-        ig_surface next;
         ig_why why = (uint32_t)start ? IG_WHY_LAYOUT
                                      : ig_surface_read(&next, (const ig_video_buffer *)(uintptr_t)buffers, (uint32_t)count,
                                                        (const ig_video_attribute *)(uintptr_t)attribute);
+        ig_fg_registered((uint32_t)handle, &next, more);
         g.format = ((const ig_video_attribute *)(uintptr_t)attribute)->format;
         g.handle = (uint32_t)handle;
         for (int i = 0; i < LAYERS; i++)
             g.layers[i].valid = g.layers[i].busy = 0;
         redraw_all();
-        if (!why) {
-            g.surface = next;
-            g.new_buffers = 1;
-        }
         if (why) {
             g.surface.count = 0;
             refuse(why);
         } else {
+            g.surface = next;
+            g.new_buffers = 1;
             g.state = IG_READY;
             g.why = IG_WHY_NONE;
             g.publish = 1;
@@ -308,6 +326,7 @@ static void draw_layer(int i, uint64_t now, uint32_t *budget)
         v->sensors = g.sensors;
         v->fps_x10 = g.stats.fps_x10;
         v->low1_x10 = g.stats.low1_x10;
+        v->shown_x10 = ig_fg_shown_x10();
         v->free_mb = g.free_mb;
         v->language = g.language;
         v->menu = g.menu;
@@ -337,7 +356,7 @@ static void draw_layer(int i, uint64_t now, uint32_t *budget)
     uint32_t *from = c.px + (size_t)l->row * l->next_w;
     size_t count = (size_t)(end - l->row) * l->next_w;
     ig_convert(from, count, g.surface.color);
-    flush((uint64_t)(uintptr_t)from, count * 4);
+    ig_flush((uint64_t)(uintptr_t)from, count * 4);
     *budget -= (uint32_t)count;
     l->row = end;
     if (end == l->next_h) {
@@ -349,14 +368,14 @@ static void draw_layer(int i, uint64_t now, uint32_t *budget)
     }
 }
 
-static int put_words(ig_command_buffer *cb)
+static int put_words(ig_command_buffer *cb, uint32_t flips)
 {
     if (!cb || !cb->bottom)
         return -1;
     if (g.words.overflow || cb->bottom > cb->up || cb->up > cb->down)
         return -1;
     uint32_t count = g.words.count, held = cb->held < HELD_MAX ? cb->held : 0, *at = NULL;
-    if (cb->down - cb->up >= (int64_t)count + 1 + FLIP_WORDS + held)
+    if (cb->down - cb->up >= (int64_t)count + 1 + FLIP_WORDS * (int64_t)flips + held)
         at = ((nop_fn)ig_block.calls.cb_nop)(cb, count);
     if (!at) {
         g.skipped++;
@@ -373,17 +392,30 @@ static int put_words(ig_command_buffer *cb)
     return 0;
 }
 
-static void draw(ig_command_buffer *cb, uint32_t index, uint64_t now)
+static void overlays(ig_words *w, const ig_image *to, const uint32_t *show, uint32_t next)
+{
+    for (int i = 0; i < LAYERS; i++) {
+        layer *l = &g.layers[i];
+        if (!show[i] || !l->valid)
+            continue;
+        uint32_t x = i == MENU ? 64 * g.surface.height / 1080 : 0;
+        uint32_t y = i == MENU ? (g.surface.height - l->h) / 2 : g.settings.position == IG_TOP ? 0 : g.surface.height - l->h;
+        ig_emit_overlay(w, to, g.gpu + CODE_AT, l->at[l->front], x, y, l->w, l->h);
+        l->used[l->front] = next;
+    }
+}
+
+static int draw(ig_command_buffer *cb, uint32_t index, uint64_t now, uint32_t interval)
 {
     uint32_t show[LAYERS] = {g.settings.hud && g.settings.readings, g.menu_open}, budget = PIXELS_PER_FLIP;
-    flush(g.gpu + MARKER_AT, 4);
+    ig_flush(g.gpu + MARKER_AT, 4);
     uint32_t done = *(volatile uint32_t *)(uintptr_t)(g.gpu + MARKER_AT);
     if (done != g.done || g.issued == done)
         g.gpu_us = now;
     g.done = done;
     if (now >= g.gpu_us + GPU_US) {
         refuse(IG_WHY_GPU);
-        return;
+        return 0;
     }
     if (g.settings.readings & (1u << IG_R_MEMORY) && now >= g.memory_us + MEMORY_US) {
         int64_t at = 0;
@@ -396,36 +428,45 @@ static void draw(ig_command_buffer *cb, uint32_t index, uint64_t now)
         if (show[i])
             draw_layer(i, now, &budget);
     if (g.state != IG_READY)
-        return;
-    uint32_t next = g.issued + 1, any = 0;
-    g.words.count = g.words.overflow = 0;
-    ig_emit_barrier(&g.words, g.gpu + FENCE_AT, next);
-    for (int i = 0; i < LAYERS; i++) {
-        layer *l = &g.layers[i];
-        if (!show[i] || !l->valid)
-            continue;
-        uint32_t x = i == MENU ? 64 * g.surface.height / 1080 : 0;
-        uint32_t y = i == MENU ? (g.surface.height - l->h) / 2 : g.settings.position == IG_TOP ? 0 : g.surface.height - l->h;
-        ig_emit_overlay(&g.words, &g.surface, index, g.gpu + CODE_AT, l->at[l->front], x, y, l->w, l->h);
-        l->used[l->front] = next;
-        any = 1;
-    }
+        return 0;
+    uint32_t next = g.issued + 1;
+    ig_fg_input in = {now, interval, index, g.issued, g.done, g.gpu + MARKER_AT, &g.settings, &g.inbox, &g.surface};
+    int generated = ig_fg_begin(&in, &g.frame), any = generated;
+    for (int i = 0; i < LAYERS; i++)
+        any |= show[i] && g.layers[i].valid;
     if (!any)
-        return;
-    ig_emit_done(&g.words, g.gpu + MARKER_AT, next);
-    int rc = put_words(cb);
+        return 0;
+    ig_image screen = ig_surface_image(&g.surface, g.surface.address[index]);
+    g.words = (ig_words){.word = g.word, .max = INLINE_WORDS};
+    if (generated) {
+        for (uint32_t i = 0; i < g.frame.pictures; i++)
+            overlays(&g.frame.words, &g.frame.picture[i], show, next);
+        overlays(&g.frame.words, &screen, show, next);
+        ig_emit_done(&g.frame.words, g.gpu + MARKER_AT, next);
+        ig_emit_call(&g.words, ig_fg_seal(&g.frame, next), g.frame.words.count);
+        g.words.overflow |= g.frame.words.overflow;
+    } else {
+        ig_emit_barrier(&g.words, g.gpu + FENCE_AT, next);
+        overlays(&g.words, &screen, show, next);
+        ig_emit_done(&g.words, g.gpu + MARKER_AT, next);
+    }
+    int rc = put_words(cb, 1 + g.frame.added);
     if (rc < 0)
         refuse(IG_WHY_COMMANDS);
-    if (rc)
-        return;
+    if (rc) {
+        ig_fg_unsent();
+        return 0;
+    }
     g.issued = next;
     g.drawn++;
+    return generated;
 }
 
-static void on_flip(uint64_t dcb, uint64_t handle, uint64_t index)
+static int on_flip(uint64_t dcb, uint64_t handle, uint64_t index)
 {
     uint64_t now = ig_now_us(ig_block.tsc_hz);
     uint32_t gap = ig_stats_flip(&g.stats, now);
+    int generated = 0;
     g.flips++;
     take_inbox(now);
     __atomic_store_n(&g.flip_us, now, __ATOMIC_RELAXED);
@@ -448,26 +489,43 @@ static void on_flip(uint64_t dcb, uint64_t handle, uint64_t index)
     if (g.state == IG_READY && ours && g.quiet) {
         g.quiet--;
         g.gpu_us = now;
+        ig_fg_pause();
     } else if (g.state == IG_READY && ours && enabled(now) && g.new_buffers && take_memory() != 0) {
         g.surface.count = 0;
         refuse(IG_WHY_MEMORY);
     } else if (g.state == IG_READY && ours && enabled(now)) {
         g.new_buffers = 0;
-        draw((ig_command_buffer *)(uintptr_t)dcb, (uint32_t)index, now);
+        generated = draw((ig_command_buffer *)(uintptr_t)dcb, (uint32_t)index, now, gap);
+    } else {
+        ig_fg_pause();
     }
     publish(now);
     uint32_t cost = (uint32_t)(ig_now_us(ig_block.tsc_hz) - now);
     if (cost > g.cost_us)
         g.cost_us = cost;
+    return generated;
 }
 
 uint64_t ig_hook_flip(uint64_t dcb, uint64_t handle, uint64_t index, uint64_t mode, uint64_t arg, uint64_t rest)
 {
-    if (try_lock(&g.flip_lock)) {
-        on_flip(dcb, handle, index);
-        unlock(&g.flip_lock);
+    flip_fn real = (flip_fn)ig_block.calls.flip;
+    if (!try_lock(&g.flip_lock))
+        return real(dcb, handle, index, mode, arg, rest);
+    uint32_t before[IG_ADDED_MAX], count = 0;
+    uint64_t show = index;
+    if (on_flip(dcb, handle, index)) {
+        show = g.frame.show;
+        if (ig_fg_pass_on(&g.frame, (uint32_t)index, g.issued, mode, arg))
+            show = g.frame.flips[0];
+        else
+            for (; count < g.frame.added; count++)
+                before[count] = g.frame.flips[count];
     }
-    return ((flip_fn)ig_block.calls.flip)(dcb, handle, index, mode, arg, rest);
+    for (uint32_t i = 0; i < count; i++)
+        real(dcb, handle, before[i], mode, arg, rest);
+    uint64_t rc = real(dcb, handle, show, mode, arg, rest);
+    unlock(&g.flip_lock);
+    return rc;
 }
 
 static void on_pad(int32_t handle, uint8_t *data, uint64_t now)

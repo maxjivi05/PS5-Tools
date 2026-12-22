@@ -14,16 +14,16 @@ all: test_core test_rp test_rp_av test_ingame test_ingame_trace
 	cd .. && tests/test_ingame
 	cd .. && tests/test_ingame_trace
 
-INGAME := $(addprefix ../src/ingame/,ig_core.c ig_ui.c ig_draw.c ig_pad.c ig_stats.c ig_gpu.c)
+INGAME := $(addprefix ../src/ingame/,ig_core.c ig_ui.c ig_draw.c ig_pad.c ig_stats.c ig_gpu.c ig_words.c ig_graph.c ig_pace.c ig_fg.c)
 
 test_ingame_trace: test_ingame_trace.c ../src/ingame/ig_trace.c ../src/ingame/ig_trace.h
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
 test_ingame: test_ingame.c ../src/ingame/ig_inject.c $(INGAME) $(wildcard ../src/ingame/*.h)
-	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter %.c,$^)
+	$(CC) $(CFLAGS) -fno-math-errno -DIG_SHADER_WINDOW=0x2000u -I../build/host/gen -o $@ $(filter %.c,$^)
 
 ingame_preview: ingame_preview.c $(INGAME) $(wildcard ../src/ingame/*.h)
-	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter-out ../src/ingame/ig_core.c ../src/ingame/ig_gpu.c,$(filter %.c,$^))
+	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter-out $(addprefix ../src/ingame/,ig_core.c ig_gpu.c ig_words.c ig_graph.c ig_pace.c ig_fg.c),$(filter %.c,$^))
 
 test_rp_av: test_rp_av.c ../src/rp/rp_fec.c ../src/rp/rp_av.c
 	$(CC) $(CFLAGS) -o $@ $^

@@ -8,6 +8,10 @@
 #define IG_STAGE_ATTACH 1
 #define IG_STAGE_STEP 2
 #define IG_STAGE_HOOKS 3
+#define IG_STAGE_BUFFERS 4
+#define IG_STAGE_JUMP 5
+#define IG_STAGE_COPY 6
+#define IG_STAGE_GENERATE 7
 
 typedef struct {
     uint64_t data;

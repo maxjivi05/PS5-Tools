@@ -8,25 +8,6 @@
 #define FORMAT_RGBA8 0x8000000022000000ull
 #define FORMAT_RGB10_PQ 0x8100070422000000ull
 
-#define IMG_RGBA8 56u
-#define IMG_RGB10A2 50u
-#define SELECT_RGBA 0xfacu
-
-uint64_t ig_tiled_bytes(uint32_t width, uint32_t height)
-{
-    return (uint64_t)((width + TILE - 1) / TILE) * ((height + TILE - 1) / TILE) * TILE_BYTES;
-}
-
-uint64_t ig_tiled_offset(uint32_t width, uint32_t x, uint32_t y)
-{
-    uint64_t tile = (uint64_t)(y / TILE) * ((width + TILE - 1) / TILE) + x / TILE;
-    x &= TILE - 1;
-    y &= TILE - 1;
-    uint32_t in_x = ((x << 2) & 0x0c) ^ ((x << 5) & 0x380) ^ ((x << 4) & 0x400) ^ ((x << 6) & 0x800) ^ ((x << 9) & 0xa000);
-    uint32_t in_y = ((y << 4) & 0x70) ^ ((y << 5) & 0xf00) ^ ((y << 9) & 0x1000) ^ ((y << 8) & 0x4000);
-    return tile * TILE_BYTES + (in_x ^ in_y);
-}
-
 ig_why ig_surface_read(ig_surface *s, const ig_video_buffer *buffers, uint32_t count, const ig_video_attribute *a)
 {
     *s = (ig_surface){0};
@@ -96,128 +77,90 @@ static uint32_t *image(uint32_t *p, uint32_t op, uint32_t glc, uint32_t data, ui
     return p;
 }
 
-void ig_shader(uint32_t code[IG_CODE_WORDS])
+enum { S_AND = 0x0e, S_LSHL = 0x1e, V_ADD_U32 = 0x25, V_SUB_F32 = 0x04, V_MUL_LO = 0x169, V_FMA = 0x14b, LOAD = 0, STORE = 8 };
+
+#define WAIT_LOADS 0xbf8c3f70u
+
+static uint32_t *position(uint32_t *p)
 {
-    enum { S_AND = 0x0e, S_LSHL = 0x1e, V_ADD_U32 = 0x25, V_SUB_F32 = 0x04, V_MUL_LO = 0x169, V_FMA = 0x14b };
-    const uint32_t wait_loads = 0xbf8c3f70u, end = 0xbf810000u, pad = 0xbf9f0000u;
-    uint32_t *p = code;
     *p++ = sop2(S_LSHL, 16, 16, IMM(3));
     *p++ = sop2(S_LSHL, 17, 17, IMM(3));
     *p++ = vop2(V_ADD_U32, 0, 16, 0);
     *p++ = vop2(V_ADD_U32, 1, 17, 1);
+    return p;
+}
+
+static void finish(uint32_t *p, const uint32_t *end)
+{
+    *p++ = 0xbf810000u;
+    while (p < end)
+        *p++ = 0xbf9f0000u;
+}
+
+void ig_shader(uint32_t code[IG_CODE_WORDS])
+{
+    uint32_t *p = position(code);
     p = vop3(p, V_MUL_LO, 2, VGPR + 1, 14, 0);
     *p++ = vop2(V_ADD_U32, 2, VGPR + 2, 0);
     *p++ = 0xe0000000u | 3u << 18 | 1u << 13;
     *p++ = IMM(0) << 24 | (8u / 4) << 16 | 4u << 8 | 2u;
     *p++ = vop2(V_ADD_U32, 0, 12, 0);
     *p++ = vop2(V_ADD_U32, 1, 13, 1);
-    *p++ = wait_loads;
+    *p++ = WAIT_LOADS;
     *p++ = 0x7c000000u | 0x0du << 17 | 7u << 9 | IMM(0);
     *p++ = sop2(S_AND, EXEC, EXEC, VCC);
-    p = image(p, 0, 0, 8, 0, 0);
+    p = image(p, LOAD, 0, 8, 0, 0);
     *p++ = vop2(V_SUB_F32, 7, ONE_F, 7);
-    *p++ = wait_loads;
+    *p++ = WAIT_LOADS;
     for (uint32_t i = 0; i < 3; i++)
         p = vop3(p, V_FMA, 8 + i, VGPR + 8 + i, VGPR + 7, VGPR + 4 + i);
-    p = image(p, 8, 1, 8, 0, 0);
-    *p++ = end;
-    while (p < code + IG_CODE_WORDS)
-        *p++ = pad;
+    p = image(p, STORE, 1, 8, 0, 0);
+    finish(p, code + IG_CODE_WORDS);
 }
 
-static void put(ig_words *w, uint32_t v)
+void ig_copy_shader(uint32_t code[IG_CODE_WORDS])
 {
-    if (w->count < IG_WORDS_MAX)
-        w->word[w->count++] = v;
-    else
-        w->overflow = 1;
+    uint32_t *p = image(position(code), LOAD, 0, 2, 0, 0);
+    *p++ = WAIT_LOADS;
+    p = image(p, STORE, 1, 2, 0, 8);
+    finish(p, code + IG_CODE_WORDS);
 }
 
-static void address(ig_words *w, uint64_t at)
+ig_image ig_surface_image(const ig_surface *s, uint64_t address)
 {
-    put(w, (uint32_t)at);
-    put(w, (uint32_t)(at >> 32));
+    return ig_image_tiled(address, s->color == IG_COLOR_PQ ? IG_F_RGB10A2 : IG_F_RGBA8, s->width, s->height);
 }
 
-static void release(ig_words *w, uint32_t event, uint64_t at, uint32_t value)
+static void run(ig_words *w, uint64_t code, const uint32_t user[16], uint32_t width, uint32_t height)
 {
-    put(w, 0xc0064900u);
-    put(w, event);
-    put(w, 0x20000000u);
-    address(w, at);
-    put(w, value);
-    put(w, 0);
-    put(w, 0);
+    ig_emit_dispatch(w, &(ig_dispatch){
+                            .code = code,
+                            .user = user,
+                            .user_count = 16,
+                            .rsrc = {0x602c0001u, 16u << 1 | 1u << 7 | 1u << 8 | 1u << 11, 0},
+                            .group = {8, 8, 1},
+                            .x = (width + 7) / 8,
+                            .y = (height + 7) / 8,
+                            .wave32 = 1,
+                            .flush = 1,
+                        });
 }
 
-void ig_emit_barrier(ig_words *w, uint64_t fence, uint32_t value)
+void ig_emit_overlay(ig_words *w, const ig_image *to, uint64_t code, uint64_t pixels, uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 {
-    release(w, 0x0000c52du, fence, value);
-    put(w, 0xc0079300u);
-    put(w, 0x06000115u);
-    address(w, fence);
-    put(w, value);
-    put(w, 0);
-    put(w, 0xffffffffu);
-    put(w, 0xffffffffu);
-    put(w, 0x40u);
-}
-
-void ig_emit_done(ig_words *w, uint64_t marker, uint32_t value)
-{
-    release(w, 0x0030c528u, marker, value);
-}
-
-static void registers(ig_words *w, uint32_t reg, const uint32_t *v, uint32_t count)
-{
-    put(w, 0xc0007600u | count << 16);
-    put(w, (reg - 0xb000u) / 4u);
-    for (uint32_t i = 0; i < count; i++)
-        put(w, v[i]);
-}
-
-void ig_emit_overlay(ig_words *w, const ig_surface *s, uint32_t index, uint64_t code, uint64_t pixels, uint32_t x, uint32_t y, uint32_t width,
-                     uint32_t height)
-{
-    const uint64_t to = s->address[index];
-    const uint32_t w1 = s->width - 1, h1 = s->height - 1, format = s->color == IG_COLOR_PQ ? IMG_RGB10A2 : IMG_RGBA8;
-    const uint32_t user[16] = {
-        (uint32_t)(to >> 8),
-        format << 20 | (w1 & 3u) << 30 | (uint32_t)(to >> 40),
-        w1 >> 2 | h1 << 14 | 0x80000000u,
-        0x90000000u | 0x01b00000u | SELECT_RGBA,
-        0,
-        0x00400000u,
-        0,
-        0,
-        (uint32_t)pixels,
-        (uint32_t)(pixels >> 32) | 4u << 16,
-        width * height,
-        SELECT_RGBA | IMG_RGBA8 << 12 | 1u << 24,
-        x,
-        y,
-        width,
-        0,
+    uint32_t user[16] = {
+        [8] = (uint32_t)pixels, (uint32_t)(pixels >> 32) | 4u << 16, width * height, 0xfacu | 56u << 12 | 1u << 24, x, y, width, 0,
     };
-    const uint32_t zero[4] = {0}, all[2] = {0xffffffffu, 0xffffffffu}, group[3] = {8, 8, 1}, program[2] = {(uint32_t)(code >> 8), (uint32_t)(code >> 40)};
-    const uint32_t setup[2] = {0x602c0001u, 16u << 1 | 1u << 7 | 1u << 8 | 1u << 11};
-    registers(w, 0xb810u, zero, 3);
-    registers(w, 0xb81cu, group, 3);
-    registers(w, 0xb830u, program, 2);
-    registers(w, 0xb848u, setup, 2);
-    registers(w, 0xb854u, zero, 1);
-    registers(w, 0xb8a0u, zero, 1);
-    registers(w, 0xb900u, user, 16);
-    registers(w, 0xb858u, all, 2);
-    registers(w, 0xb864u, zero, 2);
-    registers(w, 0xb890u, zero, 4);
-    put(w, 0xc0031500u);
-    put(w, width / 8);
-    put(w, height / 8);
-    put(w, 1);
-    put(w, 0x8041u);
-    put(w, 0xc0004600u);
-    put(w, 0x407u);
+    ig_describe_image(user, to);
+    run(w, code, user, width, height);
+}
+
+void ig_emit_copy(ig_words *w, const ig_image *from, const ig_image *to, uint64_t code)
+{
+    uint32_t user[16];
+    ig_describe_image(user, from);
+    ig_describe_image(user + 8, to);
+    run(w, code, user, to->width, to->height);
 }
 
 static uint32_t to_pq(uint32_t v)

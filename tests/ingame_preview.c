@@ -34,7 +34,7 @@ int main(int argc, char **argv)
     if (argc != 9)
         return 2;
     int w = atoi(argv[2]), h = atoi(argv[3]);
-    ig_view v = {.sensors = {47, 63, 58, 2230, 168, 34}, .fps_x10 = 597, .low1_x10 = 512, .free_mb = 412, .language = (uint32_t)atoi(argv[4])};
+    ig_view v = {.sensors = {47, 63, 58, 2230, 168, 34}, .fps_x10 = 300, .shown_x10 = 599, .low1_x10 = 288, .free_mb = 412, .language = (uint32_t)atoi(argv[4])};
     ig_settings_defaults(&v.settings);
     v.settings.readings = (uint32_t)strtoul(argv[5], NULL, 0);
     v.settings.size = (uint32_t)atoi(argv[6]);
