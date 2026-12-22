@@ -1854,6 +1854,24 @@ static void case_fg_room(void)
     CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
 }
 
+static void case_fg_room_bare(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    ig_settings s = ig_block.outbox.settings;
+    s.hud = 0;
+    inbox(1, 3, &s);
+    play_frames(5, 33333);
+    CHECK(game.logged == 2);
+    game.room_words = 20;
+    play_frames(200, 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.state == IG_READY && tv.rate == 0);
+    CHECK(ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+}
+
 static void case_fg_slow(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
@@ -2019,6 +2037,7 @@ int main(void)
     in_child(case_fg_functions);
     in_child(case_fg_breaks);
     in_child(case_fg_room);
+    in_child(case_fg_room_bare);
     in_child(case_fg_slow);
     in_child(case_fg_fewer);
     in_child(case_fg_stall);

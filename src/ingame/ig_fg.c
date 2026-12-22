@@ -424,7 +424,7 @@ static void lost(void)
 
 void ig_fg_unsent(void)
 {
-    f.last_used = f.last_issued;
+    f.last_used = f.used[f.slot] = f.last_issued;
     if (f.on)
         lost();
 }
