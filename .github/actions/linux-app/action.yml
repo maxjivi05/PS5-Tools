@@ -1,0 +1,22 @@
+name: Linux app
+description: Builds the Linux app into dist, next to the payload it installs
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 17
+    - name: Install packages
+      shell: bash -e {0}
+      run: sudo apt-get update && sudo apt-get install -y cmake gcc make xdotool xvfb xz-utils
+    - name: Desktop tests
+      working-directory: android
+      shell: bash -e {0}
+      run: ./gradlew --no-daemon :desktop:test
+    - name: Build AppImage
+      shell: bash -e {0}
+      run: tools/build_appimage.sh
+    - name: Try the AppImage
+      shell: bash -e {0}
+      run: sudo python3 tests/e2e_linux_app.py "dist/PS5-Tools-Remote-$(cat VERSION)-x86_64.AppImage"

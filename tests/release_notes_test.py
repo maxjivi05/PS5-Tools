@@ -49,7 +49,7 @@ def main():
           "relative doc links point at the release's docs")
     check("[notes](https://github.com/maxjivi05/PS5-Tools/blob/v1.0.0/docs/FEATURES.md#games)" in out, "in-page anchors point at FEATURES.md")
     check("[site](https://example.com/a)" in out, "absolute links unchanged")
-    check("`PS5-Tools-Remote-1.0.0.apk`" in out and "`PS5-Tools-homebrew-1.0.0.zip`" in out, "downloads name the version")
+    check("`PS5-Tools-Remote-1.0.0.apk`" in out and "`PS5-Tools-Remote-1.0.0-x86_64.AppImage`" in out and "`PS5-Tools-homebrew-1.0.0.zip`" in out, "downloads name the version")
     check("compare" not in out, "first release has no compare link")
     git(repo, "tag", "v1.0.0")
 

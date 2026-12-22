@@ -95,7 +95,7 @@ OBJ := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRC)) $(BUILD)/obj/gen/assets.o $(B
 DIST := dist
 HB := $(DIST)/homebrew/PS5-Tools
 
-.PHONY: all host deps test check homebrew dist send clean upstream-status upstream-update
+.PHONY: all host deps test check homebrew dist linux-app send clean upstream-status upstream-update
 
 all: $(OUT)
 
@@ -266,6 +266,9 @@ dist: homebrew
 	cp $(OUT) $(DIST)/ps5-tools.elf
 	cd $(DIST)/homebrew && zip -qr ../PS5-Tools-homebrew-$(VERSION).zip PS5-Tools
 	cd $(DIST) && sha256sum ps5-tools.elf PS5-Tools-homebrew-$(VERSION).zip > SHA256SUMS
+
+linux-app: homebrew
+	tools/build_appimage.sh
 
 send: $(OUT)
 	$(PS5_DEPLOY) -h $(PS5_HOST) -p $(PS5_PORT) $(OUT)

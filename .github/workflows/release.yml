@@ -73,6 +73,8 @@ jobs:
           keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+      - name: Linux app
+        uses: ./.github/actions/linux-app
       - name: Keep build output
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@v4
@@ -82,6 +84,7 @@ jobs:
             dist/ps5-tools.elf
             dist/PS5-Tools-homebrew-*.zip
             dist/PS5-Tools-Remote-*.apk
+            dist/PS5-Tools-Remote-*.AppImage
             dist/SHA256SUMS
           if-no-files-found: error
       - name: Release notes
@@ -98,4 +101,5 @@ jobs:
             dist/ps5-tools.elf
             dist/PS5-Tools-homebrew-*.zip
             dist/PS5-Tools-Remote-*.apk
+            dist/PS5-Tools-Remote-*.AppImage
             dist/SHA256SUMS
