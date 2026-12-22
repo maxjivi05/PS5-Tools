@@ -41,9 +41,18 @@ typedef struct {
     uint64_t handle;
     uint64_t mapbase;
     uint64_t mapsize;
-    uint64_t textsize;
-    uint64_t rest[64];
+    uint64_t sections;
+    uint64_t section_count;
+    uint64_t rest[63];
 } game_object;
+
+typedef struct {
+    uint64_t owner;
+    uint64_t start;
+    uint64_t bytes;
+} game_section;
+
+enum { SECTION_CODE, SECTION_CONSTANTS, SECTION_IMPORTS, SECTION_DATA, SECTIONS };
 
 int kernel_dynlib_obj(int pid, unsigned int handle, void *obj);
 int sceKernelGetAppInfo(int pid, void *info);
@@ -342,23 +351,34 @@ int plat_game_write(const plat_game *g, uint64_t at, const void *buf, size_t byt
     return rc == 0 ? 0 : -1;
 }
 
+static int sections_ok(const game_object *o, const game_section *list)
+{
+    uint64_t at = o->mapbase, end = o->mapbase + o->mapsize;
+    for (int i = 0; i < SECTIONS; i++) {
+        if (list[i].start < at || list[i].start >= end || list[i].start % IG_PAGE || !list[i].bytes || list[i].bytes > end - list[i].start)
+            return 0;
+        at = list[i].start + list[i].bytes;
+    }
+    return 1;
+}
+
 static int game_target(void *ctx, ig_target *out)
 {
     game_object o;
+    game_section list[SECTIONS];
     int pid = ((plat_game *)ctx)->pid;
     memset(&o, 0, sizeof(o));
     if (!record_fresh(pid))
         return -1;
     plat_kernel_lock();
     int rc = kernel_dynlib_obj(pid, MODULE_IS_GAME, &o);
+    if (rc == 0)
+        rc = (uint32_t)o.section_count == SECTIONS && o.sections ? kernel_copyout((intptr_t)o.sections, list, sizeof(list)) : -1;
     plat_kernel_unlock();
-    if (rc != 0 || !o.mapbase || o.textsize >= o.mapsize)
+    if (rc != 0 || !o.mapbase || !o.mapsize || !sections_ok(&o, list))
         return -1;
-    uint64_t skip = (o.textsize + IG_PAGE - 1) & ~(uint64_t)(IG_PAGE - 1);
-    if (skip >= o.mapsize)
-        return -1;
-    out->data = o.mapbase + skip;
-    out->data_bytes = (o.mapsize - skip) & ~7ull;
+    out->data = list[SECTION_IMPORTS].start;
+    out->data_bytes = (list[SECTION_DATA].start + list[SECTION_DATA].bytes - out->data) & ~7ull;
     return 0;
 }
 
