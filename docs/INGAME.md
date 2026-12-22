@@ -13,17 +13,17 @@ The way in follows ps5-fgng: a small piece of code in unused space of the game's
 import that is changed while the game is stopped by a signal. No debugger call, no remote system call, no thread of the game is
 moved. ps5-fgng has fixed addresses for one game. Here they come from the system's record of the game, for any game.
 
-**1. Look, without touching the game**
+**1. Look**
 
 - Find one `eboot.bin` whose app record holds the title id. Remember its process number and start time. A game that has run for
   more than 20 seconds is left alone.
-- Look up the system functions in the game's own module list, and the four sections of `eboot.bin` in its module record: code,
-  constants, imports, data.
+- Stop the game for a moment and read its module list once: the addresses of the system functions, and the four sections of
+  `eboot.bin`, which are code, constants, imports and data.
 - Look for 8-byte values equal to the hooked functions: the import slots. The import section is searched first, the data
   section only when something is missing there, on every tenth try. One to four slots per function are accepted, and one of the
   two controller functions is enough. More than four slots, or none, is a reason to leave the game alone.
 
-**2. First stop: change one import**
+**2. Second stop: change one import**
 
 - Send `SIGSTOP` and wait until the process record says stopped three times in a row, 1 ms apart. A game that was stopped
   already is not touched. The system gives no records of single threads on 13.20 (`ENOENT`), so the state of the process is all
@@ -46,7 +46,7 @@ This runs on the game's own thread, when it registers its picture buffers:
 - PS5-Tools finds the number, answers, and writes the module, its first settings and the addresses it needs. The game runs
   meanwhile.
 
-**4. Second stop: let the module in**
+**4. Third stop: let the module in**
 
 - Check that the call is still waiting and that the system's map entry covers the module's code and nothing else. Only then make
   it executable. It stays readable and writable as well: the module's constants are in it, and this is what ps5-fgng does.
@@ -89,6 +89,26 @@ The SDK reads and writes kernel memory through one pair of sockets without a loc
 process for debugger calls. Every such call in PS5-Tools takes the same lock, for that call only and never while waiting. A
 test reads the source and fails on a call without it. During such a call, other threads of PS5-Tools have the debugger's
 rights too for some microseconds; that cannot be avoided from user space.
+
+### Following the kernel's pointers
+
+A wrong address in a kernel read can take the console down, so PS5-Tools has its own small reader (`ig_kernel.c`) for everything
+about the game's process. The SDK's functions for it follow a list without a check and without an end.
+
+- Every pointer must be in the kernel's half of the address space. Records must also be at a multiple of 8. If not, nothing is
+  read and the try ends.
+- Every list ends at a fixed number: 2048 processes, 512 modules, 4096 steps in the memory map. Tables have a size limit.
+- The game's module list is read once for each start of a game, while the game is stopped: the sections and all functions in one
+  go. If it fails, it is read again after half a second, at most ten times together with the other stops. Once it worked, it is
+  never read again. The start of the list and every record used are looked at a second time.
+- The process record is searched once for each stop and used only during it. Before and after, the process number, the start time
+  and the name must be the same. The memory map and the page tables are read only while the game is stopped, except for a write
+  into the running game that `mdbg` refused.
+- The module's memory becomes executable only if one map entry covers exactly the module's code.
+
+What this cannot rule out: a pointer in the right range to memory that the kernel has just given back. The list of processes is
+the one list that others change while it is read. The SDK's `mdbg` calls read the record of PS5-Tools itself, whose address does
+not change, and the sensors read the module list of PS5-Tools itself once.
 
 ### Measured on a console
 
@@ -206,7 +226,7 @@ For the first runs there are builds that stop early. They are for tests only; `m
 
 | Build | What it does |
 | --- | --- |
-| `make homebrew INGAME_STAGE=stop` | Finds the imports, stops the game once, lets it go; nothing is written |
+| `make homebrew INGAME_STAGE=stop` | Reads the module list, finds the imports, stops the game twice; nothing is written |
 | `make homebrew INGAME_STAGE=space` | The same, and looks at the free code space and addresses; nothing is written |
 | `make homebrew INGAME_STAGE=pass` | The import points at the small code for ten seconds, which only passes calls on |
 | `make homebrew INGAME_STAGE=meet` | The small code takes the memory at the game's call and gives it back |

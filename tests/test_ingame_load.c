@@ -295,6 +295,8 @@ static struct {
     int allowed;
     int speed;
     int rate_symbol;
+    int surveys;
+    int symbols_after;
     int64_t slow_us;
     char said[4096];
     jmp_buf dead;
@@ -319,24 +321,23 @@ static int trip(void)
     return g.how;
 }
 
-static int box_target(void *ctx, ig_target *out)
+static int box_survey(void *ctx, ig_target *out, ig_wish *wishes, int count)
 {
     (void)ctx;
-    if (trip() == FAIL_BEFORE)
+    CHECK(g.held);
+    g.surveys++;
+    int t = trip();
+    if (t == FAIL_BEFORE)
         return -1;
     *out = (ig_target){CODE_AT, CODE_BYTES, IMPORTS_AT, IMPORTS_BYTES, DATA_AT, DATA_BYTES};
-    return 0;
-}
-
-static uint64_t box_symbol(void *ctx, const char *library, const char *name)
-{
-    (void)ctx;
-    if (!library || trip() == FAIL_BEFORE || (!g.rate_symbol && strcmp(name, "sceVideoOutSetFlipRate") == 0))
-        return 0;
-    for (size_t i = 0; i < sizeof(g_symbols) / sizeof(g_symbols[0]); i++)
-        if (strcmp(g_symbols[i].name, name) == 0)
-            return (uint64_t)g_symbols[i].at;
-    return 0;
+    for (int w = 0; w < count; w++) {
+        wishes[w].at = 0;
+        for (size_t i = 0; i < sizeof(g_symbols) / sizeof(g_symbols[0]); i++)
+            if (strcmp(g_symbols[i].name, wishes[w].name) == 0 && g.surveys > g.symbols_after &&
+                (g.rate_symbol || strcmp(wishes[w].name, "sceVideoOutSetFlipRate") != 0))
+                wishes[w].at = (uint64_t)g_symbols[i].at;
+    }
+    return t == FAIL_AFTER ? -1 : 0;
 }
 
 static int raw_read(uint64_t at, void *buf, size_t bytes)
@@ -425,20 +426,30 @@ static int box_protection(void *ctx, uint64_t at, size_t bytes)
 static int box_protect(void *ctx, uint64_t at, size_t bytes, int prot)
 {
     (void)ctx;
+    uint64_t start, end;
+    int old;
     CHECK(g.held && bytes % IG_PAGE == 0);
     int t = trip();
-    if (t == FAIL_BEFORE)
+    if (t == FAIL_BEFORE || entry_of(at, &start, &end, &old) != 0 || start != at || end != at + bytes)
         return -1;
     g.code_at = at;
     g.runnable = prot == 7;
     return t == FAIL_AFTER ? -1 : 0;
 }
 
-static int box_span(void *ctx, uint64_t at, uint64_t *start, uint64_t *end)
+static int box_vacant(void *ctx, uint64_t at, size_t bytes)
 {
-    int prot;
     (void)ctx;
-    return trip() == FAIL_BEFORE ? -1 : entry_of(at, start, end, &prot);
+    CHECK(g.held);
+    if (trip() == FAIL_BEFORE)
+        return 0;
+    for (uint64_t end = at + bytes; at < end; at += IG_PAGE) {
+        uint64_t start, stop;
+        int prot;
+        if (entry_of(at, &start, &stop, &prot) == 0)
+            return 0;
+    }
+    return 1;
 }
 
 static int64_t box_now(void *ctx)
@@ -471,16 +482,15 @@ static int box_allowed(void *asker)
 
 static const ig_ops g_ops = {
     .allowed = box_allowed,
-    .target = box_target,
-    .symbol = box_symbol,
+    .survey = box_survey,
     .read = box_read,
     .write = box_write,
     .hold = box_hold,
     .ready = box_ready,
     .release = box_release,
     .protection = box_protection,
+    .vacant = box_vacant,
     .protect = box_protect,
-    .span = box_span,
     .now_us = box_now,
     .nap = box_nap,
     .say = box_say,
@@ -613,7 +623,7 @@ static void test_loads(void)
         ig_shared s;
         CHECK(raw_read(r.shared, &s, sizeof(s)) == 0 && s.magic == IG_MAGIC && s.bytes == sizeof(s) && s.tsc_hz == 1000000000);
         CHECK(memcmp(&s.inbox, &g_inbox, sizeof(g_inbox)) == 0 && s.calls.flip == (uint64_t)fake_flip && s.outbox.flips > 0 && ig_outbox_ok(&s.outbox));
-        CHECK(g.holds == 2 && strstr(g.said, "imports found") && strstr(g.said, "longest free run") && strstr(g.said, "in after"));
+        CHECK(g.holds == 3 && g.surveys == 1 && strstr(g.said, "imports found") && strstr(g.said, "longest free run") && strstr(g.said, "in after"));
         CHECK(g_load.stub % 16 == 0 && g_load.stub > CODE_AT + CODE_USED && g_load.stub + ps5t_ingame_stub_len + 64 <= CODE_AT + CODE_BYTES - (kinds[i].hole ? 0x1000 : 0));
         game_end();
     }
@@ -697,7 +707,7 @@ static void test_stages(void)
             CHECK(state == IG_INJECT_DONE && wired());
         } else {
             CHECK(state == IG_INJECT_TRIED && strcmp(r.detail, "test build, passed") == 0 && untouched() && nothing_kept());
-            CHECK(stage > IG_STAGE_SPACE || (g.writes == 0 && code_clean() && g.holds == 1));
+            CHECK(stage > IG_STAGE_SPACE || (g.writes == 0 && code_clean() && g.holds == 2 && g.surveys == 1));
             CHECK(stage != IG_STAGE_PASS || (g_seen->allocs == 0 && strstr(g.said, "import put back")));
             CHECK(stage != IG_STAGE_MEET || (strstr(g.said, "buffers are being registered") && strstr(g.said, "memory ")));
         }
@@ -734,7 +744,7 @@ static int ops_of(int how, int fail_at, int burst, int *kept)
 static void test_failures(void)
 {
     int kept = 0, ops = ops_of(FAIL_NEVER, 0, 0, &kept);
-    CHECK(ops > 60 && ops < 1500);
+    CHECK(ops > 40 && ops < 1500);
     for (int how = FAIL_BEFORE; how <= FAIL_SLOW; how++)
         for (int at = 1; at <= ops + 5; at++)
             for (int burst = 0; burst <= (how <= FAIL_AFTER ? 4 : 0); burst += 2)
@@ -830,6 +840,26 @@ static void test_registers(void)
     munmap(code, IG_PAGE);
 }
 
+static void test_survey_once(void)
+{
+    ig_inject_result r;
+    snprintf(g_case, sizeof(g_case), "survey once");
+    game_start(&(game_kind){.no_flip = 1});
+    g.symbols_after = 2;
+    for (int i = 0; i < 2; i++)
+        CHECK(step(&r) == IG_INJECT_LATER && r.held && r.why == IG_WHY_SYMBOLS && !g_load.surveyed);
+    for (int i = 0; i < 20; i++)
+        CHECK(step(&r) == IG_INJECT_LATER && !r.held && r.why == IG_WHY_NO_FLIP);
+    CHECK(g.surveys == 3 && g.holds == 3 && g_load.wish_count == 13 && untouched());
+    for (int i = 0; i < IG_WISHES_MAX - 13; i++) {
+        static char names[IG_WISHES_MAX][8];
+        snprintf(names[i], sizeof(names[i]), "n%d", i);
+        CHECK(ig_inject_wish(&g_load, "x", names[i]) == 13 + i);
+    }
+    CHECK(ig_inject_wish(&g_load, "x", "one more") == -1 && ig_inject_wish(&g_load, "x", "n0") == 13);
+    game_end();
+}
+
 static void test_images(void)
 {
     ig_inject_result r;
@@ -851,6 +881,7 @@ int main(void)
     g_inbox.sum = ig_sum(&g_inbox, offsetof(ig_inbox, sum));
     test_registers();
     test_images();
+    test_survey_once();
     test_loads();
     test_optional();
     test_refuses();

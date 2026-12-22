@@ -4,6 +4,7 @@
 #include "ig_abi.h"
 
 #define IG_SLOTS_MAX 4
+#define IG_WISHES_MAX 32
 
 enum { IG_STAGE_FULL, IG_STAGE_STOP, IG_STAGE_SPACE, IG_STAGE_PASS, IG_STAGE_MEET, IG_STAGE_HOOKS };
 
@@ -19,19 +20,24 @@ typedef struct {
 } ig_target;
 
 typedef struct {
+    const char *library;
+    const char *name;
+    uint64_t at;
+} ig_wish;
+
+typedef struct {
     void *ctx;
     void *asker;
     int (*allowed)(void *asker);
-    int (*target)(void *ctx, ig_target *out);
-    uint64_t (*symbol)(void *ctx, const char *library, const char *name);
+    int (*survey)(void *ctx, ig_target *out, ig_wish *wishes, int count);
     int (*read)(void *ctx, uint64_t at, void *buf, size_t bytes);
     int (*write)(void *ctx, uint64_t at, const void *buf, size_t bytes);
     int (*hold)(void *ctx);
     int (*ready)(void *ctx);
     void (*release)(void *ctx);
     int (*protection)(void *ctx, uint64_t at, size_t bytes);
+    int (*vacant)(void *ctx, uint64_t at, size_t bytes);
     int (*protect)(void *ctx, uint64_t at, size_t bytes, int prot);
-    int (*span)(void *ctx, uint64_t at, uint64_t *start, uint64_t *end);
     int64_t (*now_us)(void *ctx);
     void (*nap)(void *ctx, int us);
     void (*say)(void *ctx, const char *text);
@@ -55,6 +61,10 @@ typedef struct {
 typedef struct {
     int stage;
     int armed;
+    int surveyed;
+    int wish_count;
+    ig_wish wishes[IG_WISHES_MAX];
+    ig_target target;
     uint32_t scans;
     int64_t armed_us;
     ig_head head;
@@ -79,6 +89,7 @@ typedef struct {
 } ig_inject_result;
 
 ig_inject_state ig_inject(ig_load *load, const ig_ops *ops, const ig_images *images, const ig_inbox *inbox, ig_inject_result *out);
+int ig_inject_wish(ig_load *load, const char *library, const char *name);
 int ig_inject_undo(ig_load *load, const ig_ops *ops);
 
 #endif

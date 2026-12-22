@@ -47,6 +47,8 @@ static const import g_imports[] = {
 
 #define IMPORTS (sizeof(g_imports) / sizeof(g_imports[0]))
 
+static const ig_wish g_helpers[] = {{"libkernel.sprx", "sceKernelMunmap", 0}, {"libkernel.sprx", "sceKernelUsleep", 0}};
+
 static const uint64_t g_places[] = {0x6d40000000ull, 0x8740000000ull, 0xa340000000ull, 0x5940000000ull};
 
 typedef struct {
@@ -101,12 +103,27 @@ static uint32_t hook_at(const work *w, int h)
     return at;
 }
 
+int ig_inject_wish(ig_load *load, const char *library, const char *name)
+{
+    for (int i = 0; i < load->wish_count; i++)
+        if (strcmp(load->wishes[i].name, name) == 0)
+            return i;
+    if (load->wish_count == IG_WISHES_MAX)
+        return -1;
+    load->wishes[load->wish_count] = (ig_wish){library, name, 0};
+    return load->wish_count++;
+}
+
+static uint64_t address(work *w, const char *library, const char *name)
+{
+    int i = ig_inject_wish(w->load, library, name);
+    return i < 0 ? 0 : w->load->wishes[i].at;
+}
+
 static int find_symbols(work *w)
 {
     for (size_t i = 0; i < IMPORTS; i++) {
-        if (i == IG_HOOK_FLIP_RATE && !hook_at(w, (int)i))
-            continue;
-        uint64_t at = w->ops->symbol(w->ops->ctx, g_imports[i].library, g_imports[i].name);
+        uint64_t at = address(w, g_imports[i].library, g_imports[i].name);
         if (!at && !g_imports[i].optional) {
             refuse(w, IG_INJECT_LATER, IG_WHY_SYMBOLS, g_imports[i].name);
             return -1;
@@ -114,9 +131,47 @@ static int find_symbols(work *w)
         if (g_imports[i].call_at != NO_CALL)
             memcpy((uint8_t *)&w->load->calls + g_imports[i].call_at, &at, sizeof(at));
         if (i < IG_HOOKS)
-            w->load->hooks[i].from = at;
+            w->load->hooks[i].from = hook_at(w, (int)i) ? at : 0;
     }
+    for (size_t i = 0; i < sizeof(g_helpers) / sizeof(g_helpers[0]); i++)
+        if (!address(w, g_helpers[i].library, g_helpers[i].name)) {
+            refuse(w, IG_INJECT_LATER, IG_WHY_SYMBOLS, g_helpers[i].name);
+            return -1;
+        }
     return 0;
+}
+
+static ig_inject_state survey(work *w)
+{
+    ig_load *l = w->load;
+    const ig_ops *o = w->ops;
+    for (size_t i = 0; i < IMPORTS; i++)
+        ig_inject_wish(l, g_imports[i].library, g_imports[i].name);
+    for (size_t i = 0; i < sizeof(g_helpers) / sizeof(g_helpers[0]); i++)
+        ig_inject_wish(l, g_helpers[i].library, g_helpers[i].name);
+    int held = o->hold(o->ctx);
+    if (held != 0)
+        return refuse(w, held > 0 ? IG_INJECT_LATER : IG_INJECT_REFUSED, IG_WHY_ACCESS, "stop");
+    int64_t from = o->now_us(o->ctx);
+    int rc = o->survey(o->ctx, &l->target, l->wishes, l->wish_count) == 0 && o->ready(o->ctx) ? 0 : -1;
+    int64_t took = o->now_us(o->ctx) - from;
+    o->release(o->ctx);
+    note(w, "module list read in %lld us, answer %d", (long long)took, rc);
+    if (rc != 0) {
+        tell(w);
+        return refuse(w, IG_INJECT_LATER, IG_WHY_ACCESS, "eboot.bin");
+    }
+    if (find_symbols(w) != 0) {
+        note(w, "; %s is not there yet", w->out->detail);
+        tell(w);
+        return IG_INJECT_LATER;
+    }
+    const ig_target *t = &l->target;
+    note(w, "; code %#llx+%#llx, imports %#llx+%#llx, data %#llx+%#llx", (unsigned long long)t->code, (unsigned long long)t->code_bytes,
+         (unsigned long long)t->imports, (unsigned long long)t->imports_bytes, (unsigned long long)t->data, (unsigned long long)t->data_bytes);
+    tell(w);
+    l->surveyed = 1;
+    return IG_INJECT_DONE;
 }
 
 static int scan(work *w, uint64_t from, uint64_t bytes, uint64_t *buf)
@@ -261,14 +316,6 @@ static int find_room(work *w, const ig_target *t, uint64_t *out)
     return 0;
 }
 
-static int free_place(work *w, uint64_t base, uint64_t bytes)
-{
-    for (uint64_t at = base - IG_PAGE; at <= base + bytes; at += IG_PAGE)
-        if (w->ops->protection(w->ops->ctx, at, IG_PAGE) >= 0)
-            return 0;
-    return 1;
-}
-
 static uint64_t page_up(uint64_t v)
 {
     return (v + IG_PAGE - 1) & ~(uint64_t)(IG_PAGE - 1);
@@ -281,7 +328,7 @@ static int find_place(work *w)
     l->code_bytes = page_up(l->head.code_bytes);
     l->data_bytes = page_up(l->head.data_end) - l->head.data_at + IG_PAGE;
     for (size_t i = 0; i < sizeof(g_places) / sizeof(g_places[0]) && !l->base; i++)
-        if (free_place(w, g_places[i], l->head.data_at + l->data_bytes))
+        if (w->ops->vacant(w->ops->ctx, g_places[i] - IG_PAGE, l->head.data_at + l->data_bytes + 2 * IG_PAGE))
             l->base = g_places[i];
     l->gate = l->base + page_up(l->head.data_end);
     note(w, "; place for the module %#llx, %llu KB", (unsigned long long)l->base, (unsigned long long)(l->code_bytes + l->data_bytes) >> 10);
@@ -306,15 +353,11 @@ static uint8_t *make_stub(work *w)
         [IG_STUB_TOKEN] = l->token,
         [IG_STUB_ALLOC] = l->calls.alloc_direct,
         [IG_STUB_MAP] = l->calls.map_direct,
-        [IG_STUB_UNMAP] = w->ops->symbol(w->ops->ctx, "libkernel.sprx", "sceKernelMunmap"),
+        [IG_STUB_UNMAP] = address(w, g_helpers[0].library, g_helpers[0].name),
         [IG_STUB_RELEASE] = l->calls.release_direct,
         [IG_STUB_SIZE] = l->calls.direct_size,
-        [IG_STUB_SLEEP] = w->ops->symbol(w->ops->ctx, "libkernel.sprx", "sceKernelUsleep"),
+        [IG_STUB_SLEEP] = address(w, g_helpers[1].library, g_helpers[1].name),
     };
-    if (!values[IG_STUB_UNMAP] || !values[IG_STUB_SLEEP]) {
-        refuse(w, IG_INJECT_LATER, IG_WHY_SYMBOLS, values[IG_STUB_UNMAP] ? "sceKernelUsleep" : "sceKernelMunmap");
-        return NULL;
-    }
     uint8_t *code = malloc(w->images->stub_bytes);
     if (!code) {
         refuse(w, IG_INJECT_LATER, IG_WHY_ACCESS, "memory");
@@ -391,21 +434,24 @@ static ig_inject_state arm(work *w)
 {
     ig_load *l = w->load;
     const ig_ops *o = w->ops;
-    ig_target t;
-    memset(&t, 0, sizeof(t));
-    memset(l->hooks, 0, sizeof(l->hooks));
-    if (o->target(o->ctx, &t) != 0)
-        return refuse(w, IG_INJECT_LATER, IG_WHY_ACCESS, "eboot.bin");
+    if (!o->allowed(o->asker))
+        return refuse(w, IG_INJECT_LATER, IG_WHY_LATE, "");
+    if (!l->surveyed) {
+        ig_inject_state state = survey(w);
+        w->out->held = state != IG_INJECT_DONE;
+        if (state != IG_INJECT_DONE)
+            return state;
+    }
+    for (int h = 0; h < IG_HOOKS; h++)
+        l->hooks[h].count = 0;
     int64_t from = o->now_us(o->ctx);
-    if (find_symbols(w) != 0 || find_slots(w, &t) != 0)
+    if (find_slots(w, &l->target) != 0)
         return IG_INJECT_LATER;
     l->token = ((uint64_t)o->now_us(o->ctx) << 16 ^ l->hooks[IG_HOOK_REGISTER].from) | 1;
-    note(w, "code %#llx+%#llx, imports %#llx+%#llx, data %#llx+%#llx, searched in %lld us; imports found", (unsigned long long)t.code, (unsigned long long)t.code_bytes,
-         (unsigned long long)t.imports, (unsigned long long)t.imports_bytes, (unsigned long long)t.data, (unsigned long long)t.data_bytes,
-         (long long)(o->now_us(o->ctx) - from));
+    note(w, "imports found");
     for (int h = 0; h < IG_HOOKS; h++)
         note(w, " %u", l->hooks[h].count);
-    note(w, ", first %#llx", (unsigned long long)l->hooks[IG_HOOK_REGISTER].at[0]);
+    note(w, " in %lld us, first %#llx", (long long)(o->now_us(o->ctx) - from), (unsigned long long)l->hooks[IG_HOOK_REGISTER].at[0]);
     tell(w);
     if (!o->allowed(o->asker))
         return refuse(w, IG_INJECT_LATER, IG_WHY_LATE, "");
@@ -413,7 +459,7 @@ static ig_inject_state arm(work *w)
     int held = o->hold(o->ctx);
     if (held != 0)
         return refuse(w, held > 0 ? IG_INJECT_LATER : IG_INJECT_REFUSED, IG_WHY_ACCESS, "stop");
-    ig_inject_state state = arm_held(w, &t);
+    ig_inject_state state = arm_held(w, &l->target);
     o->release(o->ctx);
     tell(w);
     return state;
@@ -473,24 +519,14 @@ static int fill(work *w, const ig_inbox *inbox)
     return 0;
 }
 
-static int code_alone(work *w)
-{
-    const ig_load *l = w->load;
-    uint64_t start = 0, end = 0;
-    int data = w->ops->protection(w->ops->ctx, l->base + l->head.data_at, l->data_bytes);
-    int found = w->ops->span(w->ops->ctx, l->base, &start, &end) == 0;
-    note(w, "; module memory %#llx to %#llx, data protection %d", (unsigned long long)start, (unsigned long long)end, data);
-    return found && start == l->base && end == l->base + l->code_bytes && data == (PROT_R | PROT_W);
-}
-
 static int make_runnable(work *w)
 {
     const ig_load *l = w->load;
     const int prot = PROT_R | PROT_W | PROT_X;
-    return code_alone(w) && w->ops->protect(w->ops->ctx, l->base, l->code_bytes, prot) == 0 &&
-                   w->ops->protection(w->ops->ctx, l->base, l->code_bytes) == prot
-               ? 0
-               : -1;
+    int data = w->ops->protection(w->ops->ctx, l->base + l->head.data_at, l->data_bytes);
+    int set = w->ops->protect(w->ops->ctx, l->base, l->code_bytes, prot), now = w->ops->protection(w->ops->ctx, l->base, l->code_bytes);
+    note(w, "; module data protection %d, code protection %d, answer %d", data, now, set);
+    return data == (PROT_R | PROT_W) && set == 0 && now == prot ? 0 : -1;
 }
 
 static ig_inject_state enter(work *w)
@@ -561,9 +597,13 @@ static ig_inject_state meet(work *w, const ig_inbox *inbox)
     note(w, "buffers are being registered %lld ms later, module memory is at %#llx, waited %u", (long long)passed_ms(w), (unsigned long long)l->base, waited);
     if (l->stage == IG_STAGE_MEET) {
         claim(w, IG_CLAIM_LEAVE);
-        for (int i = 0; i < 20 && o->protection(o->ctx, l->base, IG_PAGE) >= 0; i++)
+        ig_gate g;
+        int gone = 0;
+        for (int i = 0; i < 20 && !gone; i++) {
             o->nap(o->ctx, HOLD_PAUSE_US);
-        note(w, "; memory %s", o->protection(o->ctx, l->base, IG_PAGE) < 0 ? "given back" : "NOT given back");
+            gone = o->read(o->ctx, l->gate, &g, sizeof(g)) != 0;
+        }
+        note(w, "; memory %s", gone ? "given back" : "NOT given back");
         return give_up(w, refuse(w, IG_INJECT_TRIED, IG_WHY_ACCESS, "test build, passed"));
     }
     if (!o->allowed(o->asker))

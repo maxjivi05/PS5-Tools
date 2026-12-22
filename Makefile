@@ -61,7 +61,7 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 else
 CC = $(error PS5_PAYLOAD_SDK is undefined, install https://github.com/ps5-payload-dev/sdk or run make TARGET=host)
 endif
-SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c
+SRC := $(SRC_COMMON) src/platform/platform_ps5.c src/platform/ingame_ps5.c src/ingame/ig_kernel.c
 CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Wno-unused-parameter
 LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf

@@ -8,6 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUARDED = re.compile(r"\b(kernel_\w+|mdbg_\w+|dlopen|dlsym|dlclose)\s*\(")
 FUNCTION = re.compile(r"^(?:static )?[\w\s\*]+?\b(\w+)\([^;]*\)\n\{\n(.*?)^\}", re.M | re.S)
 WAITS = re.compile(r"\b(usleep|sleep_ms|waitpid|nanosleep|sleep|pthread_join)\s*\(")
+UNCHECKED = re.compile(r"\b(kernel_get_proc\w*|kernel_getlong|kernel_getint|kernel_dynlib_obj|kernel_get_vmem_\w+|kernel_set_vmem_\w+|kernel_mprotect|kernel_proc_\w+)\s*\(")
 STEP = re.compile(r"plat_kernel_(un)?lock\(\);|\breturn\b|\b\w+\s*\(")
 
 
@@ -64,7 +65,12 @@ def main():
         if found:
             sys.exit("%s: %s" % (os.path.relpath(path, ROOT), "; ".join(found)))
         calls += n
-    if calls < 25:
+    with open(os.path.join(ROOT, "src", "platform", "ingame_ps5.c")) as f:
+        found = UNCHECKED.findall(f.read())
+    if found or not UNCHECKED.search("kernel_getlong(at)"):
+        sys.exit("ingame_ps5.c follows kernel pointers without a check: %s" % ", ".join(found))
+    checks += 1
+    if calls < 20:
         sys.exit("kernel_lock_test: only %d calls found" % calls)
     print("kernel_lock_test: %d checks passed" % (checks + calls))
 

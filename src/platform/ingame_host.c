@@ -74,17 +74,14 @@ int64_t plat_game_age_ms(const plat_game *g)
     return now_unix() * 1000 - g->started;
 }
 
-static int game_target(void *ctx, ig_target *out)
+static int game_survey(void *ctx, ig_target *out, ig_wish *wishes, int count)
 {
     const plat_game *g = ctx;
     uint64_t data = number(g->pid, "data"), bytes = number(g->pid, "data_bytes");
     *out = (ig_target){number(g->pid, "code"), number(g->pid, "code_bytes"), data, bytes / 2, data + bytes / 2, bytes / 2};
+    for (int i = 0; i < count; i++)
+        wishes[i].at = number(g->pid, wishes[i].name);
     return data ? 0 : -1;
-}
-
-static uint64_t game_symbol(void *ctx, const char *library, const char *name)
-{
-    return library ? number(((plat_game *)ctx)->pid, name) : 0;
 }
 
 static int game_read(void *ctx, uint64_t at, void *buf, size_t bytes)
@@ -129,34 +126,33 @@ void plat_game_pulse(const plat_game *g, char *out, size_t cap)
 
 static uint64_t g_runnable;
 
-static int game_span(void *ctx, uint64_t at, uint64_t *start, uint64_t *end)
-{
-    int pid = ((plat_game *)ctx)->pid;
-    *start = number(pid, "module");
-    *end = *start + number(pid, "module_code");
-    return *start && at >= *start && at < *end ? 0 : -1;
-}
-
 static int game_protection(void *ctx, uint64_t at, size_t bytes)
 {
     const plat_game *g = ctx;
-    uint64_t code = number(g->pid, "code"), data = number(g->pid, "module_data"), start, end;
+    uint64_t code = number(g->pid, "code"), data = number(g->pid, "module_data"), module = number(g->pid, "module");
     if (!bytes)
         return -1;
     if (at >= code && at < code + number(g->pid, "code_bytes"))
         return 4;
-    if (game_span(ctx, at, &start, &end) == 0)
+    if (module && at >= module && at < module + number(g->pid, "module_code"))
         return at == g_runnable ? 7 : 3;
     if (data && at >= data && at < data + number(g->pid, "module_data_bytes"))
         return 3;
     return at < number(g->pid, "data") + number(g->pid, "data_bytes") ? 3 : -1;
 }
 
+static int game_vacant(void *ctx, uint64_t at, size_t bytes)
+{
+    return bytes && game_protection(ctx, at, IG_PAGE) < 0;
+}
+
 static int game_protect(void *ctx, uint64_t at, size_t bytes, int prot)
 {
-    (void)ctx;
+    int pid = ((plat_game *)ctx)->pid;
+    if (at != number(pid, "module") || bytes != number(pid, "module_code"))
+        return -1;
     g_runnable = prot == 7 ? at : 0;
-    return bytes ? 0 : -1;
+    return 0;
 }
 
 static int64_t game_now(void *ctx)
@@ -180,16 +176,15 @@ void plat_game_ops(plat_game *g, ig_ops *out)
 {
     *out = (ig_ops){
         .ctx = g,
-        .target = game_target,
-        .symbol = game_symbol,
+        .survey = game_survey,
         .read = game_read,
         .write = game_write,
         .hold = game_hold,
         .ready = game_ready,
         .release = game_release,
         .protection = game_protection,
+        .vacant = game_vacant,
         .protect = game_protect,
-        .span = game_span,
         .now_us = game_now,
         .nap = game_nap,
         .say = game_say,
