@@ -62,10 +62,15 @@ private fun stageLabel(stage: LinkStage): Int = when (stage) {
     LinkStage.CONNECTING -> R.string.state_connecting
     LinkStage.CONNECTED -> R.string.state_running
     LinkStage.FAILED -> R.string.link_failed
+    LinkStage.NOTE, LinkStage.CONFIRM -> R.string.jailbreak
+    LinkStage.RESTING -> R.string.jailbreak_resting
+    LinkStage.FINDING -> R.string.jailbreak_finding
+    LinkStage.STARTING -> R.string.jailbreak_starting
+    LinkStage.JAILBREAKING -> R.string.jailbreak_running
 }
 
 @Composable
-fun LinkHost(link: LinkState?, onDismiss: () -> Unit) {
+fun LinkHost(link: LinkState?, onDismiss: () -> Unit, onConfirm: () -> Unit = {}) {
     var shown by remember { mutableStateOf(link) }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(link) {
@@ -76,12 +81,12 @@ fun LinkHost(link: LinkState?, onDismiss: () -> Unit) {
             visible = false
         }
     }
-    shown?.let { state -> LinkDialog(state, visible, onGone = { if (!visible) shown = null }, onDismiss = onDismiss) }
+    shown?.let { state -> LinkDialog(state, visible, onGone = { if (!visible) shown = null }, onDismiss = onDismiss, onConfirm = onConfirm) }
 }
 
 @Composable
-private fun LinkDialog(state: LinkState, visible: Boolean, onGone: () -> Unit, onDismiss: () -> Unit) {
-    val settled = state.stage == LinkStage.FAILED
+private fun LinkDialog(state: LinkState, visible: Boolean, onGone: () -> Unit, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val settled = state.stage == LinkStage.FAILED || state.stage == LinkStage.NOTE
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(state.stage) {
         when (state.stage) {
@@ -141,8 +146,11 @@ private fun LinkDialog(state: LinkState, visible: Boolean, onGone: () -> Unit, o
                         )
                     }
                 }
-                AnimatedVisibility(visible = settled, enter = fadeIn(), exit = fadeOut()) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                AnimatedVisibility(visible = settled || state.cancellable, enter = fadeIn(), exit = fadeOut()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onDismiss) { Text(stringResource(if (settled) R.string.close else R.string.cancel)) }
+                        if (state.stage == LinkStage.CONFIRM) PressButton(onClick = onConfirm) { Text(stringResource(R.string.jailbreak_continue)) }
+                    }
                 }
             }
         }
@@ -172,8 +180,8 @@ fun LinkAnimation(stage: LinkStage, modifier: Modifier = Modifier) {
     LaunchedEffect(done, failed) { popTarget = if (done || failed) 1f else 0f }
     val pop by animateFloatAsState(popTarget, Motion.Pop, label = "pop")
     val track = scheme.surfaceContainerHighest
-    val waking = stage == LinkStage.WAKING
-    val streaming = stage == LinkStage.PAIRING || stage == LinkStage.CONNECTING || waking
+    val waking = stage == LinkStage.WAKING || stage == LinkStage.JAILBREAKING
+    val streaming = !done && !failed && stage != LinkStage.NOTE && stage != LinkStage.CONFIRM
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         LinkNode(painterResource(R.drawable.ic_phone), accent, track, glow = 0f, active = done)
         Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {

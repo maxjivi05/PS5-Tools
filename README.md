@@ -93,6 +93,10 @@ the PS5 browser. The console's IP address is under **Settings → Network → Co
 The app sends PS5-Tools to the console, keeps a copy in `/data/homebrew/PS5-Tools/` and adds it to your autoload list,
 so it starts after every jailbreak. When the console runs an older version, the button says **Update**.
 
+**One-tap jailbreak** (new, not yet tested from start to finish): on firmware 3.00 to 13.60, a console that isn't
+jailbroken shows **Jailbreak** in the app. It needs a paired console (hold the console in the list, then **Set up wake &
+Remote Play**) and the PS5-Tools tile, so run the jailbreak yourself the first time.
+
 From then on, the app opens PS5-Tools, Orbit Store and payload web pages as tabs, and does Remote Play, at home or away
 over Tailscale.
 

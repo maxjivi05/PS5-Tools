@@ -9,6 +9,7 @@ data class LanConsole(
     val info: DiscoverInfo? = null,
     val loader: Boolean? = null,
     val pldmgr: String? = null,
+    val ddp: DdpReply? = null,
 ) {
     val shownState: LanState get() = state ?: LanState.NO_LOADER
 
@@ -21,7 +22,12 @@ data class LanConsole(
         info = other.info ?: info,
         loader = other.loader ?: loader,
         pldmgr = other.pldmgr ?: pldmgr,
+        ddp = other.ddp ?: ddp,
     )
+
+    val jailbroken: Boolean get() = info != null || shownState != LanState.NO_LOADER
+
+    val asleep: Boolean get() = !jailbroken && ddp?.standby == true
 
     val viaPldmgr: Boolean get() = pldmgr != null
 
@@ -68,7 +74,7 @@ object Subnet {
     fun broadcast(self: String, prefix: Int): String? = toInt(self)?.let { toIp(it or mask(prefix).inv()) }
 }
 
-data class DdpReply(val name: String, val standby: Boolean)
+data class DdpReply(val name: String, val standby: Boolean, val firmware: Int? = null)
 
 object Ddp {
     const val PORT = 9302
@@ -82,7 +88,7 @@ object Ddp {
             if (i <= 0) null else line.substring(0, i).trim().lowercase() to line.substring(i + 1).trim()
         }.toMap()
         if (!fields["host-type"].equals("PS5", ignoreCase = true)) return null
-        return DdpReply(fields["host-name"].orEmpty(), status == 620)
+        return DdpReply(fields["host-name"].orEmpty(), status == 620, Firmware.parse(fields["system-version"]))
     }
 }
 

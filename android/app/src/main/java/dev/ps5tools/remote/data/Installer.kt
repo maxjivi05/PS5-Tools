@@ -20,11 +20,13 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class PayloadBundle(val version: String, val files: List<Pair<String, ByteArray>>) {
     val eboot: ByteArray get() = files.first { it.first == EBOOT }.second
+    val icon: ByteArray get() = files.first { it.first == ICON }.second
 
     companion object {
         const val EBOOT = "eboot.elf"
+        private const val ICON = "sce_sys/icon0.png"
         private const val ROOT = "payload"
-        private val NAMES = listOf(EBOOT, "homebrew.js", "sce_sys/icon0.png")
+        private val NAMES = listOf(EBOOT, "homebrew.js", ICON)
 
         suspend fun load(assets: AssetManager): PayloadBundle? = withContext(Dispatchers.IO) {
             try {

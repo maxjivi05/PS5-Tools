@@ -20,6 +20,15 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+private const val CONNECT_MS = 500
+
+fun reachable(ip: String, port: Int): Boolean = try {
+    Socket().use { it.connect(InetSocketAddress(ip, port), CONNECT_MS) }
+    true
+} catch (_: IOException) {
+    false
+}
+
 data class LocalLink(val ip: String, val prefix: Int)
 
 class LanScanner(context: Context) {
@@ -78,7 +87,7 @@ class LanScanner(context: Context) {
                         }
                         val reply = Ddp.parse(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
                         val ip = packet.address.hostAddress ?: continue
-                        onFound(LanConsole(ip, name = reply.name))
+                        onFound(LanConsole(ip, name = reply.name, ddp = reply))
                     }
                 }
             }
@@ -86,16 +95,8 @@ class LanScanner(context: Context) {
         }
     }
 
-    private fun reachable(ip: String, port: Int): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress(ip, port), CONNECT_MS) }
-        true
-    } catch (_: IOException) {
-        false
-    }
-
     private companion object {
         const val PARALLEL = 48
-        const val CONNECT_MS = 500
         const val PROBE_MS = 2_000
         const val RECEIVE_MS = 250
         const val ROUND_MS = 1_200L

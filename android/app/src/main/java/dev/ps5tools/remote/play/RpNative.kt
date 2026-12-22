@@ -9,6 +9,8 @@ object RpNative {
 
     external fun nativeWake(host: String, registKey: String): Int
 
+    external fun nativeRest(host: String, registKey: String, rpKey: String): Int
+
     external fun nativeStreamOpen(
         host: String,
         registKey: String,
@@ -19,6 +21,7 @@ object RpNative {
         kbps: Int,
         codec: Int,
         mtu: Int,
+        sound: Boolean,
         surface: android.view.Surface,
         listener: StreamListener,
         reason: Array<String?>,

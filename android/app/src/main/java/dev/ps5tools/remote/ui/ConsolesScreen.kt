@@ -235,6 +235,7 @@ fun ConsolesScreen(
                     onInstall = { entry.row?.let { vm.install(it.console.ip) } },
                     onLongPress = { optionsKey = entry.key },
                     onWake = entry.saved?.takeIf { it.rp != null && it.lanIp != null }?.let { saved -> { vm.wake(saved) } },
+                    onJailbreak = { vm.jailbreak(entry) },
                 )
             }
             item(key = "remote") {
@@ -256,7 +257,7 @@ fun ConsolesScreen(
         }
     }
 
-    LinkHost(link, onDismiss = vm::dismissLink)
+    LinkHost(link, onDismiss = vm::dismissLink, onConfirm = vm::confirmLink)
 
     val optionsEntry = optionsKey?.let { key -> entries.firstOrNull { it.key == key } }
     optionsEntry?.let { entry ->

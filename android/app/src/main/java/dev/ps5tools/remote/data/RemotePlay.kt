@@ -50,6 +50,8 @@ object RemotePlay {
         else -> Power.AWAKE
     }
 
+    fun inUse(reason: String): Boolean = reason.endsWith("8b10", ignoreCase = true)
+
     suspend fun probe(host: String, timeoutMs: Int = PROBE_MS): DdpReply? = withContext(Dispatchers.IO) {
         try {
             DatagramSocket().use { socket ->
