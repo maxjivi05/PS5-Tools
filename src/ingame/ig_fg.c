@@ -1,0 +1,644 @@
+#include "ig_fg.h"
+#include "ig_core.h"
+#include "ig_graph.h"
+
+#define ALIGN 0x20000u
+#define TYPE 12
+#define PROT 0x33
+#define MEMORY_LEFT (64ull << 20)
+#define MENU_LEFT (24ull << 20)
+#ifndef IG_SHADER_WINDOW
+#define IG_SHADER_WINDOW 2u
+#endif
+#define HINT_FIRST (((uint64_t)IG_SHADER_WINDOW << 32) + 0x10000000u)
+#define HINT_STEP 0x20000000ull
+#define HINTS 6
+#define SLOTS 4u
+#define SLOT_WORDS 32768u
+#define TAIL_WORDS 1024u
+#define FENCE_AT 0u
+#define COPY_AT 0x100u
+#define SLOTS_AT 0x1000u
+#define ZERO_BYTES (8u << 20)
+#define ASK_AGAIN_US 10000000u
+#define LOOK_US 1000000u
+#define NAP_ON_US 1000u
+#define NAP_OFF_US 5000u
+#define NAP_MAX_US 2000u
+#define SPIN_US 500u
+#define NO_MODEL 0xffffffffu
+
+enum { PACK_NONE, PACK_ASKED, PACK_ZERO, PACK_READY, PACK_BAD };
+
+typedef int32_t (*alloc_fn)(int64_t, int64_t, uint64_t, uint64_t, int32_t, int64_t *);
+typedef int32_t (*map_fn)(void **, uint64_t, int32_t, int32_t, int64_t, uint64_t);
+typedef int32_t (*unmap_fn)(void *, uint64_t);
+typedef int32_t (*release_fn)(int64_t, uint64_t);
+typedef uint64_t (*size_fn)(void);
+typedef int32_t (*avail_fn)(int64_t, int64_t, uint64_t, int64_t *, uint64_t *);
+typedef int32_t (*status_fn)(int32_t, uint64_t *);
+typedef int32_t (*rate_fn)(int32_t, int32_t);
+typedef int32_t (*submit_fn)(int32_t, int32_t, int32_t, int64_t);
+typedef int32_t (*create_fn)(void **, const void *, void *(*)(void *), void *, const char *);
+typedef int32_t (*sleep_fn)(uint32_t);
+
+typedef struct {
+    uint64_t at;
+    int64_t phys;
+    uint64_t bytes;
+} block;
+
+static struct {
+    ig_calls calls;
+    ig_fg_calls more;
+    uint64_t tsc_hz;
+    uint64_t handle;
+    uint64_t marker;
+    ig_fg_state state;
+    ig_fg_why why;
+    uint32_t tried;
+    uint32_t held;
+    uint32_t expanded;
+    uint32_t first;
+    uint32_t sets;
+    uint32_t each;
+    uint32_t turn;
+    uint32_t slot;
+    uint32_t used[SLOTS];
+    uint32_t last_used;
+    uint32_t last_issued;
+    uint32_t fence;
+    uint32_t width;
+    uint32_t height;
+    uint32_t want_first;
+    uint64_t fixed_room;
+    uint64_t images_room;
+    uint64_t picture_bytes;
+    block tables;
+    block images;
+    uint32_t pack;
+    uint32_t model;
+    uint32_t token;
+    uint64_t asked_at;
+    uint64_t zeroed;
+    uint32_t on;
+    uint32_t hold;
+    uint32_t lost;
+    uint32_t times;
+    uint32_t shown_x10;
+    uint64_t look_at;
+    uint64_t flips;
+    uint64_t flips_at;
+    uint32_t code;
+    void *thread;
+    uint32_t thread_failed;
+    ig_vblanks vblanks;
+    ig_governor governor;
+    ig_pacer pacer;
+    ig_lsfg graph;
+} f = {0};
+
+static uint8_t g_pack[IG_PACK_MAX] __attribute__((aligned(64)));
+
+static uint64_t up(uint64_t v, uint64_t align)
+{
+    return (v + align - 1) & ~(align - 1);
+}
+
+static void set(ig_fg_state state, ig_fg_why why)
+{
+    f.state = state;
+    f.why = why;
+}
+
+static int64_t direct_end(void)
+{
+    return (int64_t)((size_fn)f.calls.direct_size)();
+}
+
+static void give(block *b)
+{
+    if (b->at && ((unmap_fn)f.more.unmap)((void *)(uintptr_t)b->at, b->bytes) != 0)
+        return;
+    if (b->bytes)
+        ((release_fn)f.calls.release_direct)(b->phys, b->bytes);
+    *b = (block){0};
+}
+
+static int in_window(uint64_t at, uint64_t bytes)
+{
+    return at >> 32 == IG_SHADER_WINDOW && (at + bytes - 1) >> 32 == IG_SHADER_WINDOW;
+}
+
+static int take(block *b, uint64_t bytes, int window)
+{
+    int64_t phys = 0;
+    if (((alloc_fn)f.calls.alloc_direct)(0, direct_end(), bytes, ALIGN, TYPE, &phys) != 0)
+        return -1;
+    b->phys = phys;
+    b->bytes = bytes;
+    for (uint32_t i = 0; i <= (window ? HINTS : 0); i++) {
+        void *map = (void *)(uintptr_t)(i ? HINT_FIRST + (i - 1) * HINT_STEP : 0);
+        if (((map_fn)f.calls.map_direct)(&map, bytes, PROT, 0, phys, ALIGN) != 0 || !map)
+            continue;
+        b->at = (uint64_t)(uintptr_t)map;
+        if (!window || in_window(b->at, bytes))
+            return 0;
+        if (((unmap_fn)f.more.unmap)(map, bytes) != 0)
+            return -1;
+        b->at = 0;
+    }
+    give(b);
+    return -1;
+}
+
+static const ig_offer *offer_for(const ig_inbox *in, const ig_surface *s)
+{
+    for (int i = 0; i < IG_OFFERS; i++)
+        if (in->offers[i].fixed && in->offers[i].width == s->width && in->offers[i].height == s->height)
+            return &in->offers[i];
+    return NULL;
+}
+
+static uint32_t wanted_each(const ig_inbox *in)
+{
+    if (in->stage)
+        return 1;
+    return in->settings.fg_target == IG_TARGET_120 ? 3 : in->settings.fg_target == IG_TARGET_90 ? 2 : 1;
+}
+
+static int reserve(const ig_inbox *in, const ig_surface *s)
+{
+    static const ig_offer empty;
+    const ig_offer *o = offer_for(in, s);
+    int needs_pack = !in->stage || in->stage >= IG_FG_STAGE_GENERATE;
+    if (!o && needs_pack) {
+        set(IG_FG_REFUSED, IG_FG_NO_PACK);
+        return -1;
+    }
+    o = o ? o : &empty;
+    if (!f.more.unmap || !f.more.flip_status || !f.more.vblank_status || !f.more.set_flip_rate) {
+        set(IG_FG_REFUSED, IG_FG_FUNCTIONS);
+        return -1;
+    }
+    f.fixed_room = up(o->fixed, IG_IMAGE_ALIGN);
+    f.images_room = up(o->images, IG_IMAGE_ALIGN);
+    f.picture_bytes = ig_tiled_bytes(s->width, s->height);
+    uint64_t tables = up(f.fixed_room + SLOTS_AT + (uint64_t)SLOTS * SLOT_WORDS * 4, ALIGN), room = 0;
+    int64_t at = 0;
+    if (((avail_fn)f.calls.avail_direct)(0, direct_end(), ALIGN, &at, &room) != 0)
+        room = 0;
+    f.sets = s->count;
+    for (f.each = wanted_each(in); f.each; f.each--) {
+        uint64_t images = up(f.images_room + (1 + (uint64_t)f.each * f.sets) * f.picture_bytes, ALIGN);
+        if (s->count + f.each * f.sets > IG_BUFFERS || room < tables + images + MEMORY_LEFT + MENU_LEFT)
+            continue;
+        if (take(&f.tables, tables, 1) != 0)
+            break;
+        if (take(&f.images, images, 0) == 0) {
+            uint8_t *cpu = (uint8_t *)(uintptr_t)(f.tables.at + f.fixed_room);
+            __builtin_memset(cpu, 0, SLOTS_AT);
+            ig_copy_shader((uint32_t *)(void *)(cpu + COPY_AT));
+            ig_flush(f.tables.at + f.fixed_room, SLOTS_AT);
+            f.width = s->width;
+            f.height = s->height;
+            f.held = 1;
+            return 0;
+        }
+        give(&f.tables);
+    }
+    set(IG_FG_REFUSED, IG_FG_MEMORY);
+    return -1;
+}
+
+static uint64_t history(void)
+{
+    return f.images.at + f.images_room;
+}
+
+static uint64_t picture(uint32_t i)
+{
+    return history() + (1 + (uint64_t)i) * f.picture_bytes;
+}
+
+uint32_t ig_fg_expand(const ig_shared *b, const ig_inbox *in, const ig_surface *s, const ig_video_buffer *from, ig_video_buffer all[IG_BUFFERS])
+{
+    if (!in->settings.fg || in->stage == IG_FG_STAGE_OFF)
+        return 0;
+    f.calls = b->calls;
+    f.more = in->calls;
+    f.tsc_hz = b->tsc_hz;
+    if (!f.tried) {
+        f.tried = 1;
+        reserve(in, s);
+    }
+    if (!f.held)
+        return 0;
+    if (f.width != s->width || f.height != s->height || s->count + f.each * f.sets > IG_BUFFERS || s->count > f.sets) {
+        set(IG_FG_REFUSED, IG_FG_NEXT_START);
+        return 0;
+    }
+    uint32_t n = s->count;
+    for (uint32_t i = 0; i < n; i++)
+        all[i] = from[i];
+    for (uint32_t i = 0; i < f.each * f.sets; i++, n++) {
+        all[n] = from[0];
+        all[n].data = picture(i);
+    }
+    return n;
+}
+
+void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
+{
+    ig_fg_stop();
+    ig_governor_reset(&f.governor);
+    ig_vblanks_reset(&f.vblanks);
+    f.expanded = expanded > 0;
+    f.handle = handle;
+    f.first = s ? s->count : 0;
+    if (expanded > 0)
+        set(IG_FG_WAITING, IG_FG_NONE);
+    else if (expanded < 0)
+        set(IG_FG_REFUSED, IG_FG_BUFFERS);
+}
+
+static void set_rate(uint32_t hold)
+{
+    if (hold != f.hold)
+        ((rate_fn)f.more.set_flip_rate)((int32_t)f.handle, (int32_t)hold - 1);
+    f.hold = hold;
+}
+
+void ig_fg_stop(void)
+{
+    if (!f.on)
+        return;
+    f.on = 0;
+    f.times = 1;
+    ig_pacer_forget(&f.pacer);
+    ig_graph_restart(&f.graph);
+    set_rate(ig_governor_rest_rate(&f.governor, f.vblanks.seen) + 1);
+    f.hold = 0;
+    if (f.state == IG_FG_ON)
+        set(IG_FG_WAITING, IG_FG_NONE);
+}
+
+static void lost(void)
+{
+    f.lost++;
+    ig_graph_restart(&f.graph);
+}
+
+void ig_fg_unsent(void)
+{
+    f.last_used = f.last_issued;
+    if (f.on)
+        lost();
+}
+
+void ig_fg_pause(void)
+{
+    ig_fg_stop();
+    ig_governor_reset(&f.governor);
+    ig_vblanks_reset(&f.vblanks);
+    f.flips_at = 0;
+}
+
+static int idle(const ig_fg_input *in)
+{
+    return (int32_t)(in->done - f.last_used) >= 0;
+}
+
+static void ask(const ig_fg_input *in)
+{
+    f.token++;
+    f.asked_at = in->now_us;
+    f.model = in->settings->fg_model;
+    f.pack = PACK_ASKED;
+}
+
+static void bad_pack(ig_fg_why why)
+{
+    f.pack = PACK_BAD;
+    set(IG_FG_REFUSED, why);
+}
+
+static void open_pack(const ig_fg_input *in)
+{
+    if (!in->inbox->pack_bytes) {
+        bad_pack(IG_FG_NO_PACK);
+        return;
+    }
+    ig_lsfg *g = &f.graph;
+    if (in->inbox->pack_bytes > IG_PACK_MAX || ig_graph_open(g, g_pack, in->inbox->pack_bytes, f.each) != 0 || g->pack->frame_w != f.width ||
+        g->pack->frame_h != f.height || ig_graph_most_words(g, f.each) + TAIL_WORDS > SLOT_WORDS || !ig_graph_reach(g, f.tables.at)) {
+        bad_pack(IG_FG_BAD_PACK);
+        return;
+    }
+    if (g->fixed_bytes > f.fixed_room || g->images_bytes > f.images_room) {
+        bad_pack(IG_FG_NEXT_START);
+        return;
+    }
+    f.pack = PACK_ZERO;
+    f.zeroed = 0;
+    set(IG_FG_WAITING, IG_FG_NONE);
+}
+
+static void zero_some(void)
+{
+    uint64_t end = up(f.graph.images_bytes, 64), stop = f.zeroed + ZERO_BYTES < end ? f.zeroed + ZERO_BYTES : end;
+    for (uint64_t at = f.zeroed; at < stop; at += 8)
+        __asm__ volatile("movnti %1, (%0)" : : "r"(f.images.at + at), "r"(0ull) : "memory");
+    __asm__ volatile("sfence" : : : "memory");
+    f.zeroed = stop;
+    if (stop < end)
+        return;
+    if (ig_graph_place(&f.graph, (uint8_t *)(uintptr_t)f.tables.at, f.tables.at, f.images.at) != 0) {
+        bad_pack(IG_FG_BAD_PACK);
+        return;
+    }
+    ig_flush(f.tables.at, f.graph.fixed_bytes);
+    f.pack = PACK_READY;
+}
+
+static int pack_ready(const ig_fg_input *in)
+{
+    if (f.pack == PACK_NONE || in->settings->fg_model != f.model) {
+        ig_fg_stop();
+        if (idle(in)) {
+            ask(in);
+            set(IG_FG_WAITING, IG_FG_NONE);
+        }
+    } else if (f.pack == PACK_ASKED && in->inbox->pack_token == f.token) {
+        open_pack(in);
+    } else if (f.pack == PACK_ZERO) {
+        zero_some();
+    } else if (f.pack == PACK_BAD && f.why == IG_FG_NO_PACK && in->now_us > f.asked_at + ASK_AGAIN_US) {
+        ask(in);
+    }
+    return f.pack == PACK_READY;
+}
+
+static void look(uint64_t now)
+{
+    uint64_t v[16] = {0};
+    if (now >= f.look_at && now < f.look_at + LOOK_US)
+        return;
+    f.look_at = now;
+    if (f.more.resolution_status && ((status_fn)f.more.resolution_status)((int32_t)f.handle, v) == 0)
+        f.code = (uint32_t)v[2];
+    v[0] = 0;
+    if (((status_fn)f.more.vblank_status)((int32_t)f.handle, v) == 0)
+        ig_vblanks_add(&f.vblanks, now, v[0], f.code);
+    v[0] = 0;
+    if (((status_fn)f.more.flip_status)((int32_t)f.handle, v) != 0)
+        return;
+    uint64_t span = now - f.flips_at;
+    f.shown_x10 = f.flips_at && v[0] >= f.flips && span && span < 3 * LOOK_US ? (uint32_t)(((v[0] - f.flips) * 10000000u + span / 2) / span) : 0;
+    f.flips = v[0];
+    f.flips_at = now;
+}
+
+static uint32_t marker(void *ctx)
+{
+    (void)ctx;
+    ig_flush(f.marker, 4);
+    return *(volatile uint32_t *)(uintptr_t)f.marker;
+}
+
+static int32_t submit(void *ctx, const ig_job *job, uint32_t index)
+{
+    (void)ctx;
+    return ((submit_fn)f.more.submit_flip)((int32_t)job->handle, (int32_t)index, (int32_t)job->mode, (int64_t)job->arg);
+}
+
+static uint32_t pending(void *ctx, const ig_job *job)
+{
+    (void)ctx;
+    uint64_t v[16] = {0};
+    if (((status_fn)f.more.flip_status)((int32_t)job->handle, v) != 0)
+        return 0;
+    return (uint32_t)(v[6] >> 32) > (uint32_t)v[6];
+}
+
+uint64_t ig_fg_pace(uint64_t now)
+{
+    ig_pacer_ops ops;
+    ops.ctx = NULL;
+    ops.marker = marker;
+    ops.flip = submit;
+    ops.pending = pending;
+    return ig_pacer_step(&f.pacer, now, &ops);
+}
+
+static void *pace_thread(void *arg)
+{
+    for (;;) {
+        uint64_t next = ig_fg_pace(ig_now_us(f.tsc_hz));
+        for (uint64_t now = ig_now_us(f.tsc_hz); now < next; now = ig_now_us(f.tsc_hz)) {
+            uint64_t left = next - now;
+            if (!f.pacer.exact) {
+                ((sleep_fn)f.more.sleep_us)(!f.on ? NAP_OFF_US : left < NAP_ON_US ? (uint32_t)left : NAP_ON_US);
+                break;
+            }
+            if (left > SPIN_US + 200)
+                ((sleep_fn)f.more.sleep_us)(left - SPIN_US > NAP_MAX_US ? NAP_MAX_US : (uint32_t)(left - SPIN_US));
+            else
+                __asm__ volatile("pause");
+        }
+    }
+    return arg;
+}
+
+static int may_pace(void)
+{
+    if (f.thread)
+        return !__atomic_load_n(&f.pacer.failed, __ATOMIC_RELAXED);
+    if (f.thread_failed || !f.more.submit_flip || !f.more.thread_create || !f.more.sleep_us)
+        return 0;
+    void *made = NULL;
+    if (((create_fn)f.more.thread_create)(&made, NULL, pace_thread, NULL, "ingame") != 0 || !made) {
+        f.thread_failed = 1;
+        return 0;
+    }
+    f.thread = made;
+    return 1;
+}
+
+static uint32_t target_fps(const ig_settings *s)
+{
+    static const uint8_t fps[IG_TARGET_COUNT] = {0, 60, 90, 120};
+    return fps[s->fg_target];
+}
+
+static int open_slot(const ig_fg_input *in, ig_fg_frame *out)
+{
+    uint32_t next = (f.slot + 1) % SLOTS;
+    if ((int32_t)(in->done - f.used[next]) < 0 || in->issued - in->done >= SLOTS)
+        return 0;
+    f.slot = next;
+    out->words = (ig_words){.word = (uint32_t *)(uintptr_t)(f.tables.at + f.fixed_room + SLOTS_AT + (uint64_t)next * SLOT_WORDS * 4), .max = SLOT_WORDS};
+    return 1;
+}
+
+static void barrier(ig_words *w)
+{
+    ig_emit_barrier(w, f.tables.at + f.fixed_room + FENCE_AT, ++f.fence);
+}
+
+static void copy(ig_words *w, const ig_image *from, const ig_image *to)
+{
+    ig_emit_copy(w, from, to, f.tables.at + f.fixed_room + COPY_AT);
+    barrier(w);
+}
+
+static int generate(const ig_fg_input *in, ig_fg_frame *out, uint32_t added)
+{
+    ig_lsfg *g = &f.graph;
+    uint8_t *cpu = (uint8_t *)(uintptr_t)f.tables.at;
+    ig_image newer = ig_surface_image(in->surface, in->surface->address[in->index]), older = ig_surface_image(in->surface, history());
+    float phase[IG_ADDED_MAX];
+    uint32_t at = f.turn % f.sets * f.each;
+    f.turn++;
+    for (uint32_t i = 0; i < added; i++) {
+        phase[i] = (float)(i + 1) / (float)(added + 1);
+        out->picture[i] = ig_surface_image(in->surface, picture(at + i));
+        out->flips[i] = f.first + at + i;
+    }
+    ig_graph_io io = {&newer, &older, &out->picture[0], out->picture, phase, added};
+    uint32_t passes = ig_graph_frame(g, cpu, f.tables.at, &io);
+    if (!passes)
+        return 0;
+    ig_flush(f.tables.at + g->ring_at + (uint64_t)g->place * g->ring_step, g->ring_step);
+    for (uint32_t i = 0; i < passes; i++)
+        if (ig_graph_emit(g, f.tables.at, i, &out->words) != 0)
+            return 0;
+    barrier(&out->words);
+    if (g->uses[IGP_OLDER])
+        copy(&out->words, &newer, &older);
+    out->pictures = g->frame_count;
+    return 1;
+}
+
+static int staged(const ig_fg_input *in, ig_fg_frame *out)
+{
+    uint32_t stage = in->inbox->stage;
+    if (stage == IG_FG_STAGE_BUFFERS || (stage == IG_FG_STAGE_GENERATE && !pack_ready(in)))
+        return 0;
+    if (!open_slot(in, out)) {
+        lost();
+        return 0;
+    }
+    set(IG_FG_ON, IG_FG_NONE);
+    if (stage == IG_FG_STAGE_GENERATE)
+        return generate(in, out, 1);
+    barrier(&out->words);
+    if (stage == IG_FG_STAGE_COPY) {
+        uint32_t i = f.turn++ % (f.sets * f.each);
+        ig_image from = ig_surface_image(in->surface, in->surface->address[in->index]);
+        out->picture[0] = ig_surface_image(in->surface, picture(i));
+        copy(&out->words, &from, &out->picture[0]);
+        out->pictures = 1;
+        out->show = f.first + i;
+    }
+    return 1;
+}
+
+int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
+{
+    __builtin_memset(out, 0, sizeof(*out));
+    out->show = in->index;
+    f.marker = in->marker;
+    f.last_issued = in->issued;
+    if (!in->settings->fg) {
+        ig_fg_stop();
+        set(IG_FG_OFF, IG_FG_NONE);
+        return 0;
+    }
+    if (!f.expanded) {
+        if (f.state != IG_FG_REFUSED)
+            set(IG_FG_REFUSED, IG_FG_NEXT_START);
+        return 0;
+    }
+    if (f.state == IG_FG_OFF) {
+        set(IG_FG_WAITING, IG_FG_NONE);
+        f.pack = f.pack == PACK_BAD ? PACK_NONE : f.pack;
+    }
+    look(in->now_us);
+    if (in->inbox->stage)
+        return staged(in, out);
+    int ready = pack_ready(in);
+    ig_display display = f.vblanks.seen;
+    ig_plan plan = ig_governor_step(&f.governor, in->now_us, in->interval_us, display, target_fps(in->settings), ready ? f.each : 0);
+    if (!ready || !plan.added) {
+        ig_fg_stop();
+        if (ready && display.hz && ig_governor_steady(&f.governor))
+            set(IG_FG_WAITING, IG_FG_DISPLAY);
+        return 0;
+    }
+    if (display.vrr && !may_pace()) {
+        ig_fg_stop();
+        set(IG_FG_REFUSED, IG_FG_FLIPS);
+        return 0;
+    }
+    if (!f.on)
+        ig_graph_restart(&f.graph);
+    f.on = 1;
+    set_rate(plan.hold);
+    if (!open_slot(in, out)) {
+        lost();
+        return 0;
+    }
+    if (!generate(in, out, plan.added)) {
+        ig_fg_stop();
+        bad_pack(IG_FG_BAD_PACK);
+        return 0;
+    }
+    set(IG_FG_ON, IG_FG_NONE);
+    out->added = out->pictures;
+    out->paced = display.vrr && out->added;
+    out->gap_us = plan.gap_us;
+    f.times = out->added + 1;
+    return 1;
+}
+
+uint64_t ig_fg_seal(ig_fg_frame *frame, uint32_t issued)
+{
+    if (frame->words.overflow)
+        return 0;
+    uint64_t at = (uint64_t)(uintptr_t)frame->words.word;
+    ig_flush(at, (size_t)frame->words.count * 4);
+    f.used[f.slot] = f.last_used = issued;
+    return at;
+}
+
+int ig_fg_pass_on(const ig_fg_frame *frame, uint32_t index, uint32_t issued, uint64_t mode, uint64_t arg)
+{
+    if (!frame->paced)
+        return 0;
+    ig_job job = {.mark = issued, .count = frame->added, .gap_us = frame->gap_us, .handle = f.handle, .mode = mode, .arg = arg};
+    for (uint32_t i = 1; i < frame->added; i++)
+        job.index[i - 1] = frame->flips[i];
+    job.index[frame->added - 1] = index;
+    return ig_pacer_give(&f.pacer, &job);
+}
+
+void ig_fg_report(ig_outbox *out)
+{
+    out->fg_state = f.state;
+    out->fg_why = f.why;
+    out->fg_times = f.on ? f.times : 1;
+    out->shown_x10 = f.shown_x10;
+    out->display_hz = f.vblanks.seen.hz;
+    out->vrr = f.vblanks.seen.vrr;
+    out->pack_token = f.token;
+    out->fg_flags = f.pack == PACK_ASKED ? IG_FG_ASKING : 0;
+    out->pack_at = (uint64_t)(uintptr_t)g_pack;
+    out->fg_mb = (uint32_t)((f.tables.bytes + f.images.bytes) >> 20);
+    out->fg_lost = f.lost;
+}
+
+uint32_t ig_fg_shown_x10(void)
+{
+    return f.on ? f.shown_x10 : 0;
+}

@@ -33,16 +33,18 @@ About.
 | Monocypher | Loup Vaillant and contributors | Cryptography for remote access | CC0-1.0 / BSD-2-Clause | <https://monocypher.org> |
 | Mozilla CA certificate list | Mozilla, extracted by the curl project | Trusted certificate authorities | MPL-2.0 | <https://curl.se/docs/caextract.html> |
 | Noto fonts | Google and Adobe | Lettering of the in-game menu | OFL-1.1 | <https://github.com/notofonts> |
+| OpenAGC | OpenAGC contributors | Frame generation: graphics command research | Apache-2.0 | <https://github.com/OpenAGC/OpenAGC> |
 | OpenGNM PSBC | PS4-OpenGNM | Shader compiler in the LSFG converter | MIT | <https://github.com/PS4-OpenGNM/opengnm-psbc> |
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | PBZ-FG | newHeath | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/newHeath/pbz-fg> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
+| prosper | mattias800 | Frame generation: graphics command research | Not stated | <https://github.com/mattias800/prosper> |
 | ps4jb2 / kstuff | sleirsgoevy | Original kstuff | Not stated | <https://github.com/sleirsgoevy/ps4jb2> |
 | PS5 Payload Manager | itsPLK | Autoload and install through Payload Manager; checked process list layout; home screen app method | GPL-3.0 | <https://github.com/itsPLK/ps5-payload-manager> |
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
-| ps5-fgng | Swordpdf | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
+| ps5-fgng | Swordpdf | In-game menu, HUD and frame generation: LSFG graph runner (adapted), display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-fgng loader | Swordpdf | Loading into a running game | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |
 | ps5-opengl | darkxex | Shader compiler in the LSFG converter | GPL-3.0 | <https://github.com/darkxex/ps5-opengl> |

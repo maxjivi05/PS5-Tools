@@ -1,7 +1,7 @@
 # In-game menu and HUD
 
-A small module that PS5-Tools loads into a PS5 game you enabled. It draws a HUD strip and a menu and needs no per-game
-offsets. It is off by default: there is one global switch and one switch per game, both under **Games**.
+A small module that PS5-Tools loads into a PS5 game you enabled. It draws a HUD strip and a menu, can add generated pictures
+(LSFG), and needs no per-game offsets. It is off by default: there is one global switch and one switch per game, both under **Games**.
 
 It is for offline play. It changes a running game, has nothing that hides it, and must not be used online.
 
@@ -231,6 +231,7 @@ For the first runs there are builds that stop early. They are for tests only; `m
 | `make homebrew INGAME_STAGE=pass` | The import points at the small code for ten seconds, which only passes calls on |
 | `make homebrew INGAME_STAGE=meet` | The small code takes the memory at the game's call and gives it back |
 | `make homebrew INGAME_STAGE=hooks` | Loads the module with its hooks but never switches it on |
+| `buffers`, `jump`, `copy`, `generate` | See Frame generation |
 | `make homebrew` | Everything |
 
 The first four then show "test build, passed" as the reason why the game was left alone. Every test build also writes the game's
@@ -256,17 +257,98 @@ log.
 10. Rest mode last: with the game closed, with everything off and the game open, with the strip on, and during loading.
 11. Turn the console off with the game open.
 
-## Later: frame generation
+## Frame generation
 
-The next stage is LSFG with adaptive targets. The hook already sees every flip and measures the game's own rate, the
-picture buffers are known, and the GPU marker tells when a picture is done. These parts have to change first:
+Off by default and set per game. It runs LSFG 3.1 Fast, 3.1 or 4 from a pack that was made from the user's own Lossless
+Scaling file. Nothing of Lossless Scaling is part of PS5-Tools.
 
-- **Command space.** The pass uses under 200 words of the game's buffer. LSFG needs about 22,000, more than a game often has
-  free, so its passes need a buffer of their own that the game's buffer jumps to.
-- **Flips.** The hook passes one flip on. Added pictures need buffers of their own, registered with the game's, and extra
-  flips. Pictures at any phase and time need a present thread that calls `sceVideoOutSubmitFlip`; the module has no thread.
-- **Memory.** 26 to 62 MB more, taken at buffer registration, beside the 64 MB left to the game.
-- **Order.** The HUD has to go on after generation, on every picture shown, with both rates.
+### Packs
 
-ps5-fgng shows 90 Hz only on a VRR screen, by spacing three flips 11.1 ms apart at 30 fps. On a fixed 120 Hz output a flip
-lands on a multiple of 8.3 ms, so 90 is uneven there; 40, 60 and 120 divide evenly. On a fixed 60 Hz output 60 is the limit.
+| Path | Used for |
+| --- | --- |
+| `/data/ps5-tools/lossless/<width>x<height>-<model>.ngp`, model `3.1-fast`, `3.1` or `4` | that model at exactly that size |
+| `/data/ps5-fg-ng/lsfg4.ngp` | the same, when its size fits. A pack does not name its model: two states count as LSFG 4, others as 3.1 |
+
+PS5-Tools reads and checks the file, and writes it into the module's memory when the module asks for it. The game never opens a
+file. The module checks it again. There is no scaling: a game that shows 3840 × 2160 needs a pack for that size, and one that shows
+2560 × 1440 on a 4K output needs a pack for 2560 × 1440.
+
+### Memory and buffers
+
+Everything is taken once, at the game's first `sceVideoOutRegisterBuffers2`, all or nothing, with 64 MB left to the game and 24 MB to the menu.
+The switch must be on before the game starts. The module's buffers go behind the game's in the same call. If the system refuses
+that, the game's own call goes through unchanged.
+
+A game with N buffers needs N sets of added pictures: when it draws again into a buffer, the added picture of N - 1 frames
+ago may still be on the screen. On top come one clean copy of the last picture and the pack's work images.
+
+| 3840 × 2160, three buffers, 50 % flow | One added picture |
+| --- | --- |
+| LSFG 3.1 Fast | about 156 MB |
+| LSFG 3.1 | about 173 MB |
+| LSFG 4 | about 182 MB |
+
+Each further added picture costs another 96 MB there. With too little room the module takes fewer added pictures, then none.
+1920 × 1080 needs about a quarter for the pictures.
+
+### One frame
+
+The game's command buffer gets four words: a call to a buffer of the module's own, in the form that the system's
+`sceAgcDcbJump` writes. In there: wait for the picture, the LSFG passes, copy the clean picture, HUD and menu on every
+picture that will be shown, marker. Then the flips of the added pictures and the game's own flip, last. Added flips carry the
+game's own flip argument.
+
+| Screen | Flips |
+| --- | --- |
+| Fixed 60 or 120 Hz | In the command buffer. `sceVideoOutSetFlipRate` holds each for an equal number of refreshes |
+| VRR | The first in the command buffer, the others from a thread with `sceVideoOutSubmitFlip`, evenly spaced |
+
+VRR is assumed when the output is set to 119.88 Hz but the refresh counter does not run at 120.
+
+The game's rate is measured over 32 pictures and must be steady. Only whole multiples are used:
+
+| Game | 60 Hz | 120 Hz | VRR |
+| --- | --- | --- | --- |
+| 30 fps | 60 | 60, 120 | 60, 90, 120 |
+| 40 fps | - | 120 | 80, 120 |
+| 45 fps | - | - | 90 |
+| 60 fps | - | 120 | 120 |
+
+The game's own flip rate cannot be read. When generation stops, the module sets the rate that fits the game's measured pace. If
+the game was seen running faster before, it stops for about a second now and then to see whether the game could.
+
+### When it stops
+
+The game's flips go on without added pictures from the next picture on: switched off, unsteady rate, a pause of more than a
+second, PS5-Tools gone for ten seconds, four frames waiting for the graphics chip, no room in the command buffer,
+another picture size. When the marker does not move for 3 seconds, the whole module stops for good.
+
+There is no detection of scene cuts: the one picture between two scenes is a mix of both.
+
+### Unproven until it runs on a console
+
+- The call into the module's own buffer. Three other projects wrote this packet by hand with other bits and had faults. The
+  form used here matches what the system library writes, but a game whose own buffer is already called from another one may
+  not allow one more level: the graphics chip would hang.
+- Whether a game grants this much memory at registration, and whether it still has enough later
+- Games that register a second set of buffers behind the first: the module's indexes are in the way and the game's call fails
+- Games that read the index on the screen and use it for their own list
+- Whether the refresh counter behaves as assumed with VRR, and the order of flips from the thread
+- What a game does when its flip rate changes
+
+It cannot work in games that flip with `sceVideoOutSubmitFlip` or from another module than `eboot.bin`, that use compressed
+picture buffers, or that keep more than eight buffers.
+
+### Test builds
+
+Frame generation must be switched on for the game. Go on to the next build only when the one before ran for ten minutes.
+
+| Build | What it does | What to look at |
+| --- | --- | --- |
+| `INGAME_STAGE=buffers` | Takes the memory and registers the buffers, nothing else | The log has `waiting` and the MB. The game must start, load and play as always |
+| `INGAME_STAGE=jump` | Each picture calls a buffer that holds only a marker and the HUD | `frame generation on`; `the graphics chip did not answer` means that the call does not work |
+| `INGAME_STAGE=copy` | Shows the module's own copy instead of the game's buffer | A normal picture with HUD, no flicker, no old pictures |
+| `INGAME_STAGE=generate` | Runs LSFG but does not show the result | Frame rate against before: that is the cost |
+| `make homebrew` | Everything, start with 2x and LSFG 3.1 Fast | `x2`, and shown twice the game's rate |
+
+The first three need no pack.

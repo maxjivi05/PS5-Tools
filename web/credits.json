@@ -357,11 +357,25 @@
     "role": "credit.role.lossless_reader"
   },
   {
+    "name": "OpenAGC",
+    "author": "OpenAGC contributors",
+    "url": "https://github.com/OpenAGC/OpenAGC",
+    "license": "Apache-2.0",
+    "role": "credit.role.ingame_commands"
+  },
+  {
+    "name": "prosper",
+    "author": "mattias800",
+    "url": "https://github.com/mattias800/prosper",
+    "license": "credit.license_unstated",
+    "role": "credit.role.ingame_commands"
+  },
+  {
     "name": "ps5-fgng",
     "author": "Swordpdf",
     "url": "https://github.com/Swordpdf/ps5-fgng",
     "license": "GPL-3.0",
-    "role": "credit.role.ingame"
+    "role": "credit.role.ingame_frames"
   },
   {
     "name": "ps5-mvfg",

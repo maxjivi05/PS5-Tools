@@ -8,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHITE_NITS = 203.0
 LANGS = ("en", "de", "es", "fr", "ja")
 KEYS = (
-    "ingame.title", "ingame.hud", "ingame.readings", "ingame.position", "ingame.opacity", "ingame.size", "ingame.shortcut", "ingame.hold",
+    "ingame.title", "ingame.fg", "ingame.fg_model", "ingame.fg_target", "ingame.hud", "ingame.readings", "ingame.position", "ingame.opacity", "ingame.size", "ingame.shortcut", "ingame.hold",
     "ingame.close", "ingame.top", "ingame.bottom", "ingame.help_move", "ingame.help_change", "ingame.help_select",
     "ingame.help_back", "ingame.r_fps", "ingame.r_graph", "ingame.r_low1", "ingame.r_cpu", "ingame.r_cpu_temp", "ingame.r_soc_temp",
     "ingame.r_gpu_clock", "ingame.r_power", "ingame.r_fan", "ingame.r_memory",

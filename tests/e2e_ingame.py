@@ -29,8 +29,12 @@ GATE = struct.Struct("<Q4I")
 WAITING, LEFT, ENTERED = 1, 2, 3
 TAKEN, GO, LEAVE = 1, 2, 3
 INBOX_AT = 16 + 10 * 8 + 8
-INBOX = struct.Struct("<4I8I6i2I")
-OUTBOX = struct.Struct("<4I8I6IQ8I")
+INBOX = struct.Struct("<4I10I6i8Q24I4I")
+OUTBOX = struct.Struct("<4I10I6IQ16IQ2I")
+FG_CALLS = ("sceKernelMunmap", "sceVideoOutGetFlipStatus", "sceVideoOutGetVblankStatus", "sceVideoOutGetResolutionStatus", "sceVideoOutSetFlipRate",
+            "sceVideoOutSubmitFlip", "scePthreadCreate", "sceKernelUsleep")
+ADDRESS = {n: 0x7100000000 + i * 64 for i, n in enumerate(dict.fromkeys(CALLS + FG_CALLS))}
+BINARY_STAGE = {"hooks": 5, "buffers": 1, "jump": 2, "copy": 3, "generate": 4}
 SLOTS = [DATA_AT + 0x18, DATA_AT + 0x4000, DATA_AT + 0x8008, DATA_AT + 0xfff8]
 
 
@@ -74,7 +78,7 @@ class Game:
         lines = ["title " + title, "started %d" % ((time.time() - age) * 1000), "data %d" % DATA_AT, "data_bytes %d" % DATA_BYTES,
                  "code %d" % CODE_AT, "code_bytes %d" % CODE_BYTES]
         lines += ["%s %d" % (n, a) for n, a in zip(HOOKS, FROM) if n not in skip]
-        lines += ["%s %d" % (n, 0x7100000000 + i * 64) for i, n in enumerate(CALLS)]
+        lines += ["%s %d" % (n, at) for n, at in ADDRESS.items()]
         self.lines = lines
         self.note(*notes)
 
@@ -155,15 +159,41 @@ class Game:
         v = INBOX.unpack(raw)
         return v if v[-1] == fnv(raw[:-4]) else None
 
-    def say(self, seq, state, revision, settings, why=0, width=3840, height=2160, fmt=0x8000000022000000):
+    def say(self, seq, state, revision, settings, why=0, width=3840, height=2160, fmt=0x8000000022000000, fg=(0,) * 9, pack_at=0):
         _, _, at = self.shared()
-        raw = OUTBOX.pack(seq, state, why, revision, *settings, 0, 1, 600, 500, width, height, fmt, 3, 100, 9, 9, 9, 9, 0, 0)
+        raw = OUTBOX.pack(seq, state, why, revision, *settings, 0, 1, 600, 500, width, height, fmt, 3, 100, 9, 9, 9, 9, 0, *fg, pack_at, 0, 0)
         raw = raw[:-4] + struct.pack("<I", fnv(raw[:-4]))
         out = at + INBOX_AT + INBOX.size
         out += -out % 8
         with open(self.mem, "r+b") as f:
             f.seek(out)
             f.write(raw)
+
+
+def synthetic(w, h):
+    def shader(binds, table):
+        head = 64 + 8 * len(binds)
+        head += -head % 16
+        raw = struct.pack("<16I", 0x3153474e, head, 64, 32, 8, 8, 1, 0, 0, 0, 1, 0, table, 2, len(binds), 0)
+        raw += b"".join(struct.pack("<BBHI", *b) for b in binds)
+        return raw.ljust(head, b"\0") + b"\1" * 64
+    real, added = shader([(1, 4, 32, 0)], 32), shader([(0, 1, 16, 0), (1, 2, 48, 16), (2, 2, 48, 64), (3, 4, 32, 112)], 144)
+    body = bytearray(2048)
+    parts = {
+        96: struct.pack("<HHBBH", 64, 64, 2, 0, 0) + b"".join(struct.pack("<HHBBH", w, h, 0, role, 0) for role in (1, 3, 2)),
+        160: struct.pack("<4I", 512, len(real), 768, len(added)),
+        192: b"".join(struct.pack("<BBHII", i % 2, i // 2, 0, i, 1) for i in range(4)),
+        256: struct.pack("<4HI", 0, 8, 8, 1, 0) + struct.pack("<4HI", 1, 8, 8, 4, 1) + struct.pack("<4HI", 0, 8, 8, 1, 5) + struct.pack("<4HI", 1, 8, 8, 4, 6),
+        320: 2 * (struct.pack("<4B2H", 1, 2, 0, 0, 0, 0) + struct.pack("<4B2H", 0, 0, 0, 0, 0, 0) + struct.pack("<4B2H", 1, 1, 0, 0, 1, 0) +
+                  struct.pack("<4B2H", 2, 1, 0, 0, 2, 0) + struct.pack("<4B2H", 3, 2, 0, 0, 3, 0)),
+        512: real, 768: added,
+    }
+    for at, raw in parts.items():
+        body[at:at + len(raw)] = raw
+    head = [0x3150474e, 96, len(body), 0, w, h, 2, 4, 96, 2, 160, 4, 192, 4, 256, 10, 320, 16, 416, 4, 0, 0, 0, 0]
+    struct.pack_into("<24I", body, 0, *head)
+    struct.pack_into("<I", body, 12, fnv(body[:12] + b"\0\0\0\0" + body[16:]))
+    return bytes(body)
 
 
 def stage(binary, name, outcome):
@@ -205,7 +235,7 @@ def stage(binary, name, outcome):
             until(lambda: g.entered and g.inbox() and g.inbox()[0] > 2, name)
             check(g.slots() != FROM, "hooks are in")
             time.sleep(1.5)
-            check(g.inbox()[1] == 0, "but the module stays off")
+            check(g.inbox()[1] == (0 if name == "hooks" else 1) and g.inbox()[52] == BINARY_STAGE[name], "%s: %s" % (name, g.inbox()))
     finally:
         proc.terminate()
         proc.wait(timeout=20)
@@ -251,7 +281,7 @@ def main():
         r = get()
         check(r["enabled"] is False and r["games"] == {} and "session" not in r, "off by default: %s" % r)
         check(r["defaults"] == {"hud": True, "position": "bottom", "opacity": 80, "size": 100, "shortcut": "l3_r3", "hold_ms": 1000,
-                                "readings": ["fps", "graph", "low1", "cpu", "cpu_temp", "soc_temp"]}, "defaults: %s" % r["defaults"])
+                                "fg": False, "fg_model": "3.1-fast", "fg_target": "2x", "readings": ["fps", "graph", "low1", "cpu", "cpu_temp", "soc_temp"]}, "defaults: %s" % r["defaults"])
         post({"title": "CUSA00001", "on": True}, 400)
         post({"title": "../../etc", "on": True}, 400)
         post({"title": "NPXS40000", "on": True}, 400)
@@ -372,10 +402,10 @@ def main():
         check(head[0] == MAGIC and g.slots() == [base + head[i] for i in (7, 8, 9, 10)], "hooks point into the module")
         check(struct.unpack("<QIIQ", g.read(at, 24))[3] == FROM[0], "the real function is kept")
         v = until(g.inbox, "inbox")
-        check(v[1] == 1 and v[2] == 1 and v[4 + 3] == 60 and v[4 + 1] == 1, "language and settings reach the module: %s" % (v,))
-        v = until(lambda: g.inbox() and g.inbox()[12] == 41 and g.inbox(), "sensors")
-        check(v[13] == 62 and v[15] == 2230, "sensor values")
-        settings = list(v[4:12])
+        check(v[1] == 1 and v[2] == 1 and v[4 + 3] == 60 and v[4 + 1] == 1 and v[11] == 0, "language and settings reach the module: %s" % (v,))
+        v = until(lambda: g.inbox() and g.inbox()[14] == 41 and g.inbox(), "sensors")
+        check(v[15] == 62 and v[17] == 2230, "sensor values")
+        settings = list(v[4:14])
 
         g.say(1, 1, v[3], settings)
         s = until(lambda: session()["state"] == "ready" and session(), "ready")
@@ -384,13 +414,45 @@ def main():
         post({"title": "PPSA01234", "settings": {"position": "top"}})
         v2 = until(lambda: g.inbox() and g.inbox()[3] == v[3] + 1 and g.inbox(), "web change arrives")
         check(v2[4 + 2] == 0 and v2[4 + 3] == 60, "position changed, the rest kept")
-        settings = list(v2[4:12])
+        settings = list(v2[4:14])
         settings[4] = 130
         g.say(2, 1, v2[3] + 1, settings)
         until(lambda: get()["games"]["PPSA01234"].get("settings", {}).get("size") == 130, "menu change shows in the web interface")
         with open(os.path.join(data, "ingame.json")) as f:
             check(json.load(f)["games"]["PPSA01234"]["settings"]["size"] == 130, "menu change is saved")
         check(get()["defaults"]["size"] == 100, "the defaults stay")
+
+        check(v[20:28] == tuple(ADDRESS[n] for n in FG_CALLS) and v[52] == 0, "frame generation functions: %s" % (v[20:28],))
+        packs = os.path.join(data, "lossless")
+        os.makedirs(packs)
+        for name, body in (("3840x2160-4.ngp", synthetic(3840, 2160)), ("1920x1080-4.ngp", synthetic(1920, 1080)), ("3840x2160-3.1.ngp", b"NGP1 broken"),
+                           ("../nope-4.ngp", b""), ("notes.txt", b"x")):
+            if "/" not in name:
+                with open(os.path.join(packs, name), "wb") as f:
+                    f.write(body)
+        r = post({"title": "PPSA01234", "settings": {"fg": True, "fg_model": "4", "fg_target": "120"}})
+        own = r["games"]["PPSA01234"]["settings"]
+        check(own["fg"] is True and own["fg_model"] == "4" and own["fg_target"] == "120", "frame generation settings: %s" % own)
+        v = until(lambda: g.inbox() and g.inbox()[11:14] == (1, 2, 3) and g.inbox()[28] and g.inbox(), "offers")
+        check(sorted((v[28 + 4 * i], v[29 + 4 * i]) for i in range(6) if v[28 + 4 * i]) == [(1920, 1080), (3840, 2160)], "packs offered: %s" % (v[28:52],))
+        room = os.path.getsize(g.mem)
+        with open(g.mem, "ab") as f:
+            f.write(b"\0" * 8192)
+        settings = list(v[4:14])
+
+        def ask(token, w, h):
+            g.say(100 + token, 1, v[3], settings, width=w, height=h, fg=(1, 0, 1, 0, 60, 0, token, 60, 1), pack_at=room)
+            return until(lambda: g.inbox() and g.inbox()[53] == token and g.inbox(), "pack answer")
+
+        a = ask(1, 3840, 2160)
+        check(a[54] == len(synthetic(3840, 2160)) and g.read(room, a[54]) == synthetic(3840, 2160), "the pack is in the module")
+        check(ask(2, 2560, 1440)[54] == 0, "no pack for another size")
+        g.say(200, 1, v[3], settings, fg=(3, 2, 1, 0, 60, 0, 2, 60, 0))
+        s = until(lambda: (session().get("fg") or {}).get("why") and session(), "reason")
+        check(s["fg"]["why"] == "ingame.fg_why_no_pack" and s["fg"]["model"] == "4" and s["state"] == "ready", "reason shown: %s" % s)
+        g.say(201, 1, v[3], settings, fg=(2, 0, 2, 599, 60, 0, 2, 180, 0))
+        s = until(lambda: (session().get("fg") or {}).get("state") == "on" and session(), "on")
+        check(s["fg"] == {"state": "on", "model": "4", "fps": 60, "shown": 60, "hz": 60, "vrr": False, "mb": 180}, "running: %s" % s)
 
         moved = c.get("/api/changes?since=0")
         check("ingame" in moved["topics"], "ingame is a live topic")
@@ -407,7 +469,7 @@ def main():
         until(lambda: g.inbox() and g.inbox()[1] == 0, "switched off")
         post({"enabled": True})
         until(lambda: g.inbox() and g.inbox()[1] == 1, "switched on")
-        g.say(3, 2, v3[3], list(v3[4:12]), why=2, fmt=0x8100070421000000)
+        g.say(3, 2, v3[3], list(v3[4:14]), why=2, fmt=0x8100070421000000)
         s = until(lambda: session()["state"] == "refused" and session(), "refused by the module")
         check(s["why"] == "ingame.why_format" and s["detail"] == "8100070421000000", "why: %s" % s)
         g.close()
@@ -418,7 +480,8 @@ def main():
         log.close()
     for name in ("stop", "space", "pass", "meet"):
         stage(binary, name, "test build, passed")
-    stage(binary, "hooks", "")
+    for name in BINARY_STAGE:
+        stage(binary, name, "")
     print("e2e_ingame: %d checks passed" % PASS)
 
 

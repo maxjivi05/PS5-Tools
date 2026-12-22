@@ -7,7 +7,7 @@ __asm__(".section .ig_head,\"ax\",@progbits\n"
         ".globl ig_image\n"
         "ig_image:\n"
         "    .quad " STR(0x3147493554355350) "\n"
-        "    .long 1\n"
+        "    .long 2\n"
         "    .long ig_code_end - ig_image\n"
         "    .long ig_data_start - ig_image\n"
         "    .long ig_data_end - ig_image\n"
@@ -20,7 +20,7 @@ __asm__(".section .ig_head,\"ax\",@progbits\n"
         "    .balign 16\n"
         ".text\n");
 
-_Static_assert(IG_MAGIC == 0x3147493554355350ull && IG_ABI == 1, "image head constants");
+_Static_assert(IG_MAGIC == 0x3147493554355350ull && IG_ABI == 2, "image head constants");
 
 void *memset(void *dst, int value, size_t n)
 {

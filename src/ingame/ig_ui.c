@@ -19,10 +19,10 @@
 #define MENU_HEAD 72
 #define MENU_ROW 44
 #define MENU_FOOT 56
-#define MENU_ROWS 10
+#define MENU_ROWS 11
 #define MENU_H (MENU_HEAD + MENU_ROW * MENU_ROWS + MENU_FOOT)
 
-enum { ROW_HUD, ROW_READINGS, ROW_POSITION, ROW_OPACITY, ROW_SIZE, ROW_SHORTCUT, ROW_HOLD, ROW_CLOSE, ROW_COUNT };
+enum { ROW_FG, ROW_FG_MODEL, ROW_FG_TARGET, ROW_HUD, ROW_READINGS, ROW_POSITION, ROW_OPACITY, ROW_SIZE, ROW_SHORTCUT, ROW_HOLD, ROW_CLOSE, ROW_COUNT };
 
 typedef struct {
     char text[24];
@@ -177,6 +177,12 @@ void ig_draw_strip(ig_font *f, ig_canvas *c, const ig_view *v, uint32_t screen_h
     if (shown(v, IG_R_FPS)) {
         char t[24];
         put_value(t, v->fps_x10 ? (int32_t)((v->fps_x10 + 5) / 10) : -1);
+        if (v->shown_x10) {
+            char *o = t;
+            while (*o)
+                o++;
+            put_num(put_text(o, "/"), (v->shown_x10 + 5) / 10);
+        }
         glow(f, c, fps, x, base, t, 1.1f * sp);
         x = ig_text(f, c, IG_FONT_MONO, fps, x, base, t, ig_rgb(VALUE, 255));
         x = ig_text(f, c, IG_FONT_MONO, row * 0.8f, x + sp, base, "fps", ig_rgb(DIM, 255)) + gap;
@@ -237,7 +243,13 @@ uint32_t ig_menu_key(ig_menu *m, ig_settings *s, uint32_t keys)
         s->readings ^= 1u << m->row;
         return out | IG_MENU_CHANGED;
     }
-    if (m->row == ROW_HUD)
+    if (m->row == ROW_FG)
+        s->fg = !s->fg;
+    else if (m->row == ROW_FG_MODEL)
+        s->fg_model = turn(s->fg_model, IG_MODEL_COUNT, up);
+    else if (m->row == ROW_FG_TARGET)
+        s->fg_target = turn(s->fg_target, IG_TARGET_COUNT, up);
+    else if (m->row == ROW_HUD)
         s->hud = !s->hud;
     else if (m->row == ROW_READINGS && up) {
         m->page = IG_PAGE_READINGS;
@@ -297,15 +309,20 @@ static void menu_row(ig_font *f, ig_canvas *c, const ig_view *v, int i, float to
         ig_round(c, 16 * u, top + 2 * u, c->w - 32 * u, (MENU_ROW - 4) * u, 12 * u, ig_rgb(ACCENT, 46));
         ig_round(c, 16 * u, top + 11 * u, 4 * u, (MENU_ROW - 22) * u, 2 * u, ig_rgb(ACCENT, 255));
     }
-    static const uint8_t names[ROW_COUNT] = {IG_T_HUD, IG_T_READINGS, IG_T_POSITION, IG_T_OPACITY, IG_T_SIZE, IG_T_SHORTCUT, IG_T_HOLD, IG_T_CLOSE};
+    static const uint8_t names[ROW_COUNT] = {IG_T_FG, IG_T_FG_MODEL, IG_T_FG_TARGET, IG_T_HUD, IG_T_READINGS, IG_T_POSITION, IG_T_OPACITY, IG_T_SIZE, IG_T_SHORTCUT, IG_T_HOLD, IG_T_CLOSE};
     ig_text(f, c, IG_FONT_SANS, 20 * u, left, base, word(v, readings ? IG_T_R_FPS + i : names[i]), ig_rgb(here ? 0xffffff : 0xd5dae1, 255));
     if (readings) {
         toggle(c, right, mid, u, shown(v, i));
         return;
     }
+    static const char models[IG_MODEL_COUNT][16] = {"LSFG 3.1 Fast", "LSFG 3.1", "LSFG 4"}, targets[IG_TARGET_COUNT][8] = {"2x", "60 fps", "90 fps", "120 fps"};
     char t[32];
-    if (i == ROW_HUD) {
-        toggle(c, right, mid, u, (int)s->hud);
+    if (i == ROW_FG || i == ROW_HUD) {
+        toggle(c, right, mid, u, (int)(i == ROW_FG ? s->fg : s->hud));
+    } else if (i == ROW_FG_MODEL) {
+        choice(f, c, right, mid, u, base, models[s->fg_model], here);
+    } else if (i == ROW_FG_TARGET) {
+        choice(f, c, right, mid, u, base, targets[s->fg_target], here);
     } else if (i == ROW_READINGS) {
         uint32_t on = 0;
         for (int k = 0; k < IG_R_COUNT; k++)

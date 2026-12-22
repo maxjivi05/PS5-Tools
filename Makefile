@@ -6,7 +6,7 @@ PS5_HOST ?= ps5
 PS5_PORT ?= 9021
 PYTHON ?= python3
 
-SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) src/ingame/ig_inject.c \
+SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) src/ingame/ig_inject.c src/ingame/ig_graph.c src/ingame/ig_words.c \
               src/net/https_common.c src/net/https_curl.c src/net/dnsfb.c src/net/httpd.c src/net/oauth_device.c src/platform/platform_common.c
 WEB_FILES := $(shell find web -type f)
 LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-galberik/document/en/ps5/src -type f 2>/dev/null) $(shell find third_party/ps5-webkit-remote-loader/src third_party/ps5-webkit-remote-loader/offsets third_party/ps5-webkit-remote-loader/shared third_party/ps5-webkit-remote-loader/payloads third_party/ps5-webkit-remote-loader/vendor/wobkot/src -type f 2>/dev/null)
@@ -33,8 +33,9 @@ DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
 endif
 
 INGAME_STAGE ?=
-INGAME_STAGES := stop space pass meet hooks
-INGAME_DEFS = -DPS5T_INGAME_STAGE=IG_STAGE_$(shell echo $(1) | tr a-z A-Z)
+FG_STAGES := buffers jump copy generate
+INGAME_STAGES := stop space pass meet hooks $(FG_STAGES)
+INGAME_DEFS = -DPS5T_$(if $(filter $(1),$(FG_STAGES)),FG_STAGE=IG_FG_STAGE_,INGAME_STAGE=IG_STAGE_)$(shell echo $(1) | tr a-z A-Z)
 ifneq ($(INGAME_STAGE),)
 ifeq ($(filter $(INGAME_STAGE),$(INGAME_STAGES)),)
 $(error INGAME_STAGE is one of: $(INGAME_STAGES))
@@ -144,7 +145,7 @@ $(BUILD)/gen/icon0.c: art/icon0.png tools/gen_blob.py
 
 IG_CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -fno-plt -fvisibility=hidden -fno-stack-protector -fno-jump-tables \
              -fno-asynchronous-unwind-tables -fno-math-errno -O2 -std=gnu11 -Wall -Wextra -I$(BUILD)/gen
-IG_OBJ := $(addprefix $(BUILD)/ingame/,ig_module.o ig_clock.o ig_core.o ig_ui.o ig_draw.o ig_pad.o ig_stats.o ig_gpu.o)
+IG_OBJ := $(addprefix $(BUILD)/ingame/,ig_module.o ig_clock.o ig_core.o ig_ui.o ig_draw.o ig_pad.o ig_stats.o ig_gpu.o ig_words.o ig_graph.o ig_pace.o ig_fg.o)
 
 $(BUILD)/gen/ig_text.h: tools/gen_ingame_text.py $(wildcard web/i18n/*.json)
 	$(PYTHON) tools/gen_ingame_text.py $(BUILD)/gen

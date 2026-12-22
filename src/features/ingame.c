@@ -2,9 +2,11 @@
 #include "../core/changes.h"
 #include "../core/config.h"
 #include "../core/log.h"
+#include "../ingame/ig_graph.h"
 #include "../platform/ingame.h"
 #include "../platform/platform.h"
 
+#include <dirent.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,10 +23,13 @@
 #define SLEPT_MS 5000
 #define SETTLE_MS 10000
 #define READ_MS 500
+#define FG_LOG_MS 30000
 #define HOLD_AGAIN_MS 500
 #define HOLDS_MAX 10
 #define MISSES_MAX 10
 #define PROCS_MAX 512
+#define PACK_CHUNK (64u << 10)
+#define PACK_OTHER "/data/ps5-fg-ng/lsfg4.ngp"
 
 extern const unsigned char ps5t_ingame[];
 extern const size_t ps5t_ingame_len;
@@ -33,9 +38,13 @@ extern const size_t ps5t_ingame_stub_len;
 
 #ifdef PS5T_INGAME_STAGE
 #define MAY_ENABLE 0
+#define PS5T_FG_STAGE IG_FG_STAGE_OFF
 #else
 #define MAY_ENABLE 1
 #define PS5T_INGAME_STAGE IG_STAGE_FULL
+#endif
+#ifndef PS5T_FG_STAGE
+#define PS5T_FG_STAGE IG_FG_STAGE_FULL
 #endif
 
 typedef struct {
@@ -68,11 +77,21 @@ typedef struct {
     int64_t read_at;
     ig_settings sent;
     ig_outbox out;
+    ig_fg_calls calls;
+    int calls_said;
+    ig_offer offers[IG_OFFERS];
+    uint32_t offers_model;
+    uint32_t pack_token;
+    uint32_t pack_bytes;
+    int64_t fg_logged;
 } session;
 
 static const char *const g_readings[IG_R_COUNT] = {"fps", "graph", "low1", "cpu", "cpu_temp", "soc_temp", "gpu_clock", "power", "fan", "memory"};
 static const char *const g_positions[] = {"top", "bottom"};
 static const char *const g_shortcuts[IG_KEYS_COUNT] = {"l3_r3", "l1_r1_l3", "l1_r1_touch"};
+static const char *const g_models[IG_MODEL_COUNT] = {"3.1-fast", "3.1", "4"};
+static const char *const g_targets[IG_TARGET_COUNT] = {"2x", "60", "90", "120"};
+static const char *const g_fg_states[] = {"off", "waiting", "on", "refused"};
 static const char *const g_languages[IG_LANG_COUNT] = {"en", "de", "es", "fr", "ja"};
 static const char *const g_whys[IG_WHY_COUNT] = {
     [IG_WHY_LATE] = "ingame.why_late",           [IG_WHY_FORMAT] = "ingame.why_format",   [IG_WHY_COMPRESSED] = "ingame.why_compressed",
@@ -80,6 +99,25 @@ static const char *const g_whys[IG_WHY_COUNT] = {
     [IG_WHY_COMMANDS] = "ingame.why_commands",   [IG_WHY_GPU] = "ingame.why_gpu",         [IG_WHY_OTHER_MOD] = "ingame.why_other_mod",
     [IG_WHY_NO_FLIP] = "ingame.why_no_flip",     [IG_WHY_NO_PAD] = "ingame.why_no_pad",   [IG_WHY_SYMBOLS] = "ingame.why_symbols",
     [IG_WHY_ACCESS] = "ingame.why_access",
+};
+static const char *const g_fg_whys[IG_FG_WHY_COUNT] = {
+    [IG_FG_NEXT_START] = "ingame.fg_why_next_start", [IG_FG_NO_PACK] = "ingame.fg_why_no_pack",     [IG_FG_BAD_PACK] = "ingame.fg_why_bad_pack",
+    [IG_FG_MEMORY] = "ingame.fg_why_memory",         [IG_FG_BUFFERS] = "ingame.fg_why_buffers",     [IG_FG_FUNCTIONS] = "ingame.fg_why_functions",
+    [IG_FG_DISPLAY] = "ingame.fg_why_display",       [IG_FG_FLIPS] = "ingame.fg_why_flips",
+};
+static const struct {
+    const char *library;
+    const char *name;
+    size_t at;
+} g_fg_calls[] = {
+    {"libkernel.sprx", "sceKernelMunmap", offsetof(ig_fg_calls, unmap)},
+    {"libSceVideoOut.sprx", "sceVideoOutGetFlipStatus", offsetof(ig_fg_calls, flip_status)},
+    {"libSceVideoOut.sprx", "sceVideoOutGetVblankStatus", offsetof(ig_fg_calls, vblank_status)},
+    {"libSceVideoOut.sprx", "sceVideoOutGetResolutionStatus", offsetof(ig_fg_calls, resolution_status)},
+    {"libSceVideoOut.sprx", "sceVideoOutSetFlipRate", offsetof(ig_fg_calls, set_flip_rate)},
+    {"libSceVideoOut.sprx", "sceVideoOutSubmitFlip", offsetof(ig_fg_calls, submit_flip)},
+    {"libkernel.sprx", "scePthreadCreate", offsetof(ig_fg_calls, thread_create)},
+    {"libkernel.sprx", "sceKernelUsleep", offsetof(ig_fg_calls, sleep_us)},
 };
 static const char *const g_other_mods[] = {"ps5-mvfg", "auto-ps5-mvfg", "ps5-fg-ng", "ViceTuner", "ps5-lsfg", "ps5-fsr", "FloridaPerf", "120hz", "ps5-force-120hz"};
 
@@ -104,8 +142,8 @@ static int index_of(const char *const *names, int count, const char *name, int f
 
 static void settings_json(sbuf *b, const ig_settings *s)
 {
-    sb_printf(b, "{\"hud\":%s,\"position\":\"%s\",\"opacity\":%u,\"size\":%u,\"shortcut\":\"%s\",\"hold_ms\":%u,\"readings\":[", s->hud ? "true" : "false",
-              g_positions[s->position], s->opacity, s->size, g_shortcuts[s->shortcut], s->hold_ms);
+    sb_printf(b, "{\"hud\":%s,\"position\":\"%s\",\"opacity\":%u,\"size\":%u,\"shortcut\":\"%s\",\"hold_ms\":%u,\"fg\":%s,\"fg_model\":\"%s\",\"fg_target\":\"%s\",\"readings\":[", s->hud ? "true" : "false",
+              g_positions[s->position], s->opacity, s->size, g_shortcuts[s->shortcut], s->hold_ms, s->fg ? "true" : "false", g_models[s->fg_model], g_targets[s->fg_target]);
     for (int i = 0, n = 0; i < IG_R_COUNT; i++)
         if (s->readings >> i & 1)
             sb_printf(b, "%s\"%s\"", n++ ? "," : "", g_readings[i]);
@@ -120,6 +158,9 @@ static void settings_read(ig_settings *s, const jval *o)
     s->size = (uint32_t)json_int(o, "size", s->size, IG_SIZE_MIN, IG_SIZE_MAX);
     s->shortcut = (uint32_t)index_of(g_shortcuts, IG_KEYS_COUNT, json_str(o, "shortcut", NULL), (int)s->shortcut);
     s->hold_ms = (uint32_t)json_int(o, "hold_ms", s->hold_ms, IG_HOLD_MIN, IG_HOLD_MAX);
+    s->fg = (uint32_t)json_bool(o, "fg", (int)s->fg);
+    s->fg_model = (uint32_t)index_of(g_models, IG_MODEL_COUNT, json_str(o, "fg_model", NULL), (int)s->fg_model);
+    s->fg_target = (uint32_t)index_of(g_targets, IG_TARGET_COUNT, json_str(o, "fg_target", NULL), (int)s->fg_target);
     const jval *list = json_get(o, "readings");
     if (list && list->t == J_ARR) {
         s->readings = 0;
@@ -289,6 +330,15 @@ void ingame_json(sbuf *b)
             sb_printf(b, ",\"why\":\"%s\",\"detail\":", g_whys[why]);
             sb_json_str(b, why == IG_WHY_FORMAT ? format : s->detail);
         }
+        const ig_outbox *f = &s->out;
+        if (f->fg_state > IG_FG_OFF && f->fg_state <= IG_FG_REFUSED) {
+            sb_printf(b, ",\"fg\":{\"state\":\"%s\",\"model\":\"%s\",\"fps\":%u,\"shown\":%u,\"hz\":%u,\"vrr\":%s,\"mb\":%u", g_fg_states[f->fg_state],
+                      g_models[f->settings.fg_model < IG_MODEL_COUNT ? f->settings.fg_model : 0], (f->fps_x10 + 5) / 10, (f->shown_x10 + 5) / 10, f->display_hz,
+                      f->vrr ? "true" : "false", f->fg_mb);
+            if (f->fg_why > IG_FG_NONE && f->fg_why < IG_FG_WHY_COUNT)
+                sb_printf(b, ",\"why\":\"%s\"", g_fg_whys[f->fg_why]);
+            sb_putc(b, '}');
+        }
         sb_putc(b, '}');
     }
     sb_putc(b, '}');
@@ -342,6 +392,11 @@ static void readopt(session *s)
         s->sent = seen.inbox.settings;
         s->enabled = seen.inbox.enabled;
         s->language = seen.inbox.language;
+        s->calls = seen.inbox.calls;
+        s->pack_token = seen.inbox.pack_token;
+        s->pack_bytes = seen.inbox.pack_bytes;
+        memcpy(s->offers, seen.inbox.offers, sizeof(s->offers));
+        s->offers_model = s->sent.fg_model;
         log_msg("ingame: found the module again in %s", s->title);
     } else {
         if (s->game.pid > 1 && plat_game_wake(&s->game) != 0)
@@ -364,9 +419,132 @@ static void wanted(const char *title, uint32_t *on, ig_settings *settings)
     *settings = g && g->own ? g->settings : g_defaults;
 }
 
+static int read_pack(const char *path, char **file, size_t *bytes)
+{
+    *file = NULL;
+    if (fs_read_all(path, file, bytes, IG_PACK_MAX) == 0 && ig_graph_check(*file, *bytes) == 0)
+        return 0;
+    free(*file);
+    *file = NULL;
+    return -1;
+}
+
+static int pack_name(const char *name, uint32_t model)
+{
+    char tail[24];
+    size_t n = strlen(name), t = (size_t)snprintf(tail, sizeof(tail), "-%s.ngp", g_models[model]);
+    return n > t && name[0] >= '1' && name[0] <= '9' && strcmp(name + n - t, tail) == 0 && strspn(name, "0123456789x") == n - t;
+}
+
+static int other_pack(uint32_t model, char *path, size_t cap)
+{
+    char *file;
+    size_t bytes;
+    ps5t_path(path, cap, "%s", PACK_OTHER);
+    if (read_pack(path, &file, &bytes) != 0)
+        return -1;
+    uint32_t states = ((const igp_header *)(const void *)file)->states;
+    free(file);
+    return (model == IG_MODEL_4) == (states == 2) ? 0 : -1;
+}
+
+static int add_offer(session *s, int n, const char *path)
+{
+    static ig_lsfg graph;
+    char *file;
+    size_t bytes;
+    if (n == IG_OFFERS || read_pack(path, &file, &bytes) != 0)
+        return n;
+    if (ig_graph_open(&graph, file, bytes, IG_ADDED_MAX) == 0) {
+        int seen = 0;
+        for (int i = 0; i < n; i++)
+            seen |= s->offers[i].width == graph.pack->frame_w && s->offers[i].height == graph.pack->frame_h;
+        if (!seen)
+            s->offers[n++] = (ig_offer){graph.pack->frame_w, graph.pack->frame_h, (uint32_t)graph.images_bytes, (uint32_t)graph.fixed_bytes};
+    }
+    free(file);
+    return n;
+}
+
+static void find_offers(session *s)
+{
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
+    int n = 0;
+    memset(s->offers, 0, sizeof(s->offers));
+    s->offers_model = s->sent.fg_model;
+    config_path(dir, sizeof(dir), "lossless");
+    DIR *d = s->sent.fg ? opendir(dir) : NULL;
+    for (struct dirent *e = d ? readdir(d) : NULL; e; e = readdir(d))
+        if (pack_name(e->d_name, s->sent.fg_model) && (size_t)snprintf(path, sizeof(path), "%s/%s", dir, e->d_name) < sizeof(path))
+            n = add_offer(s, n, path);
+    if (d)
+        closedir(d);
+    if (s->sent.fg && other_pack(s->sent.fg_model, path, sizeof(path)) == 0)
+        add_offer(s, n, path);
+}
+
+static void find_calls(session *s)
+{
+    for (size_t i = 0; i < sizeof(g_fg_calls) / sizeof(g_fg_calls[0]); i++) {
+        int wish = ig_inject_wish(&g_load, g_fg_calls[i].library, g_fg_calls[i].name);
+        uint64_t at = wish < 0 ? 0 : g_load.wishes[wish].at;
+        memcpy((uint8_t *)&s->calls + g_fg_calls[i].at, &at, sizeof(at));
+        if (!at && s->sent.fg && g_load.surveyed && !s->calls_said)
+            log_msg("ingame: %s was not found", g_fg_calls[i].name);
+    }
+    s->calls_said = g_load.surveyed;
+}
+
+static int send_pack(session *s, const char *path)
+{
+    char *file;
+    size_t bytes;
+    if (read_pack(path, &file, &bytes) != 0)
+        return -1;
+    const igp_header *h = (const void *)file;
+    int rc = h->frame_w == s->out.width && h->frame_h == s->out.height ? 0 : -1;
+    for (size_t at = 0; at < bytes && rc == 0; at += PACK_CHUNK)
+        rc = plat_game_write(&s->game, s->out.pack_at + at, file + at, bytes - at < PACK_CHUNK ? bytes - at : PACK_CHUNK);
+    free(file);
+    if (rc == 0) {
+        s->pack_bytes = (uint32_t)bytes;
+        log_msg("ingame: %s handed over (%u bytes)", path, s->pack_bytes);
+    }
+    return rc;
+}
+
+static void answer_pack(session *s)
+{
+    char name[64], path[PS5T_PATH_MAX];
+    uint32_t model = s->out.settings.fg_model;
+    s->pack_token = s->out.pack_token;
+    s->pack_bytes = 0;
+    if (model >= IG_MODEL_COUNT || !s->out.pack_at)
+        return;
+    snprintf(name, sizeof(name), "lossless/%ux%u-%s.ngp", s->out.width, s->out.height, g_models[model]);
+    config_path(path, sizeof(path), name);
+    if (send_pack(s, path) != 0 && (other_pack(model, path, sizeof(path)) != 0 || send_pack(s, path) != 0))
+        log_msg("ingame: no LSFG %s file for %u x %u", g_models[model], s->out.width, s->out.height);
+}
+
+static void log_fg(session *s, const ig_outbox *is)
+{
+    const ig_outbox *was = &s->out;
+    int64_t now = now_mono_ms();
+    int due = is->fg_state == IG_FG_ON && now > s->fg_logged + FG_LOG_MS;
+    if (!due && was->fg_state == is->fg_state && was->fg_why == is->fg_why && was->fg_times == is->fg_times && was->display_hz == is->display_hz && was->vrr == is->vrr &&
+        was->fg_mb == is->fg_mb)
+        return;
+    s->fg_logged = now;
+    const char *why = is->fg_why && is->fg_why < IG_FG_WHY_COUNT ? g_fg_whys[is->fg_why] : "";
+    log_msg("ingame: frame generation %s %s x%u, game %u.%u, shown %u.%u, screen %u%s, %u MB, %u lost, %u us", g_fg_states[is->fg_state & 3], why, is->fg_times,
+            is->fps_x10 / 10, is->fps_x10 % 10, is->shown_x10 / 10, is->shown_x10 % 10, is->display_hz, is->vrr ? " VRR" : "", is->fg_mb, is->fg_lost, is->cost_us);
+}
+
 static ig_inbox next_inbox(session *s)
 {
-    ig_inbox in = {.seq = ++s->seq ? s->seq : (s->seq = 1), .enabled = s->enabled, .language = s->language, .revision = s->revision, .settings = s->sent};
+    ig_inbox in = {.seq = ++s->seq ? s->seq : (s->seq = 1), .enabled = s->enabled, .language = s->language, .revision = s->revision, .settings = s->sent, .calls = s->calls, .stage = PS5T_FG_STAGE, .pack_token = s->pack_token, .pack_bytes = s->pack_bytes};
+    memcpy(in.offers, s->offers, sizeof(in.offers));
     if (s->state == SESSION_ACTIVE)
         plat_sensors(&in.sensors);
     else
@@ -492,6 +670,10 @@ static void try_load(session *s)
     plat_game_ops(&s->game, &ops);
     ops.asker = &a;
     ops.allowed = may_load;
+    if (!s->calls_said)
+        find_calls(s);
+    if (!s->marked)
+        find_offers(s);
     ig_inbox in = next_inbox(s);
     const ig_images images = {ps5t_ingame, ps5t_ingame_len, ps5t_ingame_stub, ps5t_ingame_stub_len, plat_tsc_hz()};
     g_load.stage = PS5T_INGAME_STAGE;
@@ -541,6 +723,7 @@ static void talk(session *s)
         s->read_at = now;
     pthread_mutex_lock(&g_lock);
     if (heard) {
+        log_fg(s, &out);
         s->out = out;
         if (out.revision > s->revision || (out.revision == s->revision && !ig_settings_same(&out.settings, &s->sent))) {
             adopt(s, &out);
@@ -554,13 +737,17 @@ static void talk(session *s)
     if (!s->saved && now >= s->sent_at + SEND_MS)
         s->saved = remember(s) == 0;
     on = on && s->saved && MAY_ENABLE;
-    int differs = !ig_settings_same(&want, &s->sent);
-    if (!differs && on == s->enabled && lang == s->language && now < s->sent_at + SEND_MS)
+    int differs = !ig_settings_same(&want, &s->sent), asked = heard && out.fg_flags & IG_FG_ASKING && out.pack_token != s->pack_token;
+    if (asked)
+        answer_pack(s);
+    if (!differs && !asked && on == s->enabled && lang == s->language && now < s->sent_at + SEND_MS)
         return;
     if (differs) {
         s->revision++;
         s->sent = want;
     }
+    if (s->sent.fg && s->offers_model != s->sent.fg_model)
+        find_offers(s);
     s->enabled = on;
     s->language = lang;
     s->sent_at = now;

@@ -17,6 +17,7 @@ typedef struct {
     ig_sensors sensors;
     uint32_t fps_x10;
     uint32_t low1_x10;
+    uint32_t shown_x10;
     int32_t free_mb;
     uint32_t language;
     ig_menu menu;
