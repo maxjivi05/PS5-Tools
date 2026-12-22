@@ -34,9 +34,13 @@ typedef struct {
     uint32_t active;
     uint32_t best_us;
     uint32_t base_us;
+    uint32_t own_us;
+    uint32_t probing;
+    uint32_t probe_us;
     uint64_t probe_at;
     uint64_t probe_wait;
     ig_plan plan;
+    ig_plan kept;
 } ig_governor;
 
 typedef struct {
@@ -81,7 +85,6 @@ ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, u
 void ig_governor_reset(ig_governor *g);
 ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display, uint32_t target_fps, uint32_t capacity);
 int ig_governor_steady(const ig_governor *g);
-uint32_t ig_governor_rest_rate(const ig_governor *g, ig_display display);
 int ig_pacer_give(ig_pacer *p, const ig_job *job);
 void ig_pacer_forget(ig_pacer *p);
 uint64_t ig_pacer_step(ig_pacer *p, uint64_t now_us, const ig_pacer_ops *ops);

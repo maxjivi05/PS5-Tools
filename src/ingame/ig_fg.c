@@ -86,6 +86,7 @@ static struct {
     uint32_t hold;
     int32_t asked_handle;
     uint32_t asked_hold;
+    uint32_t asked_anew;
     uint32_t lost;
     uint32_t times;
     uint32_t shown_x10;
@@ -342,16 +343,17 @@ void ig_fg_status(int32_t handle, uint64_t *v)
 
 int32_t ig_fg_rate(int32_t handle, int32_t rate)
 {
+    uint32_t hold = (uint32_t)rate + 1;
+    if (f.on && handle == (int32_t)f.handle && (hold != f.asked_hold || handle != f.asked_handle))
+        __atomic_store_n(&f.asked_anew, 1, __ATOMIC_RELEASE);
     f.asked_handle = handle;
-    f.asked_hold = (uint32_t)rate + 1;
+    f.asked_hold = hold;
     return f.on && handle == (int32_t)f.handle ? (int32_t)f.hold - 1 : rate;
 }
 
-static uint32_t rest_hold(void)
+static uint32_t own_hold(void)
 {
-    if (f.asked_hold && f.asked_handle == (int32_t)f.handle)
-        return f.asked_hold;
-    return ig_governor_rest_rate(&f.governor, f.vblanks.seen) + 1;
+    return f.asked_hold && f.asked_handle == (int32_t)f.handle ? f.asked_hold : 1;
 }
 
 void ig_fg_stop(void)
@@ -362,7 +364,7 @@ void ig_fg_stop(void)
     f.times = 1;
     ig_pacer_forget(&f.pacer);
     ig_graph_restart(&f.graph);
-    set_rate(rest_hold());
+    set_rate(own_hold());
     f.hold = 0;
     if (f.state == IG_FG_ON)
         set(IG_FG_WAITING, IG_FG_NONE);
@@ -654,6 +656,11 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
         return staged(in, out);
     int ready = pack_ready(in);
     ig_display display = f.vblanks.seen;
+    if (__atomic_exchange_n(&f.asked_anew, 0, __ATOMIC_ACQ_REL)) {
+        ig_fg_stop();
+        ig_governor_reset(&f.governor);
+    }
+    f.governor.own_us = display.hz && own_hold() > 1 ? own_hold() * 1000000u / display.hz : 0;
     ig_plan plan = ig_governor_step(&f.governor, in->now_us, in->interval_us, display, target_fps(in->settings), ready ? f.each : 0);
     if (!ready || !plan.added) {
         ig_fg_stop();

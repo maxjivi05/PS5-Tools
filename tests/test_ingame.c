@@ -1137,7 +1137,7 @@ static void test_governor(void)
     RUN(31, 33333, 0);
     CHECK(!on);
     RUN(1, 33333, 0);
-    CHECK(p.added == 1 && p.hold == 1 && ig_governor_rest_rate(&g, tv60) == 1);
+    CHECK(p.added == 1 && p.hold == 1);
     RUN(200, 33333, 5000);
     CHECK(p.added == 1);
     RUN(1, 120000, 0);
@@ -1151,7 +1151,7 @@ static void test_governor(void)
     RUN(60, 16667, 0);
     CHECK(p.added == 0);
     RUN(100, 33333, 0);
-    CHECK(p.added == 1 && ig_governor_rest_rate(&g, tv60) == 0);
+    CHECK(p.added == 1);
     on = 0;
     RUN(400, 33333, 0);
     CHECK(on < 400 && on > 350);
@@ -1159,6 +1159,14 @@ static void test_governor(void)
     on = 0;
     RUN(400, 25000, 12000);
     CHECK(!on);
+    g = (ig_governor){0};
+    on = 0;
+    RUN(2000, 33333, 500);
+    CHECK(on > 1900 && on < 1969);
+    g = (ig_governor){.own_us = 33333};
+    on = 0;
+    RUN(2000, 33333, 500);
+    CHECK(on == 1969);
     ig_vblanks v = {0};
     for (uint64_t t = 0; t < 5; t++)
         ig_vblanks_add(&v, 1000000 + t * 1000000, t * 120, 13);
@@ -1385,7 +1393,7 @@ static void case_double(void)
     int sets = tv.rate_sets;
     inbox(1, 3, &s);
     play_frame(33333);
-    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 1 && tv.rate_sets == sets + 1);
+    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 0 && tv.rate_sets == sets);
     play_frames(30, 33333);
     CHECK(game.logged == 1 && ig_block.outbox.fg_state == IG_FG_OFF);
     s.fg = 1;
@@ -1416,6 +1424,46 @@ static void case_limit(void)
     play_frame(33333);
     CHECK(game.logged == 1 && tv.rate == 2);
     CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 1);
+}
+
+static int frames_until_free(int most)
+{
+    for (int i = 0; i < most; i++) {
+        play_frame(16667);
+        if (ig_block.outbox.fps_x10 > 590 && game.logged == 1)
+            return i;
+    }
+    return most;
+}
+
+static void case_faster(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    play_frames(60, 16667);
+    CHECK(game.logged == 2 && ig_block.outbox.fps_x10 < 310);
+    CHECK(frames_until_free(900) < 900 && tv.rate == 0);
+    play_frames(300, 16667);
+    CHECK(game.logged == 1 && ig_block.outbox.fps_x10 > 590);
+}
+
+static void case_faster_asked(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    ig_hook_flip_rate(3, 1);
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && tv.rate == 0);
+    for (int i = 0; i < 1200; i++) {
+        play_frame(33333);
+        CHECK(game.logged == 2);
+    }
+    ig_hook_flip_rate(3, 0);
+    CHECK(frames_until_free(80) < 80 && tv.rate == 0);
 }
 
 static void case_queue(void)
@@ -1587,7 +1635,7 @@ static void case_fg_breaks(void)
     play_frames(100, 33333);
     CHECK(game.logged == 2);
     play_frame(30000000);
-    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 1);
+    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 0);
     play_frames(200, 33333);
     CHECK(game.logged == 2);
     game.room_words = 300;
@@ -1601,7 +1649,7 @@ static void case_fg_breaks(void)
     ig_settings s = ig_block.outbox.settings;
     inbox(0, 2, &s);
     play_frame(33333);
-    CHECK(game.logged == 1 && play.last == 0 && tv.rate == 1);
+    CHECK(game.logged == 1 && play.last == 0 && tv.rate == 0);
     inbox(1, 2, &s);
     play_frames(80, 33333);
     CHECK(game.logged == 2);
@@ -1623,7 +1671,7 @@ static void case_fg_stall(void)
     play_frames(10, 33333);
     CHECK(game.logged == 1 && play.last <= 1);
     play_frames(200, 33333);
-    CHECK(game.logged == 1 && ig_block.outbox.why == IG_WHY_GPU && play.last == 0 && tv.rate == 1);
+    CHECK(game.logged == 1 && ig_block.outbox.why == IG_WHY_GPU && play.last == 0 && tv.rate == 0);
 }
 
 static void case_fg_stages(uint32_t stage)
@@ -1720,6 +1768,8 @@ int main(void)
     in_child(case_late);
     in_child(case_double);
     in_child(case_limit);
+    in_child(case_faster);
+    in_child(case_faster_asked);
     in_child(case_queue);
     in_child(case_rates);
     in_child(case_vrr);
