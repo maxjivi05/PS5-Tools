@@ -266,6 +266,10 @@ Mode after a power cut, where a reset erases all user data. **Back up your saves
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
 
+For 14.22 and 14.23 there is [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend), a separate jailbreak page
+that starts an ELF loader. Some owners report success, others that it fails again and again and needs a restart each
+time. It has no license, so PS5-Tools can't include it, and we haven't tested it.
+
 ---
 
 ## 🧪 Experimental builds

@@ -15,7 +15,7 @@ offers a build of that source, unchanged, as a
 
 Two builds of the same source gave the same file. `KSTUFF_FSELF_P3_NOXO=1` is the fix for games
 that freeze the console while loading. It was off by default in that commit. The next commit only turns the same five
-options on by default and changes how one part is linked, so this build is still current.
+options on by default and changes how one part is linked, so this build is still current (checked on 22 December 2026).
 
 ## What works, from public reports
 
@@ -31,7 +31,8 @@ options on by default and changes how one part is linked, so this build is still
 
 PS5-Tools' own developers have no 14.x console, and no owner has reported on this exact file yet.
 
-It is only for 14.00 and 14.10. Its source stops at 14.10, and there is no kstuff for 14.20, 14.22 or 14.23 yet.
+It is only for 14.00 and 14.10. The source also has kernel addresses for 14.20, 14.22 and 14.23, but its FPKG support
+stops at 14.10, so there is no usable kstuff for those yet.
 
 This build leaves out the extra crypto hook that [TLG's 14.10 build](https://github.com/thelogicalgate/PS5-TLG-Jailbreak)
 has for fake packages, so some packages may start only with that one. TLG's build does not have the freeze fix.

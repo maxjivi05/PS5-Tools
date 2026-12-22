@@ -1913,14 +1913,43 @@ static int is_sidecar(const char *name)
     return 0;
 }
 
+static int has_ext(const char *name, const char *ext)
+{
+    size_t n = strlen(name), k = strlen(ext);
+    return n > k && strcasecmp(name + n - k, ext) == 0;
+}
+
+static const jval *only_zip(const pl_source *s, const jval *assets)
+{
+    const jval *zip = NULL;
+    if (!has_ext(s->asset, ".elf"))
+        return NULL;
+    for (const jval *a = assets ? assets->child : NULL; a; a = a->next) {
+        if (!has_ext(json_str(a, "name", ""), ".zip"))
+            continue;
+        if (zip)
+            return NULL;
+        zip = a;
+    }
+    return zip;
+}
+
+static int from_release_zip(const pl_source *s)
+{
+    return strcmp(s->type, "github") == 0 && !s->latest_actions && has_ext(s->asset, ".elf") && has_ext(s->latest_name, ".zip");
+}
+
 static int pick_asset(pl_source *s, const jval *rel)
 {
     const jval *assets = json_get(rel, "assets");
     const char *pat = s->asset[0] ? s->asset : "*";
-    for (jval *a = assets ? assets->child : NULL; a; a = a->next) {
+    const jval *a = assets ? assets->child : NULL;
+    while (a && (!glob_match(pat, json_str(a, "name", "")) || (is_sidecar(json_str(a, "name", "")) && !is_sidecar(pat))))
+        a = a->next;
+    if (!a)
+        a = only_zip(s, assets);
+    if (a) {
         const char *name = json_str(a, "name", "");
-        if (!glob_match(pat, name) || (is_sidecar(name) && !is_sidecar(pat)))
-            continue;
         str_copy(s->latest, sizeof(s->latest), json_str(rel, "tag_name", "?"));
         str_copy(s->latest_date, sizeof(s->latest_date), json_str(rel, "published_at", ""));
         s->latest_actions = 0;
@@ -2324,7 +2353,8 @@ static int unpack_payload(const pl_source *s, const char *tmp, const char *dir, 
     }
     char out[PS5T_PATH_MAX], matched[PS5T_PATH_MAX] = "";
     snprintf(out, sizeof(out), "%s/unpack.tmp", dir);
-    const char *pats[3] = {s->member[0] ? s->member : "*.elf", s->member[0] ? NULL : "*.bin", NULL};
+    const char *member = from_release_zip(s) ? s->asset : s->member;
+    const char *pats[3] = {member[0] ? member : "*.elf", member[0] ? NULL : "*.bin", NULL};
     int wrong = 0;
     for (int i = 0; pats[i]; i++) {
         if (arc_extract_member(tmp, pats[i], out, matched, sizeof(matched), PAYLOAD_MAX_BYTES) != 0)
