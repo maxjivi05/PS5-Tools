@@ -1754,6 +1754,48 @@ static void case_fg_breaks(void)
     CHECK(game.logged == 1 && ig_block.outbox.fg_state != IG_FG_ON);
 }
 
+static void case_fg_room(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    game.room_words = 450;
+    for (int i = 0; i < 200; i++) {
+        play_frame(33333);
+        CHECK(play.last >= 1 && game.logged == 1);
+    }
+    CHECK(ig_block.outbox.state == IG_READY && ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+    uint32_t lost = ig_block.outbox.fg_lost;
+    game.room_words = 0;
+    play_frames(100, 33333);
+    CHECK(play.last == 1 && ig_block.outbox.fg_lost == lost && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+    ig_settings s = ig_block.outbox.settings;
+    s.fg = 0;
+    inbox(1, 3, &s);
+    play_frames(5, 33333);
+    s.fg = 1;
+    inbox(1, 4, &s);
+    play_frames(80, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+}
+
+static void case_fg_fewer(void)
+{
+    fg_start(120, 13, IG_TARGET_120, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 4);
+    game.room_words = 700;
+    play_frames(200, 33333);
+    uint32_t lost = ig_block.outbox.fg_lost;
+    play_frames(60, 33333);
+    CHECK(game.logged == 2 && play.last > 1 && ig_block.outbox.state == IG_READY && ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_lost == lost);
+    even(40, 16667);
+}
+
 static void case_fg_stall(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
@@ -1881,6 +1923,8 @@ int main(void)
     in_child(case_fg_late);
     in_child(case_fg_functions);
     in_child(case_fg_breaks);
+    in_child(case_fg_room);
+    in_child(case_fg_fewer);
     in_child(case_fg_stall);
     in_child(case_stage_buffers);
     in_child(case_stage_jump);

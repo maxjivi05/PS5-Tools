@@ -464,6 +464,7 @@
   "ingame.fg_why_functions": "システム関数が見つかりませんでした",
   "ingame.fg_why_display": "画面のリフレッシュレートが合いません",
   "ingame.fg_why_flips": "本体が追加の画像を拒否しました",
+  "ingame.fg_why_commands": "ゲームのグラフィックコマンドに空きがありません",
   "nav.home": "ホーム",
   "nav.more": "その他",
   "nav.payloads": "ペイロード",

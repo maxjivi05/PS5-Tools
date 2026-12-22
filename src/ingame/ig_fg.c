@@ -28,6 +28,8 @@
 #define NAP_MAX_US 2000u
 #define SPIN_US 500u
 #define OLD_FRAMES 16u
+#define NO_ROOM_COST 4u
+#define NO_ROOM_MOST 60u
 
 enum { PACK_NONE, PACK_ASKED, PACK_ZERO, PACK_READY, PACK_BAD };
 
@@ -95,6 +97,9 @@ static struct {
     uint32_t asked_hold;
     uint32_t asked_anew;
     uint32_t lost;
+    uint32_t no_room;
+    uint32_t most;
+    uint32_t planned;
     uint32_t times;
     uint32_t shown_x10;
     uint64_t look_at;
@@ -284,6 +289,12 @@ uint32_t ig_fg_expand(const ig_shared *b, const ig_inbox *in, const ig_surface *
     return n;
 }
 
+static void try_again(void)
+{
+    f.most = IG_ADDED_MAX;
+    f.no_room = 0;
+}
+
 void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
 {
     ig_fg_stop();
@@ -293,6 +304,7 @@ void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
     if (f.handle != handle)
         f.sent_count = f.sent_added = 0, f.seen_count = f.told_count = 0;
     f.handle = handle;
+    try_again();
     f.first = s ? s->count : 0;
     if (expanded <= 0) {
         empty(&f.next);
@@ -412,6 +424,19 @@ void ig_fg_unsent(void)
     f.last_used = f.last_issued;
     if (f.on)
         lost();
+}
+
+void ig_fg_room(int enough)
+{
+    if (enough) {
+        f.no_room -= f.no_room > 0;
+        return;
+    }
+    f.no_room += NO_ROOM_COST;
+    if (f.no_room < NO_ROOM_MOST)
+        return;
+    f.no_room = 0;
+    f.most = f.planned ? f.planned - 1 : 0;
 }
 
 void ig_fg_pause(void)
@@ -692,6 +717,7 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
         return 0;
     }
     if (f.state == IG_FG_OFF) {
+        try_again();
         set(IG_FG_WAITING, IG_FG_NONE);
         f.pack = f.pack == PACK_BAD ? PACK_NONE : f.pack;
     }
@@ -699,13 +725,19 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
     if (in->inbox->stage)
         return staged(in, out);
     int ready = pack_ready(in);
+    if (!f.most) {
+        ig_fg_stop();
+        set(IG_FG_REFUSED, IG_FG_COMMANDS);
+        return 0;
+    }
+    uint32_t most = f.most < f.now.each ? f.most : f.now.each;
     ig_display display = f.vblanks.seen;
     if (__atomic_exchange_n(&f.asked_anew, 0, __ATOMIC_ACQ_REL)) {
         ig_fg_stop();
         ig_governor_reset(&f.governor);
     }
     f.governor.own_us = display.hz && own_hold() > 1 ? own_hold() * 1000000u / display.hz : 0;
-    ig_plan plan = ig_governor_step(&f.governor, in->now_us, in->interval_us, display, target_fps(in->settings), ready ? f.now.each : 0);
+    ig_plan plan = ig_governor_step(&f.governor, in->now_us, in->interval_us, display, target_fps(in->settings), ready ? most : 0);
     if (!ready || !plan.added) {
         ig_fg_stop();
         if (ready && display.hz && ig_governor_steady(&f.governor))
@@ -720,6 +752,7 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
     if (!f.on)
         ig_graph_restart(&f.graph);
     f.on = 1;
+    f.planned = plan.added;
     set_rate(plan.hold);
     if (!open_slot(in, out)) {
         lost();

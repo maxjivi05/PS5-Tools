@@ -464,6 +464,7 @@
   "ingame.fg_why_functions": "une fonction système est introuvable",
   "ingame.fg_why_display": "la fréquence de l’écran ne convient pas",
   "ingame.fg_why_flips": "la console a refusé les images supplémentaires",
+  "ingame.fg_why_commands": "le jeu ne laisse pas de place pour elle dans ses commandes graphiques",
   "nav.home": "Accueil",
   "nav.more": "Plus",
   "nav.payloads": "Payloads",

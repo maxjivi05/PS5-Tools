@@ -464,6 +464,7 @@
   "ingame.fg_why_functions": "no se encontró una función del sistema",
   "ingame.fg_why_display": "la frecuencia de actualización de la pantalla no encaja",
   "ingame.fg_why_flips": "la consola rechazó las imágenes adicionales",
+  "ingame.fg_why_commands": "el juego no deja espacio para ella en sus comandos gráficos",
   "nav.home": "Inicio",
   "nav.more": "Más",
   "nav.payloads": "Payloads",

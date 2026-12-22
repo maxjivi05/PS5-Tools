@@ -464,6 +464,7 @@
   "ingame.fg_why_functions": "eine Systemfunktion wurde nicht gefunden",
   "ingame.fg_why_display": "die Bildwiederholrate des Bildschirms passt nicht",
   "ingame.fg_why_flips": "die Konsole hat die zusätzlichen Bilder abgelehnt",
+  "ingame.fg_why_commands": "das Spiel lässt in seinen Grafikbefehlen keinen Platz dafür",
   "nav.home": "Start",
   "nav.more": "Mehr",
   "nav.payloads": "Payloads",

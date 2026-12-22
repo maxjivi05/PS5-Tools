@@ -117,6 +117,8 @@ typedef enum {
     IG_FG_FUNCTIONS,
     IG_FG_DISPLAY,
     IG_FG_FLIPS,
+    IG_FG_COMMANDS,
+    IG_FG_SLOW,
     IG_FG_WHY_COUNT
 } ig_fg_why;
 

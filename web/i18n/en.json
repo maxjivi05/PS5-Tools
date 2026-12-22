@@ -464,6 +464,7 @@
   "ingame.fg_why_functions": "a system function was not found",
   "ingame.fg_why_display": "the screen's refresh rate does not fit",
   "ingame.fg_why_flips": "the console refused the extra pictures",
+  "ingame.fg_why_commands": "the game leaves no room for it in its graphics commands",
   "nav.home": "Home",
   "nav.more": "More",
   "nav.payloads": "Payloads",
