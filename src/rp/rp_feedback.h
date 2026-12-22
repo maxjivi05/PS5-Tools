@@ -40,10 +40,9 @@ typedef struct {
     uint8_t len[RP_HISTORY_KEEP];
     int n;
     uint8_t touch_id;
-    unsigned pushes;
 } rp_history;
 
 void rp_state_format(const rp_pad *p, uint8_t out[RP_STATE_SIZE]);
-int rp_history_change(rp_history *h, const rp_pad *prev, const rp_pad *now, uint8_t *out, size_t cap, size_t *len, uint8_t *count);
+int rp_history_next(rp_history *h, rp_pad *shown, const rp_pad *now, uint8_t *out, size_t cap, size_t *len, uint8_t *count);
 
 #endif
