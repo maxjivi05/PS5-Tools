@@ -85,16 +85,19 @@ void ig_governor_reset(ig_governor *g)
 
 static uint32_t measure(const ig_governor *g, uint32_t *close)
 {
-    uint64_t sum = 0;
+    uint64_t sum = 0, regular = 0;
     for (uint32_t i = 0; i < IG_WINDOW; i++)
         sum += g->interval[i];
     uint32_t mean = (uint32_t)(sum / IG_WINDOW);
     *close = 0;
     for (uint32_t i = 0; i < IG_WINDOW; i++) {
         uint32_t v = g->interval[i], off = v > mean ? v - mean : mean - v;
-        *close += off <= mean * 35u / 100u;
+        if (off > mean * 35u / 100u)
+            continue;
+        regular += v;
+        ++*close;
     }
-    return mean;
+    return *close ? (uint32_t)(regular / *close) : mean;
 }
 
 static void stop(ig_governor *g)
