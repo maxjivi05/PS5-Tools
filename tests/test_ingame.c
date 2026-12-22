@@ -330,8 +330,8 @@ static struct {
     uint64_t flexed;
     uint32_t extra;
     uint64_t room;
-    uint8_t *direct[4];
-    uint64_t direct_bytes[4];
+    uint8_t *direct[12];
+    uint64_t direct_bytes[12];
     uint32_t direct_type;
     int unmaps;
     int releases;
@@ -522,7 +522,7 @@ static int32_t fake_alloc(int64_t from, int64_t to, uint64_t bytes, uint64_t ali
 {
     if (from != 0 || to != 0x300000000ll || type != 12 || align != 0x20000 || bytes % align)
         return -1;
-    CHECK(game.allocs < 4);
+    CHECK(game.allocs < 12);
     game.direct_bytes[game.allocs] = bytes;
     *phys = 0x1000000ll * ++game.allocs;
     return 0;
@@ -531,7 +531,7 @@ static int32_t fake_alloc(int64_t from, int64_t to, uint64_t bytes, uint64_t ali
 static int32_t fake_map(void **at, uint64_t bytes, int32_t prot, int32_t flags, int64_t phys, uint64_t align)
 {
     uint32_t i = (uint32_t)(phys >> 24) - 1;
-    if (i > 3 || bytes != game.direct_bytes[i] || prot != 0x33 || flags || !align)
+    if (i > 11 || bytes != game.direct_bytes[i] || prot != 0x33 || flags || !align)
         return -1;
     void *want = *at;
     game.direct[i] = want ? mmap(want, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) : aligned_alloc(align, bytes);
@@ -1637,6 +1637,56 @@ static void case_fg_no_offer(void)
     CHECK(ig_block.outbox.fg_why == IG_FG_NO_PACK);
 }
 
+static uint64_t register_as(uint32_t width, uint32_t height)
+{
+    static uint8_t *other[3];
+    ig_video_buffer buf[3] = {game.buf[0], game.buf[1], game.buf[2]};
+    ig_video_attribute attr = game.attr;
+    attr.width = width;
+    attr.height = height;
+    for (int i = 0; i < 3 && width != SCREEN_W; i++) {
+        other[i] = other[i] ? other[i] : aligned_alloc(0x10000, (size_t)ig_tiled_bytes(width, height));
+        buf[i].data = (uint64_t)(uintptr_t)other[i];
+    }
+    return ig_hook_register(3, 0, 0, (uint64_t)(uintptr_t)buf, 3, (uint64_t)(uintptr_t)&attr, 7, 8);
+}
+
+static void case_fg_grows(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 3 && !game.allocs);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+    even(40, 16667);
+}
+
+static void case_fg_sizes(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    ig_settings s = ig_block.inbox.settings;
+    g_inbox.offers[1] = g_inbox.offers[0];
+    g_inbox.offers[1].width = 1920;
+    g_inbox.offers[1].height = 1080;
+    inbox(1, 2, &s);
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 6 && game.allocs == 2);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6 && game.allocs == 4 && game.releases == 2);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_mb < 64);
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 6 && game.releases == 2);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6 && game.releases == 4);
+    play_frames(10, 33333);
+    CHECK(game.releases == 4 && game.logged == 1);
+    play_frames(100, 33333);
+    CHECK(game.releases == 6 && game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+    game.refuse_more = 1;
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 3);
+    play_frames(30, 33333);
+    CHECK(game.releases == 8 && game.logged == 1 && ig_block.outbox.fg_why == IG_FG_BUFFERS && !ig_block.outbox.fg_mb);
+}
+
 static void case_fg_bad_pack(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
@@ -1825,6 +1875,8 @@ int main(void)
     in_child(case_fg_less);
     in_child(case_fg_no_pack);
     in_child(case_fg_no_offer);
+    in_child(case_fg_grows);
+    in_child(case_fg_sizes);
     in_child(case_fg_bad_pack);
     in_child(case_fg_late);
     in_child(case_fg_functions);
