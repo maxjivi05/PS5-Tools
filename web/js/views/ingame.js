@@ -31,6 +31,11 @@ const Ingame = (() => {
     return { text: t(STATES[s.state], { width: s.width, height: s.height, why }), kind: KINDS[s.state] || "info" };
   }
 
+  function blocked(state) {
+    const text = state.blocked ? t(state.blocked, { detail: state.firmware }) : "";
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
   function frames(state, title) {
     const s = state.session, f = s && s.title === title ? s.fg : null;
     if (!f || f.state === "off") return "";
@@ -87,13 +92,14 @@ const Ingame = (() => {
       const s = shown();
       const st = title ? status(state, title) : null;
       on.checked = !!mine().on;
+      on.disabled = !!state.blocked && !on.checked;
       defaults.checked = !mine().settings;
       hud.checked = s.hud;
       fg.checked = s.fg;
       readings.forEach(r => { r.node.checked = s.readings.includes(r.id); });
       picks.concat(fgPicks).forEach(p => { p.node.value = String(s[p.name]); });
-      note.textContent = st ? st.text : "";
-      note.hidden = !st;
+      note.textContent = st ? st.text : blocked(state);
+      note.hidden = !note.textContent;
       closed.textContent = CLOSED[mine().closed] ? t(CLOSED[mine().closed]) : "";
       closed.hidden = !closed.textContent;
       fgNote.textContent = title ? frames(state, title) : "";
@@ -131,11 +137,12 @@ const Ingame = (() => {
 
   function card(state) {
     const all = UI.toggle(state.enabled, { "aria-label": t("ingame.global") });
+    all.disabled = !!state.blocked && !all.checked;
     all.addEventListener("change", () => save({ enabled: all.checked }).then(() => UI.toast(t("common.saved"), "ok")).catch(e => {
       all.checked = !all.checked;
       UI.toast(UI.errorText(e), "error");
     }));
-    return UI.card(null, UI.row(t("ingame.global"), t("ingame.warning"),
+    return UI.card(null, UI.row(t("ingame.global"), blocked(state) || t("ingame.warning"),
       [UI.button(t("ingame.defaults"), () => open(null, null), { icon: "settings", small: true }), all], { key: "ingame" }), { key: "ingame" });
   }
 

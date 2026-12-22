@@ -32,6 +32,7 @@
 #define PROCS_MAX 512
 #define PACK_CHUNK (64u << 10)
 #define EARLY_MS 15000
+#define FIRMWARE_UNKNOWN_FROM 0x1400
 #define PACK_OTHER "/data/ps5-fg-ng/lsfg4.ngp"
 
 extern const unsigned char ps5t_ingame[];
@@ -108,12 +109,13 @@ static const char *const g_whys[IG_WHY_COUNT] = {
     [IG_WHY_LAYOUT] = "ingame.why_layout",       [IG_WHY_SIZE] = "ingame.why_size",       [IG_WHY_MEMORY] = "ingame.why_memory",
     [IG_WHY_COMMANDS] = "ingame.why_commands",   [IG_WHY_GPU] = "ingame.why_gpu",         [IG_WHY_OTHER_MOD] = "ingame.why_other_mod",
     [IG_WHY_NO_FLIP] = "ingame.why_no_flip",     [IG_WHY_NO_PAD] = "ingame.why_no_pad",   [IG_WHY_SYMBOLS] = "ingame.why_symbols",
-    [IG_WHY_ACCESS] = "ingame.why_access",
+    [IG_WHY_ACCESS] = "ingame.why_access",       [IG_WHY_FIRMWARE] = "ingame.why_firmware",
 };
 static const char *const g_fg_whys[IG_FG_WHY_COUNT] = {
     [IG_FG_NEXT_START] = "ingame.fg_why_next_start", [IG_FG_NO_PACK] = "ingame.fg_why_no_pack",     [IG_FG_BAD_PACK] = "ingame.fg_why_bad_pack",
     [IG_FG_MEMORY] = "ingame.fg_why_memory",         [IG_FG_BUFFERS] = "ingame.fg_why_buffers",     [IG_FG_FUNCTIONS] = "ingame.fg_why_functions",
     [IG_FG_DISPLAY] = "ingame.fg_why_display",       [IG_FG_FLIPS] = "ingame.fg_why_flips",
+    [IG_FG_COMMANDS] = "ingame.fg_why_commands",     [IG_FG_SLOW] = "ingame.fg_why_slow",
 };
 static const struct {
     const char *library;
@@ -134,6 +136,7 @@ static pthread_t g_thread;
 static int g_started;
 static int g_quit;
 static int g_enabled;
+static char g_firmware[16];
 static ig_settings g_defaults;
 static game_choice g_games[GAMES_MAX];
 static int g_ngames;
@@ -339,6 +342,8 @@ void ingame_json(sbuf *b)
     const session *s = &g_now;
     sb_putc(b, '{');
     choices_json(b);
+    if (g_firmware[0])
+        sb_printf(b, ",\"blocked\":\"%s\",\"firmware\":\"%s\"", g_whys[IG_WHY_FIRMWARE], g_firmware);
     if (s->state != SESSION_NONE) {
         ig_why why = s->state == SESSION_REFUSED ? s->why : (ig_why)s->out.why;
         char format[24];
@@ -613,6 +618,10 @@ static void look(session *s)
         s->enabled = 0;
         s->revision = 1;
         s->language = language();
+        if (g_firmware[0]) {
+            refuse(s, IG_WHY_FIRMWARE, g_firmware);
+            return;
+        }
         log_msg("ingame: %s found %lld ms after its start", s->title, (long long)plat_game_age_ms(&s->game));
         const char *mod = other_mod();
         if (plat_game_age_ms(&s->game) > LATE_MS)
@@ -870,7 +879,8 @@ static void *ingame_thread(void *arg)
 {
     (void)arg;
     session s = {0};
-    readopt(&s);
+    if (!g_firmware[0])
+        readopt(&s);
     while (running()) {
         publish(&s);
         int64_t mono = now_mono_ms(), wall = now_unix();
@@ -907,6 +917,9 @@ int ingame_start(void)
     if (g_started)
         return 0;
     load();
+    int firmware = plat_firmware();
+    if (firmware >= FIRMWARE_UNKNOWN_FROM)
+        snprintf(g_firmware, sizeof(g_firmware), "%x.%02x", (unsigned)firmware >> 8, (unsigned)firmware & 0xff);
     if (thread_spawn(&g_thread, PS5T_STACK_SMALL, ingame_thread, NULL) != 0)
         return -1;
     g_started = 1;

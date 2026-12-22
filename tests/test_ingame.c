@@ -330,8 +330,8 @@ static struct {
     uint64_t flexed;
     uint32_t extra;
     uint64_t room;
-    uint8_t *direct[4];
-    uint64_t direct_bytes[4];
+    uint8_t *direct[12];
+    uint64_t direct_bytes[12];
     uint32_t direct_type;
     int unmaps;
     int releases;
@@ -522,7 +522,7 @@ static int32_t fake_alloc(int64_t from, int64_t to, uint64_t bytes, uint64_t ali
 {
     if (from != 0 || to != 0x300000000ll || type != 12 || align != 0x20000 || bytes % align)
         return -1;
-    CHECK(game.allocs < 4);
+    CHECK(game.allocs < 12);
     game.direct_bytes[game.allocs] = bytes;
     *phys = 0x1000000ll * ++game.allocs;
     return 0;
@@ -531,7 +531,7 @@ static int32_t fake_alloc(int64_t from, int64_t to, uint64_t bytes, uint64_t ali
 static int32_t fake_map(void **at, uint64_t bytes, int32_t prot, int32_t flags, int64_t phys, uint64_t align)
 {
     uint32_t i = (uint32_t)(phys >> 24) - 1;
-    if (i > 3 || bytes != game.direct_bytes[i] || prot != 0x33 || flags || !align)
+    if (i > 11 || bytes != game.direct_bytes[i] || prot != 0x33 || flags || !align)
         return -1;
     void *want = *at;
     game.direct[i] = want ? mmap(want, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) : aligned_alloc(align, bytes);
@@ -1137,7 +1137,7 @@ static void test_governor(void)
     RUN(31, 33333, 0);
     CHECK(!on);
     RUN(1, 33333, 0);
-    CHECK(p.added == 1 && p.hold == 1 && ig_governor_rest_rate(&g, tv60) == 1);
+    CHECK(p.added == 1 && p.hold == 1);
     RUN(200, 33333, 5000);
     CHECK(p.added == 1);
     RUN(1, 120000, 0);
@@ -1151,7 +1151,7 @@ static void test_governor(void)
     RUN(60, 16667, 0);
     CHECK(p.added == 0);
     RUN(100, 33333, 0);
-    CHECK(p.added == 1 && ig_governor_rest_rate(&g, tv60) == 0);
+    CHECK(p.added == 1);
     on = 0;
     RUN(400, 33333, 0);
     CHECK(on < 400 && on > 350);
@@ -1159,18 +1159,90 @@ static void test_governor(void)
     on = 0;
     RUN(400, 25000, 12000);
     CHECK(!on);
+    g = (ig_governor){0};
+    on = 0;
+    RUN(2000, 33333, 500);
+    CHECK(on > 1900 && on < 1969);
+    g = (ig_governor){.own_us = 33333};
+    on = 0;
+    RUN(2000, 33333, 500);
+    CHECK(on == 1969);
     ig_vblanks v = {0};
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 120, 13);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 120, t * 60, 13);
     CHECK(v.seen.hz == 120 && !v.seen.vrr);
     ig_vblanks_reset(&v);
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, 13);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, t * 30, 13);
     CHECK(v.seen.hz == 120 && v.seen.vrr);
+    for (uint64_t t = 5; t < 20; t++)
+        ig_vblanks_add(&v, 1000000 + t * 1000000, 192 + (t - 4) * 116, 120 + (t - 4) * 116, 13);
+    CHECK(v.seen.hz == 120 && v.seen.vrr);
+    for (uint64_t t = 20; t < 24; t++)
+        ig_vblanks_add(&v, 1000000 + t * 1000000, 1932 + (t - 19) * 120, 1860 + (t - 19) * 60, 13);
+    CHECK(v.seen.hz == 120 && !v.seen.vrr);
     ig_vblanks_reset(&v);
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, 3);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, t * 30, 3);
     CHECK(!v.seen.hz);
+}
+
+typedef struct {
+    uint32_t on;
+    uint32_t switches;
+    uint32_t late_switches;
+    uint32_t frames;
+    uint32_t slow;
+    double fps;
+} load_result;
+
+static load_result under_load(double game_us, double added_us, double heavy_us, uint32_t heavy_every_s)
+{
+    ig_governor g = {.own_us = 33333};
+    ig_display tv60 = {60, 0};
+    ig_plan p = {0, 0, 0};
+    load_result r = {0};
+    double done = 0, shown = 0;
+    uint32_t last = 0;
+    while (shown < 180e6) {
+        int heavy = heavy_every_s && (uint32_t)(shown / 1e6) % (2 * heavy_every_s) >= heavy_every_s;
+        double begin = done > shown - 33333 ? done : shown - 33333;
+        done = begin + game_us + (heavy ? heavy_us : 0) + (p.added ? added_us : 0);
+        double at = (double)(uint64_t)(done / 16667.0 + 0.9999) * 16667.0;
+        at = at < shown + 33333 ? shown + 33334 : at;
+        p = ig_governor_step(&g, (uint64_t)at, (uint32_t)(at - shown), tv60, 0, 1);
+        shown = at;
+        if (p.added != last) {
+            r.switches++;
+            r.late_switches += shown > 60e6;
+        }
+        last = p.added;
+        if (shown > 60e6) {
+            r.frames++;
+            r.on += p.added;
+        }
+    }
+    r.slow = g.slow;
+    r.fps = r.frames / 120.0;
+    return r;
+}
+
+static void test_load(void)
+{
+    load_result r = under_load(28000, 3000, 0, 0);
+    CHECK(r.switches == 1 && !r.slow && r.on == r.frames && r.fps > 29.9);
+    static const double tight[][2] = {{30000, 5000}, {30000, 8000}, {31000, 3500}, {31000, 5000}, {32000, 2500}, {32000, 5000}, {32000, 8000}, {29000, 20000}};
+    for (size_t i = 0; i < sizeof(tight) / sizeof(tight[0]); i++) {
+        r = under_load(tight[i][0], tight[i][1], 0, 0);
+        CHECK(r.slow && !r.on && !r.late_switches && r.switches <= 6 && r.fps > 29.9);
+    }
+    r = under_load(30000, 1000, 6000, 10);
+    CHECK(!r.slow && r.switches < 40);
+    ig_governor g = {.slow = 1, .strikes = 3};
+    ig_governor_reset(&g);
+    CHECK(g.slow);
+    ig_governor_forgive(&g);
+    CHECK(!g.slow && !g.strikes);
 }
 
 static struct {
@@ -1385,7 +1457,7 @@ static void case_double(void)
     int sets = tv.rate_sets;
     inbox(1, 3, &s);
     play_frame(33333);
-    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 1 && tv.rate_sets == sets + 1);
+    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 0 && tv.rate_sets == sets);
     play_frames(30, 33333);
     CHECK(game.logged == 1 && ig_block.outbox.fg_state == IG_FG_OFF);
     s.fg = 1;
@@ -1416,6 +1488,48 @@ static void case_limit(void)
     play_frame(33333);
     CHECK(game.logged == 1 && tv.rate == 2);
     CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 1);
+}
+
+static int frames_until_free(int most)
+{
+    for (int i = 0; i < most; i++) {
+        play_frame(16667);
+        if (ig_block.outbox.fps_x10 > 590 && game.logged == 1)
+            return i;
+    }
+    return most;
+}
+
+static void case_faster(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    play_frames(60, 16667);
+    CHECK(game.logged == 2 && ig_block.outbox.fps_x10 < 310);
+    CHECK(frames_until_free(900) < 900 && tv.rate == 0);
+    play_frames(300, 16667);
+    CHECK(game.logged == 1 && ig_block.outbox.fps_x10 > 590);
+}
+
+static void case_faster_asked(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    ig_hook_flip_rate(3, 1);
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && tv.rate == 0);
+    ig_hook_flip_rate(3, 0);
+    CHECK(frames_until_free(80) < 80 && tv.rate == 0);
+    ig_hook_flip_rate(3, 1);
+    play_frames(80, 33333);
+    for (int i = 0; i < 1200; i++) {
+        play_frame(33333);
+        CHECK(game.logged == 2);
+    }
 }
 
 static void case_queue(void)
@@ -1469,6 +1583,19 @@ static void case_rates(void)
     CHECK(game.logged == 1);
 }
 
+static void case_target_60(void)
+{
+    fg_start(60, 3, IG_TARGET_60, 0);
+    play.pack_bytes = 2048;
+    CHECK(game_register() == 0 && game.registered == 9);
+    play_frames(100, 50000);
+    CHECK(game.logged == 3 && ig_block.outbox.fg_times == 3 && ig_block.outbox.fg_state == IG_FG_ON);
+    even(60, 16667);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    even(60, 16667);
+}
+
 static void case_vrr(void)
 {
     fg_start(48, 13, IG_TARGET_90, 0);
@@ -1481,6 +1608,44 @@ static void case_vrr(void)
     tv.submit_rc = -1;
     play_frames(40, 33333);
     CHECK(ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_FLIPS && game.logged == 1 && game.log[0] == play.index);
+}
+
+static void case_vrr_count(void)
+{
+    uint64_t v[16];
+    fg_start(48, 13, IG_TARGET_90, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    CHECK(ig_hook_flip_status(3, v) == 0 && v[0] == 0);
+    int played = 0;
+    ig_settings s = ig_block.inbox.settings;
+    for (int round = 0; round < 6; round++) {
+        for (int i = 0; i < 150; i++, played++) {
+            play_frame(i % 10 == 9 && round % 2 ? 12000 : 33333);
+            CHECK(ig_hook_flip_status(3, v) == 0 && v[0] <= (uint64_t)played + 1 && v[0] + 3 > (uint64_t)played);
+        }
+        CHECK(round || (ig_block.outbox.fg_times == 3 && tv.submits > 60));
+        if (round == 2)
+            tv.submit_rc = -1;
+        s.fg = round % 2;
+        inbox(1, 10 + (uint32_t)round, &s);
+    }
+    tv_run(g_clock + 200000);
+    CHECK(ig_hook_flip_status(3, v) == 0 && v[0] == (uint64_t)played && ig_hook_flip_pending(3) == 0);
+}
+
+static void case_vrr_full(void)
+{
+    fg_start(48, 13, IG_TARGET_120, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(200, 34483);
+    CHECK(ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_times == 4 && ig_block.outbox.vrr);
+    for (int i = 0; i < 600; i++) {
+        play_frame(34483);
+        CHECK(ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_times == 4 && ig_block.outbox.vrr);
+    }
+    even(120, 8621);
 }
 
 static void case_two_buffers(void)
@@ -1545,6 +1710,56 @@ static void case_fg_no_offer(void)
     CHECK(ig_block.outbox.fg_why == IG_FG_NO_PACK);
 }
 
+static uint64_t register_as(uint32_t width, uint32_t height)
+{
+    static uint8_t *other[3];
+    ig_video_buffer buf[3] = {game.buf[0], game.buf[1], game.buf[2]};
+    ig_video_attribute attr = game.attr;
+    attr.width = width;
+    attr.height = height;
+    for (int i = 0; i < 3 && width != SCREEN_W; i++) {
+        other[i] = other[i] ? other[i] : aligned_alloc(0x10000, (size_t)ig_tiled_bytes(width, height));
+        buf[i].data = (uint64_t)(uintptr_t)other[i];
+    }
+    return ig_hook_register(3, 0, 0, (uint64_t)(uintptr_t)buf, 3, (uint64_t)(uintptr_t)&attr, 7, 8);
+}
+
+static void case_fg_grows(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 3 && !game.allocs);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+    even(40, 16667);
+}
+
+static void case_fg_sizes(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    ig_settings s = ig_block.inbox.settings;
+    g_inbox.offers[1] = g_inbox.offers[0];
+    g_inbox.offers[1].width = 1920;
+    g_inbox.offers[1].height = 1080;
+    inbox(1, 2, &s);
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 6 && game.allocs == 2);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6 && game.allocs == 4 && game.releases == 2);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_mb < 64);
+    CHECK(register_as(1920, 1080) == 0 && game.registered == 6 && game.releases == 2);
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 6 && game.releases == 4);
+    play_frames(10, 33333);
+    CHECK(game.releases == 4 && game.logged == 1);
+    play_frames(100, 33333);
+    CHECK(game.releases == 6 && game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+    game.refuse_more = 1;
+    CHECK(register_as(SCREEN_W, SCREEN_H) == 0 && game.registered == 3);
+    play_frames(30, 33333);
+    CHECK(game.releases == 8 && game.logged == 1 && ig_block.outbox.fg_why == IG_FG_BUFFERS && !ig_block.outbox.fg_mb);
+}
+
 static void case_fg_bad_pack(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
@@ -1587,7 +1802,7 @@ static void case_fg_breaks(void)
     play_frames(100, 33333);
     CHECK(game.logged == 2);
     play_frame(30000000);
-    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 1);
+    CHECK(game.logged == 1 && game.log[0] == play.index && tv.rate == 0);
     play_frames(200, 33333);
     CHECK(game.logged == 2);
     game.room_words = 300;
@@ -1601,7 +1816,7 @@ static void case_fg_breaks(void)
     ig_settings s = ig_block.outbox.settings;
     inbox(0, 2, &s);
     play_frame(33333);
-    CHECK(game.logged == 1 && play.last == 0 && tv.rate == 1);
+    CHECK(game.logged == 1 && play.last == 0 && tv.rate == 0);
     inbox(1, 2, &s);
     play_frames(80, 33333);
     CHECK(game.logged == 2);
@@ -1610,6 +1825,86 @@ static void case_fg_breaks(void)
     CHECK(game_register() == 0 && game.registered == 3);
     play_frame(33333);
     CHECK(game.logged == 1 && ig_block.outbox.fg_state != IG_FG_ON);
+}
+
+static void case_fg_room(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    game.room_words = 450;
+    for (int i = 0; i < 200; i++) {
+        play_frame(33333);
+        CHECK(play.last >= 1 && game.logged == 1);
+    }
+    CHECK(ig_block.outbox.state == IG_READY && ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+    uint32_t lost = ig_block.outbox.fg_lost;
+    game.room_words = 0;
+    play_frames(100, 33333);
+    CHECK(play.last == 1 && ig_block.outbox.fg_lost == lost && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+    ig_settings s = ig_block.outbox.settings;
+    s.fg = 0;
+    inbox(1, 3, &s);
+    play_frames(5, 33333);
+    s.fg = 1;
+    inbox(1, 4, &s);
+    play_frames(80, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+}
+
+static void case_fg_room_bare(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    ig_settings s = ig_block.outbox.settings;
+    s.hud = 0;
+    inbox(1, 3, &s);
+    play_frames(5, 33333);
+    CHECK(game.logged == 2);
+    game.room_words = 20;
+    play_frames(200, 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.state == IG_READY && tv.rate == 0);
+    CHECK(ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_COMMANDS);
+}
+
+static void case_fg_slow(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    for (int i = 0; i < 900; i++)
+        play_frame(game.logged == 2 && i % 2 ? 50000 : 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_SLOW && ig_block.outbox.state == IG_READY);
+    play_frame(3000000);
+    play_frames(400, 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.fg_why == IG_FG_SLOW);
+    ig_settings s = ig_block.outbox.settings;
+    s.fg_model = IG_MODEL_4;
+    inbox(1, 3, &s);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+}
+
+static void case_fg_fewer(void)
+{
+    fg_start(120, 13, IG_TARGET_120, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 4);
+    game.room_words = 700;
+    play_frames(200, 33333);
+    uint32_t lost = ig_block.outbox.fg_lost;
+    play_frames(60, 33333);
+    CHECK(game.logged == 2 && play.last > 1 && ig_block.outbox.state == IG_READY && ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_lost == lost);
+    even(40, 16667);
 }
 
 static void case_fg_stall(void)
@@ -1623,7 +1918,7 @@ static void case_fg_stall(void)
     play_frames(10, 33333);
     CHECK(game.logged == 1 && play.last <= 1);
     play_frames(200, 33333);
-    CHECK(game.logged == 1 && ig_block.outbox.why == IG_WHY_GPU && play.last == 0 && tv.rate == 1);
+    CHECK(game.logged == 1 && ig_block.outbox.why == IG_WHY_GPU && play.last == 0 && tv.rate == 0);
 }
 
 static void case_fg_stages(uint32_t stage)
@@ -1703,6 +1998,7 @@ int main(void)
     test_pack();
     test_plan();
     test_governor();
+    test_load();
     test_pacer();
     in_child(case_draws);
     in_child(case_menu);
@@ -1720,19 +2016,30 @@ int main(void)
     in_child(case_late);
     in_child(case_double);
     in_child(case_limit);
+    in_child(case_faster);
+    in_child(case_faster_asked);
     in_child(case_queue);
     in_child(case_rates);
+    in_child(case_target_60);
     in_child(case_vrr);
+    in_child(case_vrr_count);
+    in_child(case_vrr_full);
     in_child(case_two_buffers);
     in_child(case_fg_refused);
     in_child(case_fg_memory);
     in_child(case_fg_less);
     in_child(case_fg_no_pack);
     in_child(case_fg_no_offer);
+    in_child(case_fg_grows);
+    in_child(case_fg_sizes);
     in_child(case_fg_bad_pack);
     in_child(case_fg_late);
     in_child(case_fg_functions);
     in_child(case_fg_breaks);
+    in_child(case_fg_room);
+    in_child(case_fg_room_bare);
+    in_child(case_fg_slow);
+    in_child(case_fg_fewer);
     in_child(case_fg_stall);
     in_child(case_stage_buffers);
     in_child(case_stage_jump);

@@ -398,10 +398,8 @@ static int put_words(ig_command_buffer *cb, uint32_t flips)
     uint32_t count = g.words.count, held = cb->held < HELD_MAX ? cb->held : 0, *at = NULL;
     if (cb->down - cb->up >= (int64_t)count + 1 + FLIP_WORDS * (int64_t)flips + held)
         at = ((nop_fn)ig_block.calls.cb_nop)(cb, count);
-    if (!at) {
-        g.skipped++;
-        return ++g.no_room < NO_ROOM_FLIPS ? 1 : -1;
-    }
+    if (!at)
+        return 1;
     int64_t moved = cb->up - at;
     if (moved != count && moved != (int64_t)count + 1)
         return -1;
@@ -409,7 +407,6 @@ static int put_words(ig_command_buffer *cb, uint32_t flips)
         at[i] = g.words.word[i];
     if (moved != count)
         at[count] = 0xffff1000u;
-    g.no_room = 0;
     return 0;
 }
 
@@ -452,26 +449,41 @@ static int draw(ig_command_buffer *cb, uint32_t index, uint64_t now, uint32_t in
         return 0;
     uint32_t next = g.issued + 1;
     ig_fg_input in = {now, interval, index, g.issued, g.done, g.gpu + MARKER_AT, &g.settings, &g.inbox, &g.surface};
-    int generated = ig_fg_begin(&in, &g.frame), any = generated;
+    int generated = ig_fg_begin(&in, &g.frame), any = 0;
     for (int i = 0; i < LAYERS; i++)
         any |= show[i] && g.layers[i].valid;
-    if (!any)
-        return 0;
     ig_image screen = ig_surface_image(&g.surface, g.surface.address[index]);
     g.words = (ig_words){.word = g.word, .max = INLINE_WORDS};
+    int rc = 1;
     if (generated) {
         for (uint32_t i = 0; i < g.frame.pictures; i++)
             overlays(&g.frame.words, &g.frame.picture[i], show, next);
         overlays(&g.frame.words, &screen, show, next);
         ig_emit_done(&g.frame.words, g.gpu + MARKER_AT, next);
         ig_emit_call(&g.words, ig_fg_seal(&g.frame, next), g.frame.words.count);
-        g.words.overflow |= g.frame.words.overflow;
-    } else {
+        if (!g.frame.words.overflow)
+            rc = put_words(cb, 1 + g.frame.added);
+        ig_fg_room(rc == 0);
+        if (rc == 0)
+            g.no_room = 0;
+        if (rc > 0) {
+            ig_fg_unsent();
+            generated = 0;
+            g.words = (ig_words){.word = g.word, .max = INLINE_WORDS};
+        }
+    }
+    if (rc > 0 && !any)
+        return 0;
+    if (rc > 0) {
         ig_emit_barrier(&g.words, g.gpu + FENCE_AT, next);
         overlays(&g.words, &screen, show, next);
         ig_emit_done(&g.words, g.gpu + MARKER_AT, next);
+        rc = put_words(cb, 1);
+        g.skipped += rc > 0;
+        g.no_room = rc > 0 ? g.no_room + 1 : 0;
+        if (g.no_room >= NO_ROOM_FLIPS)
+            rc = -1;
     }
-    int rc = put_words(cb, 1 + g.frame.added);
     if (rc < 0)
         refuse(IG_WHY_COMMANDS);
     if (rc) {

@@ -242,6 +242,49 @@ def stage(binary, name, outcome):
         proc.wait(timeout=20)
 
 
+def firmware(binary, version, blocked):
+    work = tempfile.mkdtemp(prefix="ps5t-ingame-fw-", dir=os.path.abspath("build"))
+    root = os.path.join(work, "root")
+    data = os.path.join(root, "data", "ps5-tools")
+    os.makedirs(data)
+    os.makedirs(os.path.join(root, "mnt", "sandbox"))
+    port = free_port()
+    with open(os.path.join(root, "firmware"), "w") as f:
+        f.write(version)
+    with open(os.path.join(data, "config.json"), "w") as f:
+        json.dump({"http_port": port, "elfldr_port": free_port()}, f)
+    with open(os.path.join(data, "ingame.json"), "w") as f:
+        json.dump({"enabled": True, "games": {"PPSA01234": {"on": True}}}, f)
+    with open(os.path.join(work, "server.log"), "w") as log:
+        proc = subprocess.Popen([binary], env=dict(os.environ, PS5T_ROOT=root), stdout=log, stderr=subprocess.STDOUT)
+    try:
+        c = Client(port)
+        g = Game(root, 100, "PPSA01234")
+        before = g.read(0, DATA_AT + DATA_BYTES)
+        g.start()
+
+        def state():
+            try:
+                return c.get("/api/ingame")
+            except OSError:
+                return {}
+
+        if not blocked:
+            until(lambda: g.entered and g.inbox(), "loaded on " + version)
+            check("blocked" not in state(), "firmware %s is not blocked" % version)
+            return
+        s = until(lambda: state().get("session") and state(), "firmware " + version)
+        check(s["blocked"] == "ingame.why_firmware" and s["firmware"] == version, "said before a game runs: %s" % s)
+        check(s["session"]["state"] == "refused" and s["session"]["why"] == "ingame.why_firmware" and s["session"]["detail"] == version, "firmware %s: %s" % (version, s))
+        time.sleep(1.5)
+        check(g.read(0, DATA_AT + DATA_BYTES) == before and not g.entered, "the game's memory is left alone on " + version)
+        g.close()
+        until(lambda: "session" not in state(), "session ends")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=20)
+
+
 def main():
     binary = os.path.abspath(sys.argv[1])
     work = tempfile.mkdtemp(prefix="ps5t-ingame-", dir=os.path.abspath("build"))
@@ -508,6 +551,8 @@ def main():
         stage(binary, name, "test build, passed")
     for name in BINARY_STAGE:
         stage(binary, name, "")
+    for version, blocked in (("13.60", False), ("14.00", True), ("14.10", True)):
+        firmware(binary, version, blocked)
     print("e2e_ingame: %d checks passed" % PASS)
 
 

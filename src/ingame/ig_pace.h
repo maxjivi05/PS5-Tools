@@ -21,6 +21,7 @@ typedef struct {
 
 typedef struct {
     uint64_t count;
+    uint64_t flips;
     uint64_t at;
     uint32_t wrong;
     ig_display seen;
@@ -34,14 +35,28 @@ typedef struct {
     uint32_t active;
     uint32_t best_us;
     uint32_t base_us;
+    uint32_t own_us;
+    uint32_t probing;
+    uint32_t probe_us;
+    uint32_t alone_us;
+    uint32_t block_us;
+    uint32_t block;
+    uint32_t slow_blocks;
+    uint32_t ran;
+    uint32_t doubt;
+    uint32_t strikes;
+    uint32_t slow;
+    uint64_t trust_until;
     uint64_t probe_at;
     uint64_t probe_wait;
     ig_plan plan;
+    ig_plan kept;
 } ig_governor;
 
 typedef struct {
     uint32_t epoch;
     uint32_t mark;
+    uint32_t sent;
     uint32_t count;
     uint32_t index[IG_ADDED_MAX];
     uint32_t gap_us;
@@ -76,12 +91,12 @@ typedef struct {
 } ig_pacer_ops;
 
 void ig_vblanks_reset(ig_vblanks *v);
-void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint32_t refresh_code);
+void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint64_t flips, uint32_t refresh_code);
 ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, uint32_t capacity);
 void ig_governor_reset(ig_governor *g);
 ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display, uint32_t target_fps, uint32_t capacity);
 int ig_governor_steady(const ig_governor *g);
-uint32_t ig_governor_rest_rate(const ig_governor *g, ig_display display);
+void ig_governor_forgive(ig_governor *g);
 int ig_pacer_give(ig_pacer *p, const ig_job *job);
 void ig_pacer_forget(ig_pacer *p);
 uint64_t ig_pacer_step(ig_pacer *p, uint64_t now_us, const ig_pacer_ops *ops);

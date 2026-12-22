@@ -97,6 +97,7 @@ typedef enum {
     IG_WHY_NO_PAD,
     IG_WHY_SYMBOLS,
     IG_WHY_ACCESS,
+    IG_WHY_FIRMWARE,
     IG_WHY_COUNT
 } ig_why;
 
@@ -117,6 +118,8 @@ typedef enum {
     IG_FG_FUNCTIONS,
     IG_FG_DISPLAY,
     IG_FG_FLIPS,
+    IG_FG_COMMANDS,
+    IG_FG_SLOW,
     IG_FG_WHY_COUNT
 } ig_fg_why;
 

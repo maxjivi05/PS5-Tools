@@ -4,11 +4,22 @@
 #define VBLANK_WINDOW_US 1000000u
 #define VBLANK_GAP_US 3000000u
 #define WRONG_MAX 2u
+#define FOLLOWS_FROM 105000u
 #define CLOSE_START 28u
 #define CLOSE_KEEP 20u
 #define DIFFERS_MAX 8u
 #define PROBE_FIRST_US 10000000u
 #define PROBE_LAST_US 160000000u
+#define PROBE_FRAMES 12u
+#define PROBE_COUNTED 6u
+#define BLOCK 96u
+#define SLOW_BLOCKS 2u
+#define SETTLE_FRAMES 8u
+#define SOON 1800u
+#define STRIKES_MAX 3u
+#define TRUST_US 60000000u
+#define COST_FIXED 3u
+#define COST_VRR 20u
 #define POLL_US 250u
 #define IDLE_US 1000u
 #define MARK_WAIT_US 250000u
@@ -23,23 +34,27 @@ void ig_vblanks_reset(ig_vblanks *v)
     *v = (ig_vblanks){0};
 }
 
-void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint32_t refresh_code)
+void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint64_t flips, uint32_t refresh_code)
 {
-    uint64_t span = now_us - v->at, seen = count - v->count;
-    if (!v->at || now_us < v->at || span > VBLANK_GAP_US || count < v->count) {
+    uint64_t span = now_us - v->at, seen = count - v->count, shown = flips - v->flips;
+    if (!v->at || now_us < v->at || span > VBLANK_GAP_US || count < v->count || flips < v->flips) {
         v->at = now_us;
         v->count = count;
+        v->flips = flips;
         return;
     }
     if (span < VBLANK_WINDOW_US)
         return;
     v->at = now_us;
     v->count = count;
+    v->flips = flips;
     uint64_t rate = seen * 1000000000u / span;
     uint32_t hz = rate > 57500 && rate < 62500 ? 60 : rate > 115000 && rate < 125000 ? 120 : 0;
     ig_display next = {hz, 0};
     if (refresh_code == CODE_120 && hz != 120)
         next = (ig_display){120, 1};
+    if (hz == 120 && v->seen.hz == 120 && shown * 1000000000u / span > FOLLOWS_FROM)
+        next = v->seen;
     if (next.hz == v->seen.hz && next.vrr == v->seen.vrr) {
         v->wrong = 0;
     } else if (!v->seen.hz || ++v->wrong >= WRONG_MAX) {
@@ -79,8 +94,7 @@ ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, u
 
 void ig_governor_reset(ig_governor *g)
 {
-    uint32_t best = g->best_us;
-    *g = (ig_governor){.best_us = best};
+    *g = (ig_governor){.best_us = g->best_us, .own_us = g->own_us, .strikes = g->strikes, .slow = g->slow};
 }
 
 static uint32_t measure(const ig_governor *g, uint32_t *close)
@@ -100,6 +114,30 @@ static uint32_t measure(const ig_governor *g, uint32_t *close)
     return *close ? (uint32_t)(regular / *close) : mean;
 }
 
+void ig_governor_forgive(ig_governor *g)
+{
+    g->strikes = g->slow = g->doubt = 0;
+}
+
+static uint32_t newest(const ig_governor *g, uint32_t count)
+{
+    uint64_t sum = 0;
+    for (uint32_t i = 1; i <= count; i++)
+        sum += g->interval[(g->head + IG_WINDOW - i) % IG_WINDOW];
+    return (uint32_t)(sum / count);
+}
+
+static int costs(const ig_governor *g, ig_display display, uint32_t us)
+{
+    return (uint64_t)us * 100u > (uint64_t)g->alone_us * (100u + (display.vrr ? COST_VRR : COST_FIXED));
+}
+
+static int costs_now(const ig_governor *g, ig_display display)
+{
+    uint32_t count = g->ran < IG_WINDOW ? g->ran : IG_WINDOW;
+    return count >= SETTLE_FRAMES && costs(g, display, newest(g, count));
+}
+
 static void stop(ig_governor *g)
 {
     g->active = g->differs = 0;
@@ -109,18 +147,94 @@ static void stop(ig_governor *g)
 int ig_governor_steady(const ig_governor *g)
 {
     uint32_t close;
-    return g->filled >= IG_WINDOW && measure(g, &close) && close >= CLOSE_START;
+    return !g->probing && g->filled >= IG_WINDOW && measure(g, &close) && close >= CLOSE_START;
+}
+
+static int was_faster(const ig_governor *g)
+{
+    return (uint64_t)g->best_us * 14u < (uint64_t)g->base_us * 10u;
+}
+
+static void start(ig_governor *g, uint64_t now_us, ig_plan plan)
+{
+    uint64_t first = was_faster(g) ? PROBE_FIRST_US : 2u * PROBE_FIRST_US;
+    g->active = 1;
+    g->plan = plan;
+    g->probe_wait = !g->probe_wait ? first : g->probe_wait >= PROBE_LAST_US ? PROBE_LAST_US : g->probe_wait * 2;
+    g->probe_at = now_us + g->probe_wait;
+    g->block_us = g->block = g->slow_blocks = 0;
+}
+
+static void doubt(ig_governor *g)
+{
+    stop(g);
+    g->doubt = 1;
+    g->filled = 0;
+}
+
+static int slowed(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display)
+{
+    g->block_us += interval_us;
+    if (++g->block < BLOCK)
+        return 0;
+    uint32_t mean = g->block_us / BLOCK;
+    g->block_us = g->block = 0;
+    g->slow_blocks = now_us >= g->trust_until && costs(g, display, mean) ? g->slow_blocks + 1 : 0;
+    g->alone_us = mean < g->alone_us ? mean : g->alone_us;
+    return g->slow_blocks >= SLOW_BLOCKS;
+}
+
+static void judge(ig_governor *g, uint64_t now_us, ig_display display)
+{
+    uint32_t mean = newest(g, IG_WINDOW - SETTLE_FRAMES), was = g->alone_us;
+    g->doubt = 0;
+    if ((uint64_t)mean * 100u > (uint64_t)was * (100u + (display.vrr ? COST_VRR : COST_FIXED) / 2u)) {
+        g->trust_until = now_us + TRUST_US;
+        return;
+    }
+    g->strikes = g->ran <= SOON ? g->strikes + 1 : 1;
+    g->slow = g->strikes >= STRIKES_MAX;
+}
+
+static int held_back(const ig_governor *g, ig_display display)
+{
+    return !display.vrr && (uint64_t)g->own_us * 100u < (uint64_t)g->base_us * 97u;
+}
+
+static void probe(ig_governor *g, uint64_t now_us, uint32_t interval_us)
+{
+    if (--g->probing < PROBE_COUNTED)
+        g->probe_us += interval_us;
+    if (g->probing)
+        return;
+    uint64_t took = g->probe_us * 10ull, same = (uint64_t)g->base_us * PROBE_COUNTED;
+    if (took >= same * 9u && took <= same * 11u)
+        start(g, now_us, g->kept);
+    else
+        g->filled = 0;
 }
 
 ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display, uint32_t target_fps, uint32_t capacity)
 {
     g->interval[g->head] = interval_us;
     g->head = (g->head + 1) % IG_WINDOW;
+    if (g->probing) {
+        probe(g, now_us, interval_us);
+        return g->plan;
+    }
     if (g->filled < IG_WINDOW && ++g->filled < IG_WINDOW)
         return g->plan;
+    if (g->doubt)
+        judge(g, now_us, display);
+    if (g->slow)
+        return g->plan;
+    g->ran += g->active;
     uint32_t close, mean = measure(g, &close);
     if (close < (g->active ? CLOSE_KEEP : CLOSE_START)) {
-        stop(g);
+        if (g->active && costs_now(g, display))
+            doubt(g);
+        else
+            stop(g);
         return g->plan;
     }
     ig_plan next = ig_plan_for(display, mean, target_fps, capacity);
@@ -130,11 +244,12 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
             g->probe_wait = 0;
         }
         if (next.added) {
-            g->active = 1;
-            g->plan = next;
+            if ((uint64_t)mean * 100u > g->base_us * 103ull || mean * 103ull < (uint64_t)g->base_us * 100u)
+                g->probe_wait = 0;
             g->base_us = mean;
-            g->probe_wait = !g->probe_wait ? PROBE_FIRST_US : g->probe_wait >= PROBE_LAST_US ? PROBE_LAST_US : g->probe_wait * 2;
-            g->probe_at = now_us + g->probe_wait;
+            g->alone_us = newest(g, IG_WINDOW - SETTLE_FRAMES);
+            g->ran = 0;
+            start(g, now_us, next);
         } else {
             g->probe_wait = 0;
         }
@@ -145,22 +260,23 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
         g->plan.gap_us = next.gap_us;
         g->base_us = mean;
     } else if (++g->differs >= DIFFERS_MAX) {
-        stop(g);
+        if (costs_now(g, display))
+            doubt(g);
+        else
+            stop(g);
         return g->plan;
     }
-    if (now_us >= g->probe_at && (uint64_t)g->best_us * 14u < (uint64_t)g->base_us * 10u) {
+    if (slowed(g, now_us, interval_us, display)) {
+        doubt(g);
+        return g->plan;
+    }
+    if (now_us >= g->probe_at && held_back(g, display)) {
+        g->kept = g->plan;
+        g->probing = PROBE_FRAMES;
+        g->probe_us = 0;
         stop(g);
-        g->filled = 0;
     }
     return g->plan;
-}
-
-uint32_t ig_governor_rest_rate(const ig_governor *g, ig_display display)
-{
-    uint32_t n = vblanks_of(display, g->base_us);
-    if (display.vrr || !n || n > IG_HOLD_FLIPS_MAX || (uint64_t)g->best_us * 14u < (uint64_t)g->base_us * 10u)
-        return 0;
-    return n - 1;
 }
 
 int ig_pacer_give(ig_pacer *p, const ig_job *job)

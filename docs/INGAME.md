@@ -148,6 +148,9 @@ The last three are optional: many games do not import them.
 A game that flips with `sceVideoOutSubmitFlip`, or from another module than `eboot.bin`, is left alone. PS4 games are not
 supported.
 
+From firmware 14.00 on, the module is not loaded into any game: the kernel positions it needs are not confirmed there. The web
+interface says so, and nothing of the game is read or changed. Up to 13.60 nothing is different.
+
 ## Memory
 
 The module and the HUD live in flexible memory when the game has some to spare. Many games size their direct memory to the last
@@ -176,7 +179,8 @@ It also stops for good when the marker does not move for 3 seconds, when the com
 when less than 64 MB of game memory would be left.
 
 The pass is added only when it fits together with 256 words for the flip and what the game itself keeps free. Otherwise that
-picture goes out without the HUD and is counted. After 60 such pictures in a row it stops. The module takes its memory when it
+picture goes out without the HUD and is counted. After 60 such pictures in a row it stops. When only the added pictures do not
+fit, that picture still gets the HUD and the menu. The module takes its memory when it
 is first switched on, not before.
 
 ## Menu and controller
@@ -288,8 +292,10 @@ file. The module checks it again. There is no scaling: a game that shows 3840 ×
 
 ### Memory and buffers
 
-Everything is taken once, at the game's first `sceVideoOutRegisterBuffers2`, all or nothing, with 64 MB left to the game and 24 MB to the menu.
-The switch must be on before the game starts. The module's buffers go behind the game's in the same call. If the system refuses
+Everything is taken at the game's `sceVideoOutRegisterBuffers2`, all or nothing, with 64 MB left to the game and 24 MB to the menu.
+A game that registers another picture size later, such as 1080p for its logos and then 4K, gets memory for the new size at that
+call. The old memory goes back once the graphics chip is done with it and 16 pictures were shown. Memory that was refused as
+picture buffers goes back as well. The switch must be on before the game registers its buffers. The module's buffers go behind the game's in the same call. If the system refuses
 that, the game's own call goes through unchanged.
 
 A game with N buffers needs N sets of added pictures: when it draws again into a buffer, the added picture of N - 1 frames
@@ -316,7 +322,12 @@ game's own flip argument.
 | Fixed 60 or 120 Hz | In the command buffer. `sceVideoOutSetFlipRate` holds each for an equal number of refreshes |
 | VRR | The first in the command buffer, the others from a thread with `sceVideoOutSubmitFlip`, evenly spaced |
 
-VRR is assumed when the output is set to 119.88 Hz but the refresh counter does not run at 120.
+VRR is assumed when the output is set to 119.88 Hz but the refresh counter does not run at 120. With VRR the counter follows the
+pictures, so a counter at 120 proves a fixed screen only while clearly fewer pictures are shown.
+
+With VRR the first picture of a frame, which the graphics chip flips, is the one the game's flip counter follows. A picture from
+the thread is counted as an added one, and only after the console took it. A dropped one is never counted, so a game that waits
+for its flips cannot wait for the thread.
 
 The game's rate is measured over 32 pictures and must be steady. Only whole multiples are used:
 
@@ -327,14 +338,31 @@ The game's rate is measured over 32 pictures and must be steady. Only whole mult
 | 45 fps | - | - | 90 |
 | 60 fps | - | 120 | 120 |
 
-The game's own flip rate cannot be read. When generation stops, the module sets the rate that fits the game's measured pace. If
-the game was seen running faster before, it stops for about a second now and then to see whether the game could.
+The target 60 has room for two added pictures, so a game at 20 fps reaches it too. With too little memory there is one.
+
+The game's own flip rate cannot be read, only seen when the game sets it. When generation stops, the module sets the rate the
+game asked for last. If the game never asked while the module was there, there is no limit: a limit that was made up would keep a
+game at 30 for good. A game that set its limit before it registered its buffers loses it that way until it sets it again.
+
+While pictures are added at a fixed refresh rate, the game cannot run faster than its share of the refreshes. So the module stops
+for 12 pictures now and then, first after 10 or 20 seconds, then after twice the time, at most every 160 seconds. If the game
+gets faster, it is measured again. It does not do that when the limit the game asked for explains its pace. When the game asks
+for another rate, it is measured again at once.
+
+### When the graphics chip has too little time
+
+The game's pace just before the start is kept. When the game is more than 3 % slower than that (20 % with VRR) for about six seconds, or
+when it gets too uneven, generation stops and the game is measured alone. If it is as fast as before again, generation was the
+reason. After three times, each within 1,800 pictures of the start, it stays off and the reason is shown. Another model or target,
+the switch, or new picture buffers start a new try. If the game stays slow alone, it was the game: generation goes on, and that check rests
+for a minute.
 
 ### When it stops
 
 The game's flips go on without added pictures from the next picture on: switched off, unsteady rate, a pause of more than a
 second, PS5-Tools gone for ten seconds, four frames waiting for the graphics chip, no room in the command buffer,
-another picture size. When the marker does not move for 3 seconds, the whole module stops for good.
+another picture size. When there is often no room in the command buffer, fewer pictures are added, and in the end none; the HUD
+and the menu stay. When the marker does not move for 3 seconds, the whole module stops for good.
 
 There is no detection of scene cuts: the one picture between two scenes is a mix of both.
 
@@ -347,7 +375,9 @@ There is no detection of scene cuts: the one picture between two scenes is a mix
 - Games that register a second set of buffers behind the first: the module's indexes are in the way and the game's call fails
 - Games that read the index on the screen and use it for their own list
 - Whether the refresh counter behaves as assumed with VRR, and the order of flips from the thread
-- What a game does when its flip rate changes
+- What a game does when its flip rate changes, above all one that set its own limit before it registered its buffers
+- Whether the pictures from the thread are even with VRR, and how often one is dropped
+- Whether an end by a crash can be told from an end by the user. Only an end within 15 seconds is learned from
 
 It cannot work in games that flip with `sceVideoOutSubmitFlip` or from another module than `eboot.bin`, that use compressed
 picture buffers, or that keep more than eight buffers.
