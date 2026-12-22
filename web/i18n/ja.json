@@ -449,6 +449,7 @@
   "ingame.why_no_pad": "ゲームのコントローラー入力方法に対応していません",
   "ingame.why_symbols": "システム関数が見つかりません ({detail})",
   "ingame.why_access": "本体に拒否されました ({detail})",
+  "ingame.why_firmware": "ファームウェア {detail} にはまだ対応していません",
   "ingame.fg": "フレーム生成",
   "ingame.fg_model": "モデル",
   "ingame.fg_target": "目標",

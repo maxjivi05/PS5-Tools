@@ -449,6 +449,7 @@
   "ingame.why_no_pad": "das Spiel liest den Controller anders aus",
   "ingame.why_symbols": "eine Systemfunktion fehlt ({detail})",
   "ingame.why_access": "die Konsole hat es nicht zugelassen ({detail})",
+  "ingame.why_firmware": "Firmware {detail} wird noch nicht unterstützt",
   "ingame.fg": "Zwischenbilder",
   "ingame.fg_model": "Modell",
   "ingame.fg_target": "Ziel",

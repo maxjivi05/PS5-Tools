@@ -449,6 +449,7 @@
   "ingame.why_no_pad": "le jeu lit la manette autrement",
   "ingame.why_symbols": "fonction système introuvable ({detail})",
   "ingame.why_access": "la console ne l’a pas permis ({detail})",
+  "ingame.why_firmware": "le firmware {detail} n’est pas encore pris en charge",
   "ingame.fg": "Génération d’images",
   "ingame.fg_model": "Modèle",
   "ingame.fg_target": "Cible",

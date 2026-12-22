@@ -449,6 +449,7 @@
   "ingame.why_no_pad": "the game reads the controller another way",
   "ingame.why_symbols": "a system function was not found ({detail})",
   "ingame.why_access": "the console did not allow it ({detail})",
+  "ingame.why_firmware": "firmware {detail} is not supported yet",
   "ingame.fg": "Frame generation",
   "ingame.fg_model": "Model",
   "ingame.fg_target": "Target",

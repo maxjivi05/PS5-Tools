@@ -449,6 +449,7 @@
   "ingame.why_no_pad": "el juego lee el mando de otra forma",
   "ingame.why_symbols": "falta una función del sistema ({detail})",
   "ingame.why_access": "la consola no lo permitió ({detail})",
+  "ingame.why_firmware": "el firmware {detail} aún no es compatible",
   "ingame.fg": "Generación de fotogramas",
   "ingame.fg_model": "Modelo",
   "ingame.fg_target": "Objetivo",
