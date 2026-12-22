@@ -83,6 +83,8 @@ static struct {
     uint64_t zeroed;
     uint32_t on;
     uint32_t hold;
+    int32_t asked_handle;
+    uint32_t asked_hold;
     uint32_t lost;
     uint32_t times;
     uint32_t shown_x10;
@@ -177,7 +179,7 @@ static int reserve(const ig_inbox *in, const ig_surface *s)
         return -1;
     }
     o = o ? o : &empty;
-    if (!f.more.unmap || !f.more.flip_status || !f.more.vblank_status || !f.more.set_flip_rate) {
+    if (!f.more.unmap || !f.more.flip_status || !f.more.vblank_status || !f.calls.flip_rate) {
         set(IG_FG_REFUSED, IG_FG_FUNCTIONS);
         return -1;
     }
@@ -265,8 +267,22 @@ void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
 static void set_rate(uint32_t hold)
 {
     if (hold != f.hold)
-        ((rate_fn)f.more.set_flip_rate)((int32_t)f.handle, (int32_t)hold - 1);
+        ((rate_fn)f.calls.flip_rate)((int32_t)f.handle, (int32_t)hold - 1);
     f.hold = hold;
+}
+
+int32_t ig_fg_rate(int32_t handle, int32_t rate)
+{
+    f.asked_handle = handle;
+    f.asked_hold = (uint32_t)rate + 1;
+    return f.on && handle == (int32_t)f.handle ? (int32_t)f.hold - 1 : rate;
+}
+
+static uint32_t rest_hold(void)
+{
+    if (f.asked_hold && f.asked_handle == (int32_t)f.handle)
+        return f.asked_hold;
+    return ig_governor_rest_rate(&f.governor, f.vblanks.seen) + 1;
 }
 
 void ig_fg_stop(void)
@@ -277,7 +293,7 @@ void ig_fg_stop(void)
     f.times = 1;
     ig_pacer_forget(&f.pacer);
     ig_graph_restart(&f.graph);
-    set_rate(ig_governor_rest_rate(&f.governor, f.vblanks.seen) + 1);
+    set_rate(rest_hold());
     f.hold = 0;
     if (f.state == IG_FG_ON)
         set(IG_FG_WAITING, IG_FG_NONE);

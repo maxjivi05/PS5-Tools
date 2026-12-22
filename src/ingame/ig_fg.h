@@ -35,6 +35,7 @@ int ig_fg_pass_on(const ig_fg_frame *frame, uint32_t index, uint32_t issued, uin
 void ig_fg_unsent(void);
 void ig_fg_pause(void);
 void ig_fg_stop(void);
+int32_t ig_fg_rate(int32_t handle, int32_t rate);
 void ig_fg_report(ig_outbox *out);
 uint32_t ig_fg_shown_x10(void);
 uint64_t ig_fg_pace(uint64_t now);

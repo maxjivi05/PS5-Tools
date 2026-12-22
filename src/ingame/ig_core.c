@@ -50,6 +50,7 @@ typedef struct {
 typedef uint64_t (*flip_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef uint64_t (*register_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef int32_t (*pad_read_fn)(int32_t, void *, int32_t);
+typedef int32_t (*rate_fn)(int32_t, int32_t);
 typedef int32_t (*pad_state_fn)(int32_t, void *);
 typedef uint32_t *(*nop_fn)(void *, uint32_t);
 typedef int32_t (*alloc_fn)(int64_t, int64_t, uint64_t, uint64_t, int32_t, int64_t *);
@@ -578,6 +579,11 @@ int32_t ig_hook_pad_read(int32_t handle, void *data, int32_t count)
     if (got > 0 && got <= count && data)
         on_pads(handle, data, got);
     return got;
+}
+
+int32_t ig_hook_flip_rate(int32_t handle, int32_t rate)
+{
+    return ((rate_fn)ig_block.calls.flip_rate)(handle, ig_fg_rate(handle, rate));
 }
 
 int32_t ig_hook_pad_state(int32_t handle, void *data)

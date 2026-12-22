@@ -132,7 +132,6 @@ typedef struct {
     uint64_t flip_status;
     uint64_t vblank_status;
     uint64_t resolution_status;
-    uint64_t set_flip_rate;
     uint64_t submit_flip;
     uint64_t thread_create;
     uint64_t sleep_us;
@@ -198,6 +197,7 @@ typedef struct {
     uint64_t release_direct;
     uint64_t avail_direct;
     uint64_t direct_size;
+    uint64_t flip_rate;
 } ig_calls;
 
 typedef struct {

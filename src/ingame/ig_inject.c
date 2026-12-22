@@ -20,7 +20,6 @@
 #define PASS_US 10000000
 #define ARMED_US 30000000
 #define UNREAD 0xa5
-#define NO_CALL ((size_t)-1)
 #define NO_OFFSET ((size_t)-1)
 
 typedef struct {
@@ -36,7 +35,7 @@ static const import g_imports[] = {
     [IG_HOOK_REGISTER] = {"libSceVideoOut.sprx", "sceVideoOutRegisterBuffers2", offsetof(ig_calls, register_buffers), offsetof(ig_head, register_at), 0},
     [IG_HOOK_PAD_READ] = {"libScePad.sprx", "scePadRead", offsetof(ig_calls, pad_read), offsetof(ig_head, pad_read_at), 0},
     [IG_HOOK_PAD_STATE] = {"libScePad.sprx", "scePadReadState", offsetof(ig_calls, pad_state), offsetof(ig_head, pad_state_at), 0},
-    [IG_HOOK_FLIP_RATE] = {"libSceVideoOut.sprx", "sceVideoOutSetFlipRate", NO_CALL, offsetof(ig_head, flip_rate_at), 1},
+    [IG_HOOK_FLIP_RATE] = {"libSceVideoOut.sprx", "sceVideoOutSetFlipRate", offsetof(ig_calls, flip_rate), offsetof(ig_head, flip_rate_at), 1},
     {"libSceAgc.sprx", "sceAgcCbNop", offsetof(ig_calls, cb_nop), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelAllocateDirectMemory", offsetof(ig_calls, alloc_direct), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelMapDirectMemory", offsetof(ig_calls, map_direct), NO_OFFSET, 0},
@@ -129,8 +128,7 @@ static int find_symbols(work *w)
             refuse(w, IG_INJECT_LATER, IG_WHY_SYMBOLS, g_imports[i].name);
             return -1;
         }
-        if (g_imports[i].call_at != NO_CALL)
-            memcpy((uint8_t *)&w->load->calls + g_imports[i].call_at, &at, sizeof(at));
+        memcpy((uint8_t *)&w->load->calls + g_imports[i].call_at, &at, sizeof(at));
         if (i < IG_HOOKS)
             w->load->hooks[i].from = hook_at(w, (int)i) ? at : 0;
     }

@@ -115,7 +115,6 @@ static const struct {
     {"libSceVideoOut.sprx", "sceVideoOutGetFlipStatus", offsetof(ig_fg_calls, flip_status)},
     {"libSceVideoOut.sprx", "sceVideoOutGetVblankStatus", offsetof(ig_fg_calls, vblank_status)},
     {"libSceVideoOut.sprx", "sceVideoOutGetResolutionStatus", offsetof(ig_fg_calls, resolution_status)},
-    {"libSceVideoOut.sprx", "sceVideoOutSetFlipRate", offsetof(ig_fg_calls, set_flip_rate)},
     {"libSceVideoOut.sprx", "sceVideoOutSubmitFlip", offsetof(ig_fg_calls, submit_flip)},
     {"libkernel.sprx", "scePthreadCreate", offsetof(ig_fg_calls, thread_create)},
     {"libkernel.sprx", "sceKernelUsleep", offsetof(ig_fg_calls, sleep_us)},

@@ -598,6 +598,7 @@ static void game_start(void)
         .release_direct = (uint64_t)(uintptr_t)fake_release,
         .avail_direct = (uint64_t)(uintptr_t)fake_avail,
         .direct_size = (uint64_t)(uintptr_t)fake_size,
+        .flip_rate = (uint64_t)(uintptr_t)fake_set_rate,
     };
     inbox(1, 1, &s);
 }
@@ -1246,7 +1247,6 @@ static void fg_start(uint32_t hz, uint32_t code, uint32_t target, uint32_t stage
         .flip_status = (uint64_t)(uintptr_t)fake_flip_status,
         .vblank_status = (uint64_t)(uintptr_t)fake_vblank_status,
         .resolution_status = (uint64_t)(uintptr_t)fake_resolution_status,
-        .set_flip_rate = (uint64_t)(uintptr_t)fake_set_rate,
         .submit_flip = (uint64_t)(uintptr_t)fake_submit,
         .thread_create = (uint64_t)(uintptr_t)fake_thread,
         .sleep_us = (uint64_t)(uintptr_t)fake_sleep,
@@ -1358,6 +1358,30 @@ static void case_double(void)
     inbox(1, 4, &s);
     play_frames(60, 33333);
     CHECK(game.logged == 2 && game.allocs == 3);
+}
+
+static void case_limit(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 1);
+    CHECK(game_register() == 0);
+    play_frames(100, 33333);
+    CHECK(ig_block.outbox.fg_state == IG_FG_ON && tv.rate == 0);
+    for (int i = 0; i < 80; i++) {
+        CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 0);
+        play_frame(33333);
+        CHECK(game.logged == 2);
+    }
+    CHECK(ig_block.outbox.fg_times == 2 && ig_block.outbox.shown_x10 > 570 && ig_block.outbox.shown_x10 < 630);
+    ig_hook_flip_rate(3, 2);
+    CHECK(tv.rate == 0);
+    ig_settings s = ig_block.outbox.settings;
+    s.fg = 0;
+    inbox(1, 3, &s);
+    play_frame(33333);
+    CHECK(game.logged == 1 && tv.rate == 2);
+    CHECK(ig_hook_flip_rate(3, 1) == 0 && tv.rate == 1);
 }
 
 static void case_rates(void)
@@ -1487,7 +1511,7 @@ static void case_fg_late(void)
 static void case_fg_functions(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
-    g_inbox.calls.set_flip_rate = 0;
+    g_inbox.calls.vblank_status = 0;
     ig_settings s = ig_block.inbox.settings;
     inbox(1, 2, &s);
     CHECK(game_register() == 0 && game.registered == 3);
@@ -1634,6 +1658,7 @@ int main(void)
     in_child(case_memory);
     in_child(case_late);
     in_child(case_double);
+    in_child(case_limit);
     in_child(case_rates);
     in_child(case_vrr);
     in_child(case_two_buffers);
