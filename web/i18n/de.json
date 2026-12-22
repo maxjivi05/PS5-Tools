@@ -465,6 +465,7 @@
   "ingame.fg_why_display": "die Bildwiederholrate des Bildschirms passt nicht",
   "ingame.fg_why_flips": "die Konsole hat die zusätzlichen Bilder abgelehnt",
   "ingame.fg_why_commands": "das Spiel lässt in seinen Grafikbefehlen keinen Platz dafür",
+  "ingame.fg_why_slow": "sie brauchen zu viel Grafikleistung, das Spiel selbst wurde langsamer. Schalte sie aus und wieder ein, um es erneut zu versuchen",
   "nav.home": "Start",
   "nav.more": "Mehr",
   "nav.payloads": "Payloads",

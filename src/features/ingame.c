@@ -114,7 +114,7 @@ static const char *const g_fg_whys[IG_FG_WHY_COUNT] = {
     [IG_FG_NEXT_START] = "ingame.fg_why_next_start", [IG_FG_NO_PACK] = "ingame.fg_why_no_pack",     [IG_FG_BAD_PACK] = "ingame.fg_why_bad_pack",
     [IG_FG_MEMORY] = "ingame.fg_why_memory",         [IG_FG_BUFFERS] = "ingame.fg_why_buffers",     [IG_FG_FUNCTIONS] = "ingame.fg_why_functions",
     [IG_FG_DISPLAY] = "ingame.fg_why_display",       [IG_FG_FLIPS] = "ingame.fg_why_flips",
-    [IG_FG_COMMANDS] = "ingame.fg_why_commands",
+    [IG_FG_COMMANDS] = "ingame.fg_why_commands",     [IG_FG_SLOW] = "ingame.fg_why_slow",
 };
 static const struct {
     const char *library;

@@ -12,6 +12,14 @@
 #define PROBE_LAST_US 160000000u
 #define PROBE_FRAMES 12u
 #define PROBE_COUNTED 6u
+#define BLOCK 96u
+#define SLOW_BLOCKS 2u
+#define SETTLE_FRAMES 8u
+#define SOON 1800u
+#define STRIKES_MAX 3u
+#define TRUST_US 60000000u
+#define COST_FIXED 3u
+#define COST_VRR 20u
 #define POLL_US 250u
 #define IDLE_US 1000u
 #define MARK_WAIT_US 250000u
@@ -86,7 +94,7 @@ ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, u
 
 void ig_governor_reset(ig_governor *g)
 {
-    *g = (ig_governor){.best_us = g->best_us, .own_us = g->own_us};
+    *g = (ig_governor){.best_us = g->best_us, .own_us = g->own_us, .strikes = g->strikes, .slow = g->slow};
 }
 
 static uint32_t measure(const ig_governor *g, uint32_t *close)
@@ -104,6 +112,30 @@ static uint32_t measure(const ig_governor *g, uint32_t *close)
         ++*close;
     }
     return *close ? (uint32_t)(regular / *close) : mean;
+}
+
+void ig_governor_forgive(ig_governor *g)
+{
+    g->strikes = g->slow = g->doubt = 0;
+}
+
+static uint32_t newest(const ig_governor *g, uint32_t count)
+{
+    uint64_t sum = 0;
+    for (uint32_t i = 1; i <= count; i++)
+        sum += g->interval[(g->head + IG_WINDOW - i) % IG_WINDOW];
+    return (uint32_t)(sum / count);
+}
+
+static int costs(const ig_governor *g, ig_display display, uint32_t us)
+{
+    return (uint64_t)us * 100u > (uint64_t)g->alone_us * (100u + (display.vrr ? COST_VRR : COST_FIXED));
+}
+
+static int costs_now(const ig_governor *g, ig_display display)
+{
+    uint32_t count = g->ran < IG_WINDOW ? g->ran : IG_WINDOW;
+    return count >= SETTLE_FRAMES && costs(g, display, newest(g, count));
 }
 
 static void stop(ig_governor *g)
@@ -130,6 +162,38 @@ static void start(ig_governor *g, uint64_t now_us, ig_plan plan)
     g->plan = plan;
     g->probe_wait = !g->probe_wait ? first : g->probe_wait >= PROBE_LAST_US ? PROBE_LAST_US : g->probe_wait * 2;
     g->probe_at = now_us + g->probe_wait;
+    g->block_us = g->block = g->slow_blocks = 0;
+}
+
+static void doubt(ig_governor *g)
+{
+    stop(g);
+    g->doubt = 1;
+    g->filled = 0;
+}
+
+static int slowed(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display)
+{
+    g->block_us += interval_us;
+    if (++g->block < BLOCK)
+        return 0;
+    uint32_t mean = g->block_us / BLOCK;
+    g->block_us = g->block = 0;
+    g->slow_blocks = now_us >= g->trust_until && costs(g, display, mean) ? g->slow_blocks + 1 : 0;
+    g->alone_us = mean < g->alone_us ? mean : g->alone_us;
+    return g->slow_blocks >= SLOW_BLOCKS;
+}
+
+static void judge(ig_governor *g, uint64_t now_us, ig_display display)
+{
+    uint32_t mean = newest(g, IG_WINDOW - SETTLE_FRAMES), was = g->alone_us;
+    g->doubt = 0;
+    if ((uint64_t)mean * 100u > (uint64_t)was * (100u + (display.vrr ? COST_VRR : COST_FIXED) / 2u)) {
+        g->trust_until = now_us + TRUST_US;
+        return;
+    }
+    g->strikes = g->ran <= SOON ? g->strikes + 1 : 1;
+    g->slow = g->strikes >= STRIKES_MAX;
 }
 
 static int held_back(const ig_governor *g, ig_display display)
@@ -160,9 +224,17 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
     }
     if (g->filled < IG_WINDOW && ++g->filled < IG_WINDOW)
         return g->plan;
+    if (g->doubt)
+        judge(g, now_us, display);
+    if (g->slow)
+        return g->plan;
+    g->ran += g->active;
     uint32_t close, mean = measure(g, &close);
     if (close < (g->active ? CLOSE_KEEP : CLOSE_START)) {
-        stop(g);
+        if (g->active && costs_now(g, display))
+            doubt(g);
+        else
+            stop(g);
         return g->plan;
     }
     ig_plan next = ig_plan_for(display, mean, target_fps, capacity);
@@ -172,7 +244,11 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
             g->probe_wait = 0;
         }
         if (next.added) {
+            if ((uint64_t)mean * 100u > g->base_us * 103ull || mean * 103ull < (uint64_t)g->base_us * 100u)
+                g->probe_wait = 0;
             g->base_us = mean;
+            g->alone_us = newest(g, IG_WINDOW - SETTLE_FRAMES);
+            g->ran = 0;
             start(g, now_us, next);
         } else {
             g->probe_wait = 0;
@@ -184,7 +260,14 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
         g->plan.gap_us = next.gap_us;
         g->base_us = mean;
     } else if (++g->differs >= DIFFERS_MAX) {
-        stop(g);
+        if (costs_now(g, display))
+            doubt(g);
+        else
+            stop(g);
+        return g->plan;
+    }
+    if (slowed(g, now_us, interval_us, display)) {
+        doubt(g);
         return g->plan;
     }
     if (now_us >= g->probe_at && held_back(g, display)) {

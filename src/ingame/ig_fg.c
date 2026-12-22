@@ -100,6 +100,8 @@ static struct {
     uint32_t no_room;
     uint32_t most;
     uint32_t planned;
+    uint32_t tried_model;
+    uint32_t tried_target;
     uint32_t times;
     uint32_t shown_x10;
     uint64_t look_at;
@@ -293,6 +295,7 @@ static void try_again(void)
 {
     f.most = IG_ADDED_MAX;
     f.no_room = 0;
+    ig_governor_forgive(&f.governor);
 }
 
 void ig_fg_registered(uint64_t handle, const ig_surface *s, int expanded)
@@ -716,8 +719,12 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
             set(IG_FG_REFUSED, IG_FG_NEXT_START);
         return 0;
     }
-    if (f.state == IG_FG_OFF) {
+    if (in->settings->fg_model != f.tried_model || in->settings->fg_target != f.tried_target || f.state == IG_FG_OFF) {
         try_again();
+        f.tried_model = in->settings->fg_model;
+        f.tried_target = in->settings->fg_target;
+    }
+    if (f.state == IG_FG_OFF) {
         set(IG_FG_WAITING, IG_FG_NONE);
         f.pack = f.pack == PACK_BAD ? PACK_NONE : f.pack;
     }
@@ -740,7 +747,9 @@ int ig_fg_begin(const ig_fg_input *in, ig_fg_frame *out)
     ig_plan plan = ig_governor_step(&f.governor, in->now_us, in->interval_us, display, target_fps(in->settings), ready ? most : 0);
     if (!ready || !plan.added) {
         ig_fg_stop();
-        if (ready && display.hz && ig_governor_steady(&f.governor))
+        if (ready && f.governor.slow)
+            set(IG_FG_REFUSED, IG_FG_SLOW);
+        else if (ready && display.hz && ig_governor_steady(&f.governor))
             set(IG_FG_WAITING, IG_FG_DISPLAY);
         return 0;
     }

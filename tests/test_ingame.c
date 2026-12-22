@@ -1187,6 +1187,64 @@ static void test_governor(void)
     CHECK(!v.seen.hz);
 }
 
+typedef struct {
+    uint32_t on;
+    uint32_t switches;
+    uint32_t late_switches;
+    uint32_t frames;
+    uint32_t slow;
+    double fps;
+} load_result;
+
+static load_result under_load(double game_us, double added_us, double heavy_us, uint32_t heavy_every_s)
+{
+    ig_governor g = {.own_us = 33333};
+    ig_display tv60 = {60, 0};
+    ig_plan p = {0, 0, 0};
+    load_result r = {0};
+    double done = 0, shown = 0;
+    uint32_t last = 0;
+    while (shown < 180e6) {
+        int heavy = heavy_every_s && (uint32_t)(shown / 1e6) % (2 * heavy_every_s) >= heavy_every_s;
+        double begin = done > shown - 33333 ? done : shown - 33333;
+        done = begin + game_us + (heavy ? heavy_us : 0) + (p.added ? added_us : 0);
+        double at = (double)(uint64_t)(done / 16667.0 + 0.9999) * 16667.0;
+        at = at < shown + 33333 ? shown + 33334 : at;
+        p = ig_governor_step(&g, (uint64_t)at, (uint32_t)(at - shown), tv60, 0, 1);
+        shown = at;
+        if (p.added != last) {
+            r.switches++;
+            r.late_switches += shown > 60e6;
+        }
+        last = p.added;
+        if (shown > 60e6) {
+            r.frames++;
+            r.on += p.added;
+        }
+    }
+    r.slow = g.slow;
+    r.fps = r.frames / 120.0;
+    return r;
+}
+
+static void test_load(void)
+{
+    load_result r = under_load(28000, 3000, 0, 0);
+    CHECK(r.switches == 1 && !r.slow && r.on == r.frames && r.fps > 29.9);
+    static const double tight[][2] = {{30000, 5000}, {30000, 8000}, {31000, 3500}, {31000, 5000}, {32000, 2500}, {32000, 5000}, {32000, 8000}, {29000, 20000}};
+    for (size_t i = 0; i < sizeof(tight) / sizeof(tight[0]); i++) {
+        r = under_load(tight[i][0], tight[i][1], 0, 0);
+        CHECK(r.slow && !r.on && !r.late_switches && r.switches <= 6 && r.fps > 29.9);
+    }
+    r = under_load(30000, 1000, 6000, 10);
+    CHECK(!r.slow && r.switches < 40);
+    ig_governor g = {.slow = 1, .strikes = 3};
+    ig_governor_reset(&g);
+    CHECK(g.slow);
+    ig_governor_forgive(&g);
+    CHECK(!g.slow && !g.strikes);
+}
+
 static struct {
     uint32_t marker;
     int32_t rc;
@@ -1781,6 +1839,26 @@ static void case_fg_room(void)
     CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
 }
 
+static void case_fg_slow(void)
+{
+    fg_start(60, 3, IG_TARGET_DOUBLE, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(100, 33333);
+    CHECK(game.logged == 2);
+    for (int i = 0; i < 900; i++)
+        play_frame(game.logged == 2 && i % 2 ? 50000 : 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_SLOW && ig_block.outbox.state == IG_READY);
+    play_frame(3000000);
+    play_frames(400, 33333);
+    CHECK(game.logged == 1 && ig_block.outbox.fg_why == IG_FG_SLOW);
+    ig_settings s = ig_block.outbox.settings;
+    s.fg_model = IG_MODEL_4;
+    inbox(1, 3, &s);
+    play_frames(100, 33333);
+    CHECK(game.logged == 2 && ig_block.outbox.fg_state == IG_FG_ON);
+}
+
 static void case_fg_fewer(void)
 {
     fg_start(120, 13, IG_TARGET_120, 0);
@@ -1887,6 +1965,7 @@ int main(void)
     test_pack();
     test_plan();
     test_governor();
+    test_load();
     test_pacer();
     in_child(case_draws);
     in_child(case_menu);
@@ -1924,6 +2003,7 @@ int main(void)
     in_child(case_fg_functions);
     in_child(case_fg_breaks);
     in_child(case_fg_room);
+    in_child(case_fg_slow);
     in_child(case_fg_fewer);
     in_child(case_fg_stall);
     in_child(case_stage_buffers);
