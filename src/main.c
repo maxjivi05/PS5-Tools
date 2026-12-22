@@ -12,6 +12,7 @@
 #include "features/ingame.h"
 #include "features/awake.h"
 #include "features/lossless.h"
+#include "features/lossless_convert.h"
 #include "features/payloads.h"
 #include "features/remote.h"
 #include "features/savedata.h"
@@ -118,6 +119,7 @@ int main(int argc, char **argv)
     payloads_init();
     guard_start(boot_autoload);
     payloads_set_restart_hook(api_restart_self);
+    lossless_convert_start();
     smp_proxy_refresh();
     services_start();
     plat_boot_mark("payloads");
@@ -143,6 +145,7 @@ int main(int argc, char **argv)
     }
     int power = api_power_action();
     log_msg("shutting down");
+    lossless_convert_stop();
     guard_stop(power == 1);
     live_stop();
     ingame_stop();

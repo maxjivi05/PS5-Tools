@@ -2214,6 +2214,30 @@ static int download(const pl_source *s, const char *tmp, job *j, char *err, size
     return 0;
 }
 
+int payloads_fetch(job *j, const char *url, const char *sha, const char *dst, char *err, size_t cap)
+{
+    char tmp[PS5T_PATH_MAX], got[65];
+    pl_source *s = calloc(1, sizeof(*s));
+    if (!s) {
+        str_copy(err, cap, "error.out_of_memory");
+        return -1;
+    }
+    snprintf(tmp, sizeof(tmp), "%s.part", dst);
+    str_copy(s->type, sizeof(s->type), "url");
+    str_copy(s->latest_url, sizeof(s->latest_url), url);
+    job_progress(j, 20, "job.downloading", NULL);
+    int rc = download(s, tmp, j, err, cap);
+    free(s);
+    if (rc != 0)
+        return -1;
+    int same = sha256_file_hex(tmp, got) == 0 && strcasecmp(got, sha) == 0;
+    if (same && fs_rename(tmp, dst) == 0)
+        return 0;
+    unlink(tmp);
+    str_copy(err, cap, same ? "error.io" : "error.checksum_mismatch");
+    return -1;
+}
+
 static int is_elf(const char *path)
 {
     unsigned char m[4] = {0};
@@ -2725,6 +2749,30 @@ static int pin_for(const char *id, const char *want, const char *resolved, job *
     return strcmp(t.latest, resolved) != 0;
 }
 
+static int idle_daemon(const pl_source *s)
+{
+    int pid;
+    return is_role(s, "daemon") && s->nprocs > 0 && source_pids(s, &pid, 1) == 0;
+}
+
+static void settle_change(const pl_source *s, const char *file, job *j, sbuf *res)
+{
+    int synced = autoload_after_change(s);
+    int self = strcmp(s->id, SELF_ID) == 0;
+    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
+    int swapped = place_on_console(s, file, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
+    int live = self ? 0 : reload_live(s, j);
+    int restart = self || live < 0 || (swapped && live == 0 && !idle_daemon(s));
+    if (restart)
+        mark_restart(s->id);
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
+              self ? "self" : restart ? "console" : "", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
+              autoload_held(s->id) ? "true" : "false");
+    sb_json_str(res, placed_at);
+    sb_puts(res, ",\"console_pending\":");
+    sb_json_str(res, pending);
+}
+
 static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *res, char *err, size_t cap)
 {
     pl_source s;
@@ -2828,19 +2876,7 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     }
     store_versions(s.id, &nv, &pv, pinned);
     sweep_dir(s.id, &nv, &pv);
-    int synced = autoload_after_change(&s);
-    int self = strcmp(s.id, SELF_ID) == 0;
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    int swapped = place_on_console(&s, fin, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    int live = self ? 0 : reload_live(&s, j);
-    if (self || swapped || live < 0)
-        mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
-              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
-              autoload_held(s.id) ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, fin, j, res);
     sb_putc(res, ',');
     sb_puts(res, "\"changed\":true,\"sha256\":");
     sb_json_str(res, sha);
@@ -3122,19 +3158,7 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     }
     store_versions(s.id, &nc, &np, 1);
     sweep_dir(s.id, &nc, &np);
-    int synced = autoload_after_change(&s);
-    int self = strcmp(s.id, SELF_ID) == 0;
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    int swapped = place_on_console(&s, b, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    int live = self ? 0 : reload_live(&s, j);
-    if (self || swapped || live < 0)
-        mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
-              self ? "self" : "console", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
-              autoload_held(s.id) ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, b, j, res);
     sb_putc(res, '}');
     return 0;
 }
@@ -3312,7 +3336,7 @@ static int spawn_by_path(const char *real)
     return ok && strncmp(reply, "HTTP/1.1 200", 12) == 0 ? 0 : -1;
 }
 
-static int launch_file(const char *real, job *j, char *err, size_t cap)
+int payloads_run_file(const char *real, job *j, char *err, size_t cap)
 {
     if (spawn_by_path(real) == 0)
         return 0;
@@ -3514,18 +3538,7 @@ static void note_launch(const char *id_or_file)
     if (!id[0])
         return;
     framegen_mods_started(id);
-    pl_source s;
-    if (get_source(id, &s) == 0) {
-        services_launched(s.id, s.name);
-        return;
-    }
-    const char *b = strrchr(id_or_file, '/');
-    b = b ? b + 1 : id_or_file;
-    const char *dot = strrchr(b, '.');
-    size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
-    char name[64];
-    snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
-    services_launched(id, name);
+    services_launched();
 }
 
 int payloads_info(const char *id, payload_info *out)
@@ -4603,7 +4616,7 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
         }
         if (family)
             guard_loading(file, "autoload");
-        if (launch_file(file, j, e, sizeof(e)) != 0) {
+        if (payloads_run_file(file, j, e, sizeof(e)) != 0) {
             if (family)
                 guard_load_failed(file);
             log_msg("autoload: %s failed (%s)", virt, e);
@@ -4787,7 +4800,7 @@ static int reload_live(const pl_source *s, job *j)
         return -1;
     int stopped = 0, killed = 0;
     if (payloads_file(s->id, file, sizeof(file)) != 0 || stop_source(s, j, &stopped, &killed, e, sizeof(e)) != 0 ||
-        launch_file(file, j, e, sizeof(e)) != 0) {
+        payloads_run_file(file, j, e, sizeof(e)) != 0) {
         log_msg("payloads: %s could not be restarted (%s)", s->id, e[0] ? e : "error.io");
         return -1;
     }

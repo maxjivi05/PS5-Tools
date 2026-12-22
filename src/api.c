@@ -10,6 +10,7 @@
 #include "features/files.h"
 #include "features/framegen.h"
 #include "features/lossless.h"
+#include "features/lossless_convert.h"
 #include "features/games.h"
 #include "features/github.h"
 #include "features/guard.h"
@@ -978,6 +979,16 @@ static void h_framegen_stop(http_ctx *c)
     framegen_submit(c, framegen_stop_submit);
 }
 
+static void h_lossless_convert(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = lossless_convert_submit(json_str(o, "model", ""), (int)json_int(o, "flow", 0, 0, 100));
+    json_free(o);
+    reply_job(c, id);
+}
+
 static void h_log(http_ctx *c)
 {
     sbuf b;
@@ -1100,6 +1111,7 @@ static const http_route g_routes[] = {
     {"POST", "/api/framegen/stop", h_framegen_stop},
     {"GET", "/api/lossless", h_lossless_get},
     {"POST", "/api/lossless/import", h_lossless_import},
+    {"POST", "/api/lossless/convert", h_lossless_convert},
     {"DELETE", "/api/lossless", h_lossless_delete},
     {"GET", "/api/ingame", h_ingame},
     {"POST", "/api/ingame", h_ingame_set},

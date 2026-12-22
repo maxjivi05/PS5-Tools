@@ -205,6 +205,7 @@ test:
 	$(PYTHON) tests/e2e_tools.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_games.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_framegen.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_lossless.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_net.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_safety.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_dests.py build/host/ps5-tools
@@ -215,6 +216,7 @@ test:
 	$(PYTHON) tests/e2e_setup.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_ingame.py build/host/ps5-tools
 	$(PYTHON) tests/kernel_lock_test.py
+	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
 
 upstream-status:

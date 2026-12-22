@@ -22,12 +22,10 @@
 
 #define TRACK_MAX 96
 #define BOUND_MAX 1024
-#define LAUNCH_MAX 8
 #define KICK_MAX 16
 #define WANTED_MS 60000
 #define RESCAN_MS 15000
 #define CLOSED_RETRY_MS 60000
-#define ATTRIBUTE_MS 30000
 #define FIRST_SCAN_MS 5000
 #define PROBE_CONNECT_MS 500
 #define PROBE_BANNER_MS 300
@@ -43,17 +41,9 @@ typedef struct {
     int bound;
     int64_t seen;
     int64_t probed;
-    char owner[32];
-    char owner_name[64];
     char title[64];
     char path[64];
 } svc_port;
-
-typedef struct {
-    char id[32];
-    char name[64];
-    int64_t at;
-} svc_launch;
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
@@ -62,7 +52,6 @@ static int g_running;
 static int g_quit;
 static svc_port g_ports[TRACK_MAX];
 static int g_nports;
-static svc_launch g_launches[LAUNCH_MAX];
 static int64_t g_kicks[KICK_MAX];
 static int64_t g_wanted_until;
 static int64_t g_last_scan;
@@ -92,13 +81,9 @@ static void save_locked(void)
     int n = 0;
     for (int i = 0; i < g_nports; i++) {
         const svc_port *p = &g_ports[i];
-        if (p->state != ST_WEB && !p->owner[0])
+        if (p->state != ST_WEB && !p->title[0])
             continue;
-        sb_printf(&b, "%s{\"port\":%d,\"owner\":", n++ ? "," : "", p->port);
-        sb_json_str(&b, p->owner);
-        sb_puts(&b, ",\"owner_name\":");
-        sb_json_str(&b, p->owner_name);
-        sb_puts(&b, ",\"title\":");
+        sb_printf(&b, "%s{\"port\":%d,\"title\":", n++ ? "," : "", p->port);
         sb_json_str(&b, p->title);
         sb_puts(&b, ",\"path\":");
         sb_json_str(&b, p->path);
@@ -130,8 +115,6 @@ static void load_locked(void)
         memset(p, 0, sizeof(*p));
         p->port = (int)pv->n;
         p->state = ST_NEW;
-        str_copy_utf8(p->owner, sizeof(p->owner), json_str(it, "owner", ""));
-        str_copy_utf8(p->owner_name, sizeof(p->owner_name), json_str(it, "owner_name", ""));
         str_copy_utf8(p->title, sizeof(p->title), json_str(it, "title", ""));
         const char *wp = json_str(it, "path", "/");
         str_copy(p->path, sizeof(p->path), valid_path(wp) ? wp : "/");
@@ -420,20 +403,6 @@ static svc_port *track_locked(int port, int64_t now)
     return p;
 }
 
-static const svc_launch *sole_launch_locked(int64_t seen)
-{
-    const svc_launch *hit = NULL;
-    for (int i = 0; i < LAUNCH_MAX; i++) {
-        const svc_launch *l = &g_launches[i];
-        if (!l->id[0] || seen + 1000 < l->at || seen > l->at + ATTRIBUTE_MS)
-            continue;
-        if (hit)
-            return NULL;
-        hit = l;
-    }
-    return hit;
-}
-
 static void scan(void)
 {
     uint16_t *bound = malloc(BOUND_MAX * sizeof(*bound));
@@ -485,17 +454,9 @@ static void scan(void)
             p->probed = now_mono_ms();
             p->state = r == 1 ? ST_WEB : r == 0 ? ST_OTHER : ST_CLOSED;
             if (r == 1) {
-                const svc_launch *l = sole_launch_locked(p->seen);
-                if (l) {
-                    str_copy(p->owner, sizeof(p->owner), l->id);
-                    str_copy(p->owner_name, sizeof(p->owner_name), l->name);
-                } else if (p->title[0] && strcmp(p->title, title) != 0) {
-                    p->owner[0] = 0;
-                    p->owner_name[0] = 0;
-                }
                 str_copy(p->title, sizeof(p->title), title);
                 str_copy(p->path, sizeof(p->path), path);
-                log_msg("services: web page on port %d (%s)", p->port, p->owner_name[0] ? p->owner_name : p->title);
+                log_msg("services: web page on port %d (%s)", p->port, p->title);
                 changed = 1;
             } else if (was == ST_WEB) {
                 changed = 1;
@@ -580,19 +541,10 @@ static void kick_locked(int64_t at)
         }
 }
 
-void services_launched(const char *id, const char *name)
+void services_launched(void)
 {
-    if (!id || !id[0])
-        return;
     int64_t now = now_mono_ms();
     pthread_mutex_lock(&g_lock);
-    int slot = 0;
-    for (int i = 0; i < LAUNCH_MAX; i++)
-        if (g_launches[i].at < g_launches[slot].at)
-            slot = i;
-    str_copy(g_launches[slot].id, sizeof(g_launches[slot].id), id);
-    str_copy_utf8(g_launches[slot].name, sizeof(g_launches[slot].name), name && name[0] ? name : id);
-    g_launches[slot].at = now;
     kick_locked(now + 3000);
     kick_locked(now + 8000);
     kick_locked(now + 20000);
@@ -661,11 +613,8 @@ int services_web(svc_web *out, int max)
             dup = out[k].port == p->port;
         if (dup)
             continue;
-        if (p->owner[0])
-            str_copy(out[n].id, sizeof(out[n].id), p->owner);
-        else
-            snprintf(out[n].id, sizeof(out[n].id), "port-%d", p->port);
-        str_copy(out[n].name, sizeof(out[n].name), p->owner_name[0] ? p->owner_name : p->title);
+        snprintf(out[n].id, sizeof(out[n].id), "port-%d", p->port);
+        str_copy(out[n].name, sizeof(out[n].name), p->title[0] ? p->title : out[n].id);
         out[n].port = p->port;
         str_copy(out[n].path, sizeof(out[n].path), p->path[0] ? p->path : "/");
         out[n].available = 1;

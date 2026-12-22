@@ -63,7 +63,7 @@ App.register({
       UI.field(t("saves.keep"), keep),
       el("dl", { class: "kv" }, [
         el("dt", { text: t("saves.last_run") }), el("dd", { text: UI.when(cloud.last_run) }),
-        el("dt", { text: t("saves.next_run") }), el("dd", { text: cloud.enabled ? UI.when(cloud.next_due) : t("common.off") }),
+        el("dt", { text: t("saves.next_run") }), el("dd", { text: cloud.enabled ? UI.when(cloud.next_due, true) : t("common.off") }),
         cloud.pending ? el("dt", { text: t("saves.pending") }) : null,
         cloud.pending ? el("dd", { text: t("saves.pending_n", { n: cloud.pending }) }) : null
       ])
@@ -114,7 +114,7 @@ function userCard(u, ctx) {
       { key: "saves.restore_latest", icon: "restore", action: () => Flows.restore(u.id, tt.title, "", tt.name), disabledWhen: () => tt.running || !tt.backed_up },
       { key: "saves.versions", icon: "list", action: () => versionsDialog(u, tt.title, tt.name) }
     ];
-    const sub = [tt.title, u.homebrew ? null : (tt.ps4 ? t("saves.ps4") : t("saves.ps5")), UI.bytes(tt.size), tt.backed_up ? t("saves.backed_up_at", { when: UI.when(tt.backed_up) }) : null].filter(Boolean).join(" · ");
+    const sub = [tt.title, u.homebrew ? null : (tt.ps4 ? t("saves.ps4") : t("saves.ps5")), UI.bytes(tt.size), tt.backed_up ? t("saves.backed_up_at", { when: UI.when(tt.backed_up).replace(/^./, c => c.toLocaleLowerCase(I18N.lang)) }) : null].filter(Boolean).join(" · ");
     return UI.row(tt.name, sub, [titleStatus(tt), UI.menu(items, ctx, { small: true, squeeze: true })], { media: UI.thumb(tt.title, tt.name), key: tt.title });
   }) : UI.empty(t(u.homebrew ? "saves.no_homebrew" : "saves.no_saves"), "folder");
   return UI.card(userName(u), rows, {
@@ -165,7 +165,7 @@ async function versionsDialog(u, title, label, fixed) {
     const files = res.items.filter(i => !i.folder);
     if (!files.length) host.appendChild(UI.empty(t("saves.no_versions")));
     files.forEach(f => {
-      host.appendChild(UI.row(f.name, [UI.bytes(f.size), f.created ? new Date(f.created).toLocaleString(I18N.lang) : ""].join(" · "), UI.menu([
+      host.appendChild(UI.row(f.name, [UI.bytes(f.size), f.created ? UI.when(Date.parse(f.created) / 1000) : ""].join(" · "), UI.menu([
         { key: "saves.restore", icon: "restore", variant: "primary", action: () => Flows.restore(u.id, title, f.id, label, dest) },
         {
           key: "common.delete", icon: "trash", variant: "danger", action: async () => {

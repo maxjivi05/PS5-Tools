@@ -60,7 +60,7 @@ App.register({
     const backupCard = UI.card(t("home.cloud"), el("dl", { class: "kv" }, [
       el("dt", { text: t("saves.last_run") }), el("dd", { text: UI.when(cloud.last_run) }),
       cloud.enabled && ctx.ready ? el("dt", { text: t("saves.next_run") }) : null,
-      cloud.enabled && ctx.ready ? el("dd", { text: UI.when(cloud.next_due) }) : null,
+      cloud.enabled && ctx.ready ? el("dd", { text: UI.when(cloud.next_due, true) }) : null,
       cloud.last_error ? el("dt", { text: t("saves.last_error") }) : null,
       cloud.last_error ? el("dd", { text: UI.errorText({ key: cloud.last_error }) }) : null
     ]), {

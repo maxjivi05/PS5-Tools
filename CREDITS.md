@@ -27,11 +27,14 @@ About.
 | kstuff-ng-p2k | Pharaoh2k | Default download source | GPL-3.0 | <https://github.com/Pharaoh2k/kstuff-ng-p2k> |
 | libarchive | libarchive contributors | Archive support (zip, 7z, rar, tar, xz) | BSD-2-Clause | <https://github.com/libarchive/libarchive> |
 | libsmb2 | Ronnie Sahlberg and contributors | SMB network share backups | LGPL-2.1 | <https://github.com/sahlberg/libsmb2> |
+| lsfg-convert | maxjivi05 | Converts your Lossless Scaling file on the console, as a separate download | GPL-3.0 | <https://github.com/maxjivi05/lsfg-convert> |
 | lwIP | lwIP contributors | TCP for remote access | BSD-3-Clause | <https://savannah.nongnu.org/projects/lwip/> |
 | Mbed TLS | Mbed TLS contributors | TLS for HTTPS | Apache-2.0 | <https://github.com/Mbed-TLS/mbedtls> |
+| Mesa | Mesa contributors | Shader compiler in the LSFG converter | MIT | <https://www.mesa3d.org/> |
 | Monocypher | Loup Vaillant and contributors | Cryptography for remote access | CC0-1.0 / BSD-2-Clause | <https://monocypher.org> |
 | Mozilla CA certificate list | Mozilla, extracted by the curl project | Trusted certificate authorities | MPL-2.0 | <https://curl.se/docs/caextract.html> |
 | Noto fonts | Google and Adobe | Lettering of the in-game menu | OFL-1.1 | <https://github.com/notofonts> |
+| OpenGNM PSBC | PS4-OpenGNM | Shader compiler in the LSFG converter | MIT | <https://github.com/PS4-OpenGNM/opengnm-psbc> |
 | Orbit Store | saawant12 | Stability research | GPL-3.0 | <https://github.com/saawant12/orbit-store-ps5> |
 | PBZ-FG | newHeath | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/newHeath/pbz-fg> |
 | playactor | Daniel Leong | Remote Play pairing key tables | ISC | <https://github.com/dhleong/playactor> |
@@ -42,6 +45,7 @@ About.
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
 | ps5-fgng | Swordpdf | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |
+| ps5-opengl | darkxex | Shader compiler in the LSFG converter | GPL-3.0 | <https://github.com/darkxex/ps5-opengl> |
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
 | ps5-unified-autoloader | itsPLK | autoload.txt format | GPL-3.0 | <https://github.com/itsPLK/ps5-unified-autoloader> |
 | PS5Upload | phantomptr | Save backup design and stability research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |

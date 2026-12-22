@@ -54,6 +54,8 @@ int payloads_load_submit_ex(const char *id, int force);
 int payloads_installed(const char *id, char *version, size_t cap);
 int payloads_start(job *j, const char *id, int force, char *err, size_t cap);
 int payloads_elfldr_up(void);
+int payloads_fetch(job *j, const char *url, const char *sha, const char *dst, char *err, size_t cap);
+int payloads_run_file(const char *real, job *j, char *err, size_t cap);
 int payloads_file(const char *id, char *out, size_t cap);
 int payloads_restart_self(char *err, size_t cap);
 void payloads_set_restart_hook(int (*fn)(void));

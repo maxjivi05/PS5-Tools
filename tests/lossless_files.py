@@ -2,6 +2,7 @@ import struct
 
 LSFG3 = [255, 256] + list(range(280, 303))
 LSFG4 = range(401, 433)
+SPIRV3 = range(304, 352)
 VK3 = list(range(1, 99))
 VK4 = list(range(101, 164))
 VK = VK3 + VK4
@@ -10,9 +11,9 @@ RVA = 0x1000
 RAW = 0x200
 
 
-def pack(size=4096):
+def pack(size=4096, width=3840, height=2160):
     body = b"".join(struct.pack("<I", i * 2654435761 & 0xffffffff) for i in range((size - 96) // 4))
-    head = struct.pack("<4sIIIII", b"NGP1", 96, 96 + len(body), 0, 3840, 2160).ljust(96, b"\0")
+    head = struct.pack("<4sIIIII", b"NGP1", 96, 96 + len(body), 0, width, height).ljust(96, b"\0")
     total = 2166136261
     for b in head + body:
         total = (total ^ b) * 16777619 & 0xffffffff
@@ -23,7 +24,7 @@ def vk(ids=VK, product="Lossless Scaling", blob=SPIRV, named=SPIRV, **change):
     return dll(lsfg3=(), lsfg4=(), extra=ids, product=product, blob=blob, named=named, **change)
 
 
-def dll(lsfg3=LSFG3, lsfg4=LSFG4, extra=(), version=(3, 3, 0, 0), product=None, pe32=False, blob=None, rva=RVA, raw=RAW, raw_size=None, count=None,
+def dll(lsfg3=LSFG3, lsfg4=LSFG4, extra=(), version=(3, 3, 0, 0), product=None, pe32=False, blob=None, rva=RVA, raw=RAW, raw_size=None, count=None, spirv=(),
         loop=False, child=None, data_rva=None, data_size=None, named=None):
     blob = blob or b"DXBC" + b"\x11" * 60
     a, b, c, d = version or (0, 0, 0, 0)
@@ -32,7 +33,7 @@ def dll(lsfg3=LSFG3, lsfg4=LSFG4, extra=(), version=(3, 3, 0, 0), product=None, 
     if product:
         name, text = "ProductName\0".encode("utf-16-le"), (product + "\0").encode("utf-16-le")
         fixed += struct.pack("<HHH", 6 + len(name) + 2 + len(text), len(text) // 2, 1) + name + b"\0\0" + text
-    types = [(10, ([(None, named)] if named else []) + [(i, blob) for i in sorted([*lsfg3, *lsfg4, *extra])])] + ([(16, [(1, fixed)])] if version else [])
+    types = [(10, ([(None, named)] if named else []) + [(i, blob) for i in sorted([*lsfg3, *lsfg4, *extra])] + [(i, SPIRV) for i in spirv])] + ([(16, [(1, fixed)])] if version else [])
     leaves = [(t, i, x) for t, items in types for i, x in items]
     names_at = 16 + 8 * len(types)
     langs_at = names_at + sum(16 + 8 * len(items) for _, items in types)

@@ -37,10 +37,12 @@ typedef struct {
     int lsfg3_named;
     id_range lsfg3[RANGES_MAX];
     id_range lsfg4[RANGES_MAX];
+    id_range spirv3[RANGES_MAX];
 } dll_kind;
 
 static const dll_kind KINDS[LOSSLESS_KINDS] = {
-    [LOSSLESS_MAIN] = {.name = "Lossless.dll", .format = SHADER_DXBC, .lsfg3 = {{255, 256}, {280, 302}}, .lsfg4 = {{401, 432}}},
+    [LOSSLESS_MAIN] = {.name = "Lossless.dll", .format = SHADER_DXBC, .lsfg3 = {{255, 256}, {280, 302}}, .lsfg4 = {{401, 432}},
+                       .spirv3 = {{304, 351}}},
     [LOSSLESS_VK] = {.name = "lsfg-vk.dll", .product = "Lossless Scaling", .format = SHADER_SPIRV, .lsfg3_named = 1,
                      .lsfg3 = {{1, 2}, {3, 26}, {27, 50}, {51, 98}}, .lsfg4 = {{101, 103}, {104, 133}, {134, 163}}},
 };
@@ -264,14 +266,20 @@ static int walk_names(pe_file *p, uint32_t type, uint32_t dir)
     return 0;
 }
 
-static int holds(const pe_file *p, const dll_kind *k, const id_range *r)
+static int holds(const pe_file *p, shader_format format, const id_range *r)
 {
     int n = 0;
     for (; n < RANGES_MAX && r[n].last; n++)
         for (uint32_t id = r[n].first; id <= r[n].last; id++)
-            if (p->found[id] != k->format)
+            if (p->found[id] != format)
                 return 0;
     return n > 0;
+}
+
+int lossless_pack_sized(int fd, uint32_t width, uint32_t height)
+{
+    uint8_t size[8];
+    return read_at(fd, 16, size, sizeof(size)) == 0 && le32(size) == width && le32(size + 4) == height;
 }
 
 const char *lossless_dll_read(int fd, lossless_dll *out)
@@ -301,8 +309,10 @@ const char *lossless_dll_read(int fd, lossless_dll *out)
         if (k->product && strcmp(k->product, p.product) != 0)
             continue;
         out->kind = i;
-        out->lsfg3 = holds(&p, k, k->lsfg3) && (!k->lsfg3_named || p.named == k->format);
-        out->lsfg4 = holds(&p, k, k->lsfg4);
+        out->lsfg3 = holds(&p, k->format, k->lsfg3) && (!k->lsfg3_named || p.named == k->format);
+        out->lsfg4 = holds(&p, k->format, k->lsfg4);
+        out->convert3 = k->format == SHADER_SPIRV ? out->lsfg3 : out->lsfg3 && holds(&p, SHADER_SPIRV, k->spirv3);
+        out->convert4 = k->format == SHADER_SPIRV && out->lsfg4;
         if (out->lsfg3 || out->lsfg4)
             return NULL;
     }
