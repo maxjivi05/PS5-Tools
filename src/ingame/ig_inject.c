@@ -44,6 +44,7 @@ static const import g_imports[] = {
     {"libkernel.sprx", "sceKernelReleaseDirectMemory", offsetof(ig_calls, release_direct), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelAvailableDirectMemorySize", offsetof(ig_calls, avail_direct), NO_OFFSET, 0},
     {"libkernel.sprx", "sceKernelGetDirectMemorySize", offsetof(ig_calls, direct_size), NO_OFFSET, 0},
+    {"libkernel.sprx", "sceKernelMapFlexibleMemory", offsetof(ig_calls, map_flexible), NO_OFFSET, 1},
 };
 
 #define IMPORTS (sizeof(g_imports) / sizeof(g_imports[0]))
@@ -359,6 +360,7 @@ static uint8_t *make_stub(work *w)
         [IG_STUB_RELEASE] = l->calls.release_direct,
         [IG_STUB_SIZE] = l->calls.direct_size,
         [IG_STUB_SLEEP] = address(w, g_helpers[1].library, g_helpers[1].name),
+        [IG_STUB_FLEX] = l->calls.map_flexible,
     };
     uint8_t *code = malloc(w->images->stub_bytes);
     if (!code) {
@@ -486,20 +488,16 @@ static int claim(work *w, uint32_t value)
     return rc;
 }
 
-static int waits(work *w, uint32_t *waited)
+static int waits(work *w, ig_gate *g)
 {
-    ig_gate g = {0};
-    if (w->ops->read(w->ops->ctx, w->load->gate, &g, sizeof(g)) != 0 || g.token != w->load->token || g.state != IG_GATE_WAITING)
-        return 0;
-    *waited = g.waited;
-    return 1;
+    return w->ops->read(w->ops->ctx, w->load->gate, g, sizeof(*g)) == 0 && g->token == w->load->token && g->state == IG_GATE_WAITING;
 }
 
 static void let_go(work *w)
 {
-    uint32_t waited;
+    ig_gate seen;
     for (int i = 0; i < WRITE_TRIES; i++)
-        if (waits(w, &waited)) {
+        if (waits(w, &seen)) {
             claim(w, IG_CLAIM_LEAVE);
             return;
         }
@@ -535,9 +533,9 @@ static int make_runnable(work *w)
 static ig_inject_state enter(work *w)
 {
     ig_load *l = w->load;
-    uint32_t waited = 0;
+    ig_gate seen = {0};
     const char *what = NULL;
-    if (!waits(w, &waited))
+    if (!waits(w, &seen))
         what = "slow";
     else if (make_runnable(w) != 0)
         what = "module";
@@ -584,8 +582,8 @@ static ig_inject_state meet(work *w, const ig_inbox *inbox)
 {
     ig_load *l = w->load;
     const ig_ops *o = w->ops;
-    uint32_t waited = 0;
-    if (!waits(w, &waited)) {
+    ig_gate seen = {0};
+    if (!waits(w, &seen)) {
         int64_t age = passed_ms(w);
         if (l->stage == IG_STAGE_PASS && age * 1000 > PASS_US) {
             note(w, "the import pointed at the test code for %lld ms", (long long)age);
@@ -597,7 +595,7 @@ static ig_inject_state meet(work *w, const ig_inbox *inbox)
         return give_up(w, refuse(w, IG_INJECT_REFUSED, IG_WHY_LATE, "buffers"));
     }
     int64_t from = o->now_us(o->ctx);
-    note(w, "buffers are being registered %lld ms later, module memory is at %#llx, waited %u", (long long)passed_ms(w), (unsigned long long)l->base, waited);
+    note(w, "buffers are being registered %lld ms later, module memory is at %#llx (%s), waited %u", (long long)passed_ms(w), (unsigned long long)l->base, seen.flexible ? "flexible" : "direct", seen.waited);
     if (l->stage == IG_STAGE_MEET) {
         claim(w, IG_CLAIM_LEAVE);
         ig_gate g = {0};
@@ -614,7 +612,7 @@ static ig_inject_state meet(work *w, const ig_inbox *inbox)
     }
     if (!o->allowed(o->asker))
         return leave(w, refuse(w, IG_INJECT_REFUSED, IG_WHY_LATE, ""));
-    if (waited > IG_STUB_ALONE / 2 || claim(w, IG_CLAIM_TAKEN) != 0 || !waits(w, &waited))
+    if (seen.waited > IG_STUB_ALONE / 2 || claim(w, IG_CLAIM_TAKEN) != 0 || !waits(w, &seen))
         return leave(w, refuse(w, IG_INJECT_REFUSED, IG_WHY_ACCESS, "slow"));
     if (fill(w, inbox) != 0)
         return leave(w, refuse(w, IG_INJECT_REFUSED, IG_WHY_ACCESS, "module"));

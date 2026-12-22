@@ -428,6 +428,8 @@
   "ingame.enable": "このゲームで使う",
   "ingame.use_defaults": "標準の設定を使う",
   "ingame.next_start": "使うにはゲームを再起動してください。",
+  "ingame.closed_fg": "Lossless をオフにしました。有効にするとゲームが起動直後に終了したためです。もう一度試すにはオンにしてください。",
+  "ingame.closed_all": "ゲームが起動直後に終了したため、対象から外しました。もう一度試すにはオンにしてください。",
   "ingame.state_loading": "ゲームに読み込み中…",
   "ingame.state_waiting": "最初の映像を待っています…",
   "ingame.state_ready": "動作中: {width} × {height}",

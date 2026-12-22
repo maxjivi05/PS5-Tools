@@ -199,6 +199,7 @@ typedef struct {
     uint64_t flip_rate;
     uint64_t flip_pending;
     uint64_t flip_status;
+    uint64_t map_flexible;
 } ig_calls;
 
 typedef struct {

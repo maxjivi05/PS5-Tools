@@ -25,6 +25,7 @@ enum {
     IG_STUB_RELEASE,
     IG_STUB_SIZE,
     IG_STUB_SLEEP,
+    IG_STUB_FLEX,
     IG_STUB_VALUES
 };
 
@@ -37,7 +38,7 @@ typedef struct {
     uint32_t state;
     uint32_t waited;
     uint32_t claim;
-    uint32_t reserved;
+    uint32_t flexible;
 } ig_gate;
 
 #endif

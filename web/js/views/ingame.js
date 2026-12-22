@@ -62,6 +62,7 @@ const Ingame = (() => {
     const hud = UI.toggle(false);
     const fg = UI.toggle(false);
     const note = el("p", { class: "muted" });
+    const closed = el("p", { class: "muted" });
     const fgNote = el("p", { class: "muted" });
     const readings = Object.keys(READINGS).map(id => ({ id, node: UI.toggle(false) }));
     const picks = [
@@ -92,6 +93,8 @@ const Ingame = (() => {
       picks.concat(fgPicks).forEach(p => { p.node.value = String(s[p.name]); });
       note.textContent = st ? st.text : "";
       note.hidden = !st;
+      closed.textContent = mine().closed ? t("ingame.closed_" + mine().closed) : "";
+      closed.hidden = !closed.textContent;
       fgNote.textContent = title ? frames(state, title) : "";
       fgNote.hidden = !fgNote.textContent;
     }
@@ -99,6 +102,7 @@ const Ingame = (() => {
     fill();
     const body = el("div", { class: "stack" }, [
       note,
+      closed,
       title ? line("ingame.enable", on) : null,
       title ? line("ingame.use_defaults", defaults) : null,
       line("ingame.fg", fg),

@@ -326,6 +326,8 @@ static struct {
     uint32_t held;
     int stall;
     int allocs;
+    uint64_t flexible;
+    uint64_t flexed;
     uint32_t extra;
     uint64_t room;
     uint8_t *direct[4];
@@ -540,6 +542,15 @@ static int32_t fake_map(void **at, uint64_t bytes, int32_t prot, int32_t flags, 
     return 0;
 }
 
+static int32_t fake_map_flexible(void **at, uint64_t bytes, int32_t prot, int32_t flags)
+{
+    if (*at || prot != 0x33 || flags || bytes > game.flexible)
+        return -1;
+    game.flexed += bytes;
+    *at = (uint8_t *)aligned_alloc(0x40000, (bytes + 0x7ffff) & ~0x3ffffull) + 0x4000;
+    return 0;
+}
+
 static int32_t fake_unmap(void *at, uint64_t bytes)
 {
     game.unmaps++;
@@ -607,6 +618,7 @@ static void game_start(void)
         .flip_rate = (uint64_t)(uintptr_t)fake_set_rate,
         .flip_pending = (uint64_t)(uintptr_t)fake_flip_pending,
         .flip_status = (uint64_t)(uintptr_t)fake_flip_status,
+        .map_flexible = (uint64_t)(uintptr_t)fake_map_flexible,
     };
     inbox(1, 1, &s);
 }
@@ -1002,6 +1014,15 @@ static void case_memory(void)
     game.room = 16 << 20;
     game_register();
     CHECK(frames(30) == 0 && outbox().why == IG_WHY_MEMORY && !game.allocs);
+}
+
+static void case_flexible(void)
+{
+    game_start();
+    game.room = 16 << 20;
+    game.flexible = 32 << 20;
+    game_register();
+    CHECK(frames(30) == 1 && outbox().state == IG_READY && !game.allocs && game.flexed);
 }
 
 static void case_late(void)
@@ -1695,6 +1716,7 @@ int main(void)
     in_child(case_bad_layout);
     in_child(case_format);
     in_child(case_memory);
+    in_child(case_flexible);
     in_child(case_late);
     in_child(case_double);
     in_child(case_limit);

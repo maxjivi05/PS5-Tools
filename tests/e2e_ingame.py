@@ -22,14 +22,14 @@ FROM = [0x7000000000 + i * 64 for i in range(4)]
 HOOKS = ("sceAgcDcbSetFlip", "sceVideoOutRegisterBuffers2", "scePadRead", "scePadReadState")
 CALLS = ("sceAgcCbNop", "sceKernelAllocateDirectMemory", "sceKernelMapDirectMemory", "sceKernelReleaseDirectMemory",
          "sceKernelAvailableDirectMemorySize", "sceKernelGetDirectMemorySize", "sceKernelMunmap", "sceKernelUsleep", "sceVideoOutSetFlipRate",
-         "sceVideoOutIsFlipPending", "sceVideoOutGetFlipStatus")
+         "sceVideoOutIsFlipPending", "sceVideoOutGetFlipStatus", "sceKernelMapFlexibleMemory")
 STUB = os.path.join("build", "host", "ingame", "stub.bin")
 STUB_MARK = 0x5a5a425453474900
-STUB_VALUES = ("original", "enter", "base", "code", "data_at", "data", "gate", "token", "alloc", "map", "unmap", "release", "size", "sleep")
+STUB_VALUES = ("original", "enter", "base", "code", "data_at", "data", "gate", "token", "alloc", "map", "unmap", "release", "size", "sleep", "flex")
 GATE = struct.Struct("<Q4I")
 WAITING, LEFT, ENTERED = 1, 2, 3
 TAKEN, GO, LEAVE = 1, 2, 3
-INBOX_AT = 16 + 13 * 8 + 8
+INBOX_AT = 16 + 14 * 8 + 8
 INBOX = struct.Struct("<4I10I6i6Q24I4I")
 OUTBOX = struct.Struct("<4I10I6IQ16IQ2I")
 FG_CALLS = ("sceKernelMunmap", "sceVideoOutGetVblankStatus", "sceVideoOutGetResolutionStatus",
@@ -254,8 +254,8 @@ def main():
         json.dump({"http_port": port, "language": "de", "elfldr_port": free_port()}, f)
     log = open(os.path.join(work, "server.log"), "w")
 
-    def boot():
-        p = subprocess.Popen([binary], env=dict(os.environ, PS5T_ROOT=root), stdout=log, stderr=subprocess.STDOUT)
+    def boot(early="0"):
+        p = subprocess.Popen([binary], env=dict(os.environ, PS5T_ROOT=root, PS5T_INGAME_EARLY_MS=early), stdout=log, stderr=subprocess.STDOUT)
         c = Client(port)
         for _ in range(100):
             try:
@@ -475,6 +475,33 @@ def main():
         check(s["why"] == "ingame.why_format" and s["detail"] == "8100070421000000", "why: %s" % s)
         g.close()
         until(lambda: session() is None, "session ends")
+
+        proc.terminate()
+        proc.wait(timeout=20)
+        proc, c = boot("60000")
+        choice = lambda: get()["games"]["PPSA01234"]
+        post({"title": "PPSA01234", "on": True, "settings": {"fg": True}})
+        g = Game(root, 110, "PPSA01234")
+        g.start()
+        v = until(lambda: g.entered and g.inbox(), "loaded with frame generation")
+        g.say(1, 1, v[3], list(v[4:14]), fg=(1, 0, 1, 0, 60, 0, 0, 123, 0))
+        until(lambda: (session().get("fg") or {}).get("mb") == 123, "memory taken")
+        g.close()
+        until(lambda: choice().get("closed") == "fg", "an early end is remembered")
+        check(choice()["on"] and choice()["settings"]["fg"] is False, "only frame generation is switched off: %s" % choice())
+        g = Game(root, 111, "PPSA01234")
+        g.start()
+        until(lambda: g.entered and g.inbox(), "loaded without it")
+        until(lambda: session()["state"] == "waiting", "session")
+        g.close()
+        until(lambda: choice().get("closed") == "all", "a second early end")
+        check(not choice()["on"], "the game is left alone")
+        proc.terminate()
+        proc.wait(timeout=20)
+        proc, c = boot()
+        check(choice()["closed"] == "all", "kept over a restart")
+        post({"title": "PPSA01234", "on": True})
+        check("closed" not in choice() and choice()["on"], "switching it on tries again")
     finally:
         proc.terminate()
         proc.wait(timeout=20)

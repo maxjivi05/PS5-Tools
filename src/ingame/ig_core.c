@@ -50,6 +50,7 @@ typedef struct {
 typedef uint64_t (*flip_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef uint64_t (*register_fn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 typedef int32_t (*pad_read_fn)(int32_t, void *, int32_t);
+typedef int32_t (*flexible_fn)(void **, uint64_t, int32_t, int32_t);
 typedef int32_t (*rate_fn)(int32_t, int32_t);
 typedef int32_t (*pending_fn)(int32_t);
 typedef int32_t (*status_fn)(int32_t, uint64_t *);
@@ -220,6 +221,30 @@ static int64_t direct_end(void)
     return (int64_t)((size_fn)ig_block.calls.direct_size)();
 }
 
+static void *flexible(uint64_t bytes)
+{
+    void *map = NULL;
+    if (!ig_block.calls.map_flexible || ((flexible_fn)ig_block.calls.map_flexible)(&map, bytes + BLOCK_ALIGN, BLOCK_PROT, 0) != 0 || !map)
+        return NULL;
+    return (void *)(((uintptr_t)map + BLOCK_ALIGN - 1) & ~(uintptr_t)(BLOCK_ALIGN - 1));
+}
+
+static void *direct(uint64_t bytes)
+{
+    const ig_calls *k = &ig_block.calls;
+    int64_t at = 0, phys = 0;
+    uint64_t room = 0;
+    void *map = NULL;
+    if (((avail_fn)k->avail_direct)(0, direct_end(), BLOCK_ALIGN, &at, &room) != 0 || room < bytes + MEMORY_LEFT)
+        return NULL;
+    if (((alloc_fn)k->alloc_direct)(0, direct_end(), bytes, BLOCK_ALIGN, BLOCK_TYPE, &phys) != 0)
+        return NULL;
+    if (((map_fn)k->map_direct)(&map, bytes, BLOCK_PROT, 0, phys, BLOCK_ALIGN) == 0 && map)
+        return map;
+    ((release_fn)k->release_direct)(phys, bytes);
+    return NULL;
+}
+
 static int take_memory(void)
 {
     uint32_t sw, sh, mw, mh, h = g.surface.height;
@@ -229,18 +254,11 @@ static int take_memory(void)
     uint64_t want = (PIXELS_AT + 2 * strip + 2 * menu + BLOCK_ALIGN - 1) & ~(uint64_t)(BLOCK_ALIGN - 1);
     if (g.gpu)
         return want <= g.gpu_bytes ? 0 : -1;
-    const ig_calls *k = &ig_block.calls;
-    int64_t at = 0, phys = 0;
-    uint64_t room = 0;
-    if (((avail_fn)k->avail_direct)(0, direct_end(), BLOCK_ALIGN, &at, &room) != 0 || room < want + MEMORY_LEFT)
+    void *map = flexible(want);
+    if (!map)
+        map = direct(want);
+    if (!map)
         return -1;
-    if (((alloc_fn)k->alloc_direct)(0, direct_end(), want, BLOCK_ALIGN, BLOCK_TYPE, &phys) != 0)
-        return -1;
-    void *map = NULL;
-    if (((map_fn)k->map_direct)(&map, want, BLOCK_PROT, 0, phys, BLOCK_ALIGN) != 0 || !map) {
-        ((release_fn)k->release_direct)(phys, want);
-        return -1;
-    }
     g.gpu = (uint64_t)(uintptr_t)map;
     g.gpu_bytes = want;
     __builtin_memset(map, 0, PIXELS_AT);

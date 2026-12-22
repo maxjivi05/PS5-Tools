@@ -31,6 +31,7 @@
 #define MISSES_MAX 10
 #define PROCS_MAX 512
 #define PACK_CHUNK (64u << 10)
+#define EARLY_MS 15000
 #define PACK_OTHER "/data/ps5-fg-ng/lsfg4.ngp"
 
 extern const unsigned char ps5t_ingame[];
@@ -53,9 +54,11 @@ typedef struct {
     char title[16];
     int on;
     int own;
+    int closed;
     ig_settings settings;
 } game_choice;
 
+enum { CLOSED_NO, CLOSED_FG, CLOSED_ALL, CLOSED_COUNT };
 typedef enum { SESSION_NONE, SESSION_LOADING, SESSION_ACTIVE, SESSION_REFUSED } session_state;
 
 typedef struct {
@@ -89,9 +92,11 @@ typedef struct {
     uint32_t make_w;
     uint32_t make_h;
     uint32_t make_model;
+    int64_t loaded_at;
 } session;
 
 static const char *const g_readings[IG_R_COUNT] = {"fps", "graph", "low1", "cpu", "cpu_temp", "soc_temp", "gpu_clock", "power", "fan", "memory"};
+static const char *const g_closed[] = {"", "fg", "all"};
 static const char *const g_positions[] = {"top", "bottom"};
 static const char *const g_shortcuts[IG_KEYS_COUNT] = {"l3_r3", "l1_r1_l3", "l1_r1_touch"};
 static const char *const g_models[IG_MODEL_COUNT] = {"3.1-fast", "3.1", "4"};
@@ -190,6 +195,12 @@ static game_choice *choice(const char *title, int make)
     return g;
 }
 
+static int64_t early_ms(void)
+{
+    const char *own = plat_is_console() ? NULL : getenv("PS5T_INGAME_EARLY_MS");
+    return own ? atoi(own) : EARLY_MS;
+}
+
 static int title_ok(const char *title)
 {
     return title && is_title_id(title) && strncmp(title, "PPSA", 4) == 0;
@@ -202,6 +213,8 @@ static void choices_json(sbuf *b)
     sb_puts(b, ",\"games\":{");
     for (int i = 0; i < g_ngames; i++) {
         sb_printf(b, "%s\"%s\":{\"on\":%s", i ? "," : "", g_games[i].title, g_games[i].on ? "true" : "false");
+        if (g_games[i].closed)
+            sb_printf(b, ",\"closed\":\"%s\"", g_closed[g_games[i].closed]);
         if (g_games[i].own) {
             sb_puts(b, ",\"settings\":");
             settings_json(b, &g_games[i].settings);
@@ -256,6 +269,7 @@ static void load(void)
             continue;
         const jval *own = json_get(v, "settings");
         g->on = json_bool(v, "on", 0);
+        g->closed = index_of(g_closed, CLOSED_COUNT, json_str(v, "closed", NULL), 0);
         g->own = own && own->t == J_OBJ;
         if (g->own)
             settings_read(&g->settings, own);
@@ -282,6 +296,7 @@ int ingame_apply(const jval *o)
     if (defaults && defaults->t == J_OBJ)
         settings_read(&g_defaults, defaults);
     if (g) {
+        g->closed = 0;
         g->on = json_bool(o, "on", g->on);
         if (own && own->t == J_OBJ) {
             if (!g->own)
@@ -710,7 +725,7 @@ static void try_load(session *s)
     if (state == IG_INJECT_DONE) {
         s->state = SESSION_ACTIVE;
         s->shared = r.shared;
-        s->sent_at = now_mono_ms();
+        s->sent_at = s->loaded_at = now_mono_ms();
         s->saved = remember(s) == 0;
         log_msg("ingame: module loaded into %s (pid %d)", s->title, s->game.pid);
     } else if (state != IG_INJECT_LATER || now_mono_ms() > s->since + LOAD_WAIT_MS || (r.held && ++s->holds == HOLDS_MAX) || slept(a.mono, a.wall)) {
@@ -731,8 +746,33 @@ static void adopt(session *s, const ig_outbox *out)
     if (!g)
         return;
     g->own = 1;
+    if (got.fg && g->closed == CLOSED_FG)
+        g->closed = CLOSED_NO;
     g->settings = got;
     save();
+}
+
+static void learn_from_end(const session *s)
+{
+    if (!s->loaded_at || now_mono_ms() - s->loaded_at >= early_ms())
+        return;
+    pthread_mutex_lock(&g_lock);
+    game_choice *g = choice(s->title, 1);
+    if (g) {
+        g->closed = s->out.fg_mb ? CLOSED_FG : CLOSED_ALL;
+        if (g->closed == CLOSED_ALL) {
+            g->on = 0;
+        } else {
+            if (!g->own)
+                g->settings = g_defaults;
+            g->own = 1;
+            g->settings.fg = 0;
+        }
+        log_msg("ingame: %s closed %lld ms after the module went in, %s switched off for it", s->title, (long long)(now_mono_ms() - s->loaded_at), g->closed == CLOSED_ALL ? "the module is" : "frame generation is");
+        save();
+    }
+    pthread_mutex_unlock(&g_lock);
+    changes_bump(CH_INGAME);
 }
 
 static void plan_pack(session *s, const ig_outbox *is)
@@ -845,6 +885,7 @@ static void *ingame_thread(void *arg)
         }
         if (s.state != SESSION_NONE && !plat_game_alive(&s.game)) {
             log_msg("ingame: %s closed", s.title);
+            learn_from_end(&s);
             if (s.make_w)
                 lossless_convert_size(g_models[s.make_model], (int)s.make_w, (int)s.make_h);
             memset(&s, 0, sizeof(s));

@@ -57,6 +57,7 @@ typedef struct {
     int busy_place;
     int never_registers;
     int no_memory;
+    int flexible;
     int map_fails_at;
     int elsewhere;
     int nap_us;
@@ -74,6 +75,7 @@ static struct {
     int64_t taken;
     int maps;
     int allocs;
+    uint64_t flex_at[64];
 } *g_seen;
 
 static game_kind g_kind;
@@ -159,8 +161,30 @@ static int32_t fake_map(void **at, uint64_t bytes, int32_t prot, int32_t flags, 
     return 0;
 }
 
+static int32_t fake_flex(void **at, uint64_t bytes, int32_t prot, int32_t flags)
+{
+    if (!g_kind.flexible || (g_kind.flexible == 1 && *at != (void *)FIRST_PLACE) || prot != 3 || flags || bytes % IG_PAGE)
+        return -1;
+    void *got = mmap(*at, bytes, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (got == MAP_FAILED)
+        return -1;
+    __atomic_add_fetch(&g_seen->taken, (int64_t)bytes, __ATOMIC_SEQ_CST);
+    for (int i = 0;; i = (i + 1) % 64) {
+        uint64_t none = 0;
+        if (__atomic_compare_exchange_n(&g_seen->flex_at[i], &none, (uint64_t)got, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+            break;
+    }
+    *at = got;
+    return 0;
+}
+
 static int32_t fake_unmap(void *at, uint64_t bytes)
 {
+    for (int i = 0; i < 64; i++)
+        if (__atomic_load_n(&g_seen->flex_at[i], __ATOMIC_SEQ_CST) == (uint64_t)at) {
+            __atomic_store_n(&g_seen->flex_at[i], 0, __ATOMIC_SEQ_CST);
+            __atomic_sub_fetch(&g_seen->taken, (int64_t)bytes, __ATOMIC_SEQ_CST);
+        }
     return munmap(at, bytes);
 }
 
@@ -204,6 +228,7 @@ static const struct {
     {"sceKernelGetDirectMemorySize", fake_size},
     {"sceKernelMunmap", fake_unmap},
     {"sceKernelUsleep", fake_sleep},
+    {"sceKernelMapFlexibleMemory", fake_flex},
 };
 
 enum { SLOT_FLIP, SLOT_REGISTER, SLOT_REGISTER_TWO, SLOT_PAD_READ, SLOT_PAD_STATE, SLOT_RATE, SLOT_PENDING, SLOT_STATUS, SLOTS };
@@ -629,7 +654,7 @@ static void game_end(void)
 
 static void test_loads(void)
 {
-    static const game_kind kinds[] = {{0}, {.no_pad_read = 1}, {.in_data = 1}, {.hole = 1}, {.busy_place = 1}, {.rate = 2}};
+    static const game_kind kinds[] = {{0}, {.no_pad_read = 1}, {.in_data = 1}, {.hole = 1}, {.busy_place = 1}, {.rate = 2}, {.flexible = 2}, {.flexible = 1}, {.flexible = 2, .no_memory = 1}};
     for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++) {
         ig_inject_result r;
         snprintf(g_case, sizeof(g_case), "loads %zu", i);
@@ -637,6 +662,7 @@ static void test_loads(void)
         ig_inject_state state = load(&r);
         CHECK(state == IG_INJECT_DONE && !g_load.armed);
         CHECK(r.base == (kinds[i].busy_place ? SECOND_PLACE : FIRST_PLACE) && wired());
+        CHECK(!strstr(g.said, "(flexible)") == (kinds[i].flexible != 2));
         CHECK(plays_on());
         ig_shared s;
         CHECK(raw_read(r.shared, &s, sizeof(s)) == 0 && s.magic == IG_MAGIC && s.bytes == sizeof(s) && s.tsc_hz == 1000000000);
@@ -717,7 +743,7 @@ static void test_stages(void)
     for (int stage = IG_STAGE_STOP; stage <= IG_STAGE_HOOKS; stage++) {
         ig_inject_result r;
         snprintf(g_case, sizeof(g_case), "stage %d", stage);
-        game_start(NULL);
+        game_start(stage % 2 ? NULL : &(game_kind){.flexible = 2});
         g_load.stage = stage;
         g.speed = stage == IG_STAGE_PASS ? 300 : 1;
         ig_inject_state state = load(&r);
@@ -868,13 +894,13 @@ static void test_survey_once(void)
         CHECK(step(&r) == IG_INJECT_LATER && r.held && r.why == IG_WHY_SYMBOLS && !g_load.surveyed);
     for (int i = 0; i < 20; i++)
         CHECK(step(&r) == IG_INJECT_LATER && !r.held && r.why == IG_WHY_NO_FLIP);
-    CHECK(g.surveys == 3 && g.holds == 3 && g_load.wish_count == 15 && untouched());
-    for (int i = 0; i < IG_WISHES_MAX - 15; i++) {
+    CHECK(g.surveys == 3 && g.holds == 3 && g_load.wish_count == 16 && untouched());
+    for (int i = 0; i < IG_WISHES_MAX - 16; i++) {
         static char names[IG_WISHES_MAX][8];
         snprintf(names[i], sizeof(names[i]), "n%d", i);
-        CHECK(ig_inject_wish(&g_load, "x", names[i]) == 15 + i);
+        CHECK(ig_inject_wish(&g_load, "x", names[i]) == 16 + i);
     }
-    CHECK(ig_inject_wish(&g_load, "x", "one more") == -1 && ig_inject_wish(&g_load, "x", "n0") == 15);
+    CHECK(ig_inject_wish(&g_load, "x", "one more") == -1 && ig_inject_wish(&g_load, "x", "n0") == 16);
     game_end();
 }
 

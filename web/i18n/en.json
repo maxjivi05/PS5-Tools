@@ -428,6 +428,8 @@
   "ingame.enable": "Use in this game",
   "ingame.use_defaults": "Use the default settings",
   "ingame.next_start": "Start the game again to use it.",
+  "ingame.closed_fg": "Lossless was switched off: the game closed right after its start with it. Turn it on to try again.",
+  "ingame.closed_all": "The game closed right after its start, so it was left out. Turn it on to try again.",
   "ingame.state_loading": "Loading into the game…",
   "ingame.state_waiting": "Waiting for the first picture…",
   "ingame.state_ready": "Running: {width} × {height}",

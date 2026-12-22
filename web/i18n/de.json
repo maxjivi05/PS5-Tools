@@ -428,6 +428,8 @@
   "ingame.enable": "In diesem Spiel verwenden",
   "ingame.use_defaults": "Standardeinstellungen verwenden",
   "ingame.next_start": "Starte das Spiel neu, um es zu verwenden.",
+  "ingame.closed_fg": "Lossless wurde ausgeschaltet: Das Spiel wurde damit direkt nach dem Start beendet. Schalte es ein, um es erneut zu versuchen.",
+  "ingame.closed_all": "Das Spiel wurde direkt nach dem Start beendet und deshalb ausgenommen. Schalte es ein, um es erneut zu versuchen.",
   "ingame.state_loading": "Wird in das Spiel geladen…",
   "ingame.state_waiting": "Wartet auf das erste Bild…",
   "ingame.state_ready": "Aktiv: {width} × {height}",
