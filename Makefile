@@ -33,8 +33,9 @@ DEFS += -DPS5T_GITHUB_CLIENT_ID=\"$(GITHUB_CLIENT_ID)\"
 endif
 
 INGAME_STAGE ?=
-INGAME_STAGES := attach step hooks buffers jump copy generate
-INGAME_DEFS = -DPS5T_INGAME_STAGE=IG_STAGE_$(shell echo $(1) | tr a-z A-Z)
+FG_STAGES := buffers jump copy generate
+INGAME_STAGES := attach step hooks $(FG_STAGES)
+INGAME_DEFS = -DPS5T_$(if $(filter $(1),$(FG_STAGES)),FG_STAGE=IG_FG_STAGE_,INGAME_STAGE=IG_STAGE_)$(shell echo $(1) | tr a-z A-Z)
 ifneq ($(INGAME_STAGE),)
 ifeq ($(filter $(INGAME_STAGE),$(INGAME_STAGES)),)
 $(error INGAME_STAGE is one of: $(INGAME_STAGES))

@@ -31,15 +31,14 @@
 extern const unsigned char ps5t_ingame[];
 extern const size_t ps5t_ingame_len;
 
-#ifndef PS5T_INGAME_STAGE
-#define MAY_ENABLE 1
-#define FG_STAGE IG_FG_STAGE_FULL
-#elif PS5T_INGAME_STAGE <= IG_STAGE_HOOKS
+#ifdef PS5T_INGAME_STAGE
 #define MAY_ENABLE 0
-#define FG_STAGE IG_FG_STAGE_OFF
+#define PS5T_FG_STAGE IG_FG_STAGE_OFF
 #else
 #define MAY_ENABLE 1
-#define FG_STAGE (PS5T_INGAME_STAGE - IG_STAGE_HOOKS)
+#endif
+#ifndef PS5T_FG_STAGE
+#define PS5T_FG_STAGE IG_FG_STAGE_FULL
 #endif
 
 typedef struct {
@@ -533,7 +532,7 @@ static void log_fg(session *s, const ig_outbox *is)
 
 static ig_inbox next_inbox(session *s)
 {
-    ig_inbox in = {.seq = ++s->seq ? s->seq : (s->seq = 1), .enabled = s->enabled, .language = s->language, .revision = s->revision, .settings = s->sent, .calls = s->calls, .stage = FG_STAGE, .pack_token = s->pack_token, .pack_bytes = s->pack_bytes};
+    ig_inbox in = {.seq = ++s->seq ? s->seq : (s->seq = 1), .enabled = s->enabled, .language = s->language, .revision = s->revision, .settings = s->sent, .calls = s->calls, .stage = PS5T_FG_STAGE, .pack_token = s->pack_token, .pack_bytes = s->pack_bytes};
     memcpy(in.offers, s->offers, sizeof(in.offers));
     if (s->state == SESSION_ACTIVE)
         plat_sensors(&in.sensors);

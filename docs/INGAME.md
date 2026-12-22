@@ -178,7 +178,8 @@ Scaling file. Nothing of Lossless Scaling is part of PS5-Tools.
 | `/data/ps5-fg-ng/lsfg4.ngp` | the same, when its size fits. A pack does not name its model: two states count as LSFG 4, others as 3.1 |
 
 PS5-Tools reads and checks the file, and writes it into the module's memory when the module asks for it. The game never opens a
-file. The module checks it again. There is no scaling: a game that shows 3840 × 2160 needs a pack for that size.
+file. The module checks it again. There is no scaling: a game that shows 3840 × 2160 needs a pack for that size, and one that shows
+2560 × 1440 on a 4K output needs a pack for 2560 × 1440.
 
 ### Memory and buffers
 

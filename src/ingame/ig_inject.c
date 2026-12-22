@@ -238,7 +238,7 @@ ig_inject_state ig_inject(const ig_ops *ops, const uint8_t *image, size_t image_
         return held > 0 ? IG_INJECT_LATER : IG_INJECT_REFUSED;
     }
 #ifdef PS5T_INGAME_STAGE
-    if (PS5T_INGAME_STAGE < IG_STAGE_HOOKS) {
+    if (PS5T_INGAME_STAGE != IG_STAGE_HOOKS) {
         int answers = PS5T_INGAME_STAGE == IG_STAGE_STEP ? ops->answers(ops->ctx) : 0;
         ops->release(ops->ctx);
         refuse(&w, IG_WHY_ACCESS, answers == 0 ? "test build, passed" : "test build, getpid");
