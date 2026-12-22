@@ -99,7 +99,7 @@ about the game's process. The SDK's functions for it follow a list without a che
   read and the try ends.
 - Every list ends at a fixed number: 2048 processes, 512 modules, 4096 steps in the memory map. Tables have a size limit.
 - The game's module list is read once for each start of a game, while the game is stopped: the sections and all functions in one
-  go. If it fails, it is read again after half a second, at most ten times together with the other stops. Once it worked, it is
+  go. If it fails, it is read again after 50 ms, then after a little more each time, at most fourteen times together with the other stops. Once it worked, it is
   never read again. The start of the list and every record used are looked at a second time.
 - The process record is searched once for each stop and used only during it. Before and after, the process number, the start time
   and the name must be the same. The memory map and the page tables are read only while the game is stopped, except for a write

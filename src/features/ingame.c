@@ -13,6 +13,7 @@
 
 #define GAMES_MAX 512
 #define IDLE_MS 200
+#define WATCH_MS 20
 #define LOAD_MS 50
 #define ARMED_MS 10
 #define PULSE_MS 1000
@@ -24,8 +25,8 @@
 #define SETTLE_MS 10000
 #define READ_MS 500
 #define FG_LOG_MS 30000
-#define HOLD_AGAIN_MS 500
-#define HOLDS_MAX 10
+#define HOLD_AGAIN_MS 50
+#define HOLDS_MAX 14
 #define MISSES_MAX 10
 #define PROCS_MAX 512
 #define PACK_CHUNK (64u << 10)
@@ -595,6 +596,7 @@ static void look(session *s)
         s->enabled = 0;
         s->revision = 1;
         s->language = language();
+        log_msg("ingame: %s found %lld ms after its start", s->title, (long long)plat_game_age_ms(&s->game));
         const char *mod = other_mod();
         if (plat_game_age_ms(&s->game) > LATE_MS)
             refuse(s, IG_WHY_LATE, "");
@@ -602,6 +604,25 @@ static void look(session *s)
             refuse(s, IG_WHY_OTHER_MOD, mod);
         return;
     }
+}
+
+static int watching(void)
+{
+    int any = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; g_enabled && i < g_ngames; i++)
+        any |= g_games[i].on;
+    pthread_mutex_unlock(&g_lock);
+    return any;
+}
+
+static int64_t pause_ms(const session *s)
+{
+    if (s->state == SESSION_NONE)
+        return watching() ? WATCH_MS : IDLE_MS;
+    if (s->state == SESSION_LOADING)
+        return g_load.armed ? ARMED_MS : LOAD_MS;
+    return IDLE_MS;
 }
 
 static int running(void)
@@ -694,7 +715,7 @@ static void try_load(session *s)
         disarm(s);
         refuse(s, r.why, r.detail);
     } else if (r.held) {
-        s->next_try = now_mono_ms() + HOLD_AGAIN_MS;
+        s->next_try = now_mono_ms() + s->holds * HOLD_AGAIN_MS;
     }
 }
 
@@ -797,7 +818,7 @@ static void *ingame_thread(void *arg)
     while (running()) {
         publish(&s);
         int64_t mono = now_mono_ms(), wall = now_unix();
-        rest(s.state != SESSION_LOADING ? IDLE_MS : g_load.armed ? ARMED_MS : LOAD_MS);
+        rest(pause_ms(&s));
         pulse(&s);
         if (slept(mono, wall)) {
             if (s.state == SESSION_LOADING) {
