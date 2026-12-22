@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.orbit
 
+import dev.ps5tools.remote.data.ORBIT_PORT
 import android.os.SystemClock
 import dev.ps5tools.remote.data.Orbit
 import dev.ps5tools.remote.data.OrbitResult
@@ -101,7 +102,7 @@ class OrbitWatcher(
             val result = if (viaTailnet) {
                 overTailnet(console, watch, token)
             } else {
-                lan?.let { Orbit.jobs(it, TailnetManager.ORBIT_PORT, token, LAN_TIMEOUT_MS) }
+                lan?.let { Orbit.jobs(it, ORBIT_PORT, token, LAN_TIMEOUT_MS) }
             } ?: continue
             if (result == OrbitResult.Unreachable) continue
             watch.tailnetFirst = viaTailnet
@@ -117,7 +118,7 @@ class OrbitWatcher(
             return null
         }
         if (watch.leasePeer != peer) dropLease(watch)
-        val lease = watch.lease ?: tailnet.lease(peer, TailnetManager.ORBIT_PORT)?.also {
+        val lease = watch.lease ?: tailnet.lease(peer, ORBIT_PORT)?.also {
             watch.lease = it
             watch.leasePeer = peer
         } ?: return null

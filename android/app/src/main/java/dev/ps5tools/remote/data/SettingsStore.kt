@@ -17,22 +17,21 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import dev.ps5tools.remote.play.PadConfig
 
 private val Context.settings: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-class SettingsStore(context: Context) {
+class SettingsStore(context: Context) : ConsoleStore {
     private val store = context.applicationContext.settings
     private val data: Flow<Preferences> = store.data.catch { e ->
         if (e is IOException) emit(emptyPreferences()) else throw e
     }
 
-    val consoles: Flow<List<SavedConsole>> = data.map { decodeConsoles(it[CONSOLES]) }.distinctUntilChanged()
+    override val consoles: Flow<List<SavedConsole>> = data.map { ConsoleList.decode(it[CONSOLES]) }.distinctUntilChanged()
     val remoteAccess: Flow<Boolean> = data.map { it[REMOTE] ?: false }.distinctUntilChanged()
     val peerProbes: Flow<List<PeerProbe>> = data.map { decodeProbes(it[PROBES]) }.distinctUntilChanged()
-    val onboarded: Flow<Boolean> = data.map { it[ONBOARDED] == true || decodeConsoles(it[CONSOLES]).isNotEmpty() }.distinctUntilChanged()
+    override val onboarded: Flow<Boolean> = data.map { it[ONBOARDED] == true || ConsoleList.decode(it[CONSOLES]).isNotEmpty() }.distinctUntilChanged()
 
     val appUpdates: Flow<Boolean> = data.map { it[APP_UPDATES] ?: true }.distinctUntilChanged()
 
@@ -44,11 +43,11 @@ class SettingsStore(context: Context) {
         write { it[PAD] = appJson.encodeToString(PadConfig.serializer(), config) }
     }
 
-    private fun decodePad(raw: String?): PadConfig = decode(raw) { listOf(appJson.decodeFromString(PadConfig.serializer(), it)) }.firstOrNull() ?: PadConfig()
+    private fun decodePad(raw: String?): PadConfig = decodeList(raw) { listOf(appJson.decodeFromString(PadConfig.serializer(), it)) }.firstOrNull() ?: PadConfig()
 
     suspend fun console(id: String): SavedConsole? = consoles.first().firstOrNull { it.id == id }
 
-    suspend fun setOnboarded() {
+    override suspend fun setOnboarded() {
         write { it[ONBOARDED] = true }
     }
 
@@ -64,22 +63,8 @@ class SettingsStore(context: Context) {
         write { it[FRAME_GEN_TARGET] = target }
     }
 
-    suspend fun updateConsoles(change: (List<SavedConsole>) -> List<SavedConsole>) {
-        write { it[CONSOLES] = encodeConsoles(change(decodeConsoles(it[CONSOLES]))) }
-    }
-
-    suspend fun savePairing(id: String, keys: RpKeys, ip: String) {
-        updateConsoles { list -> list.map { if (it.id == id) it.copy(rp = keys, lanIp = ip) else it } }
-    }
-
-    suspend fun saveLan(ip: String, info: DiscoverInfo): String {
-        var id = ""
-        updateConsoles { list ->
-            val (next, saved) = Consoles.upsertLan(list, ip, info) { UUID.randomUUID().toString() }
-            id = saved
-            next
-        }
-        return id
+    override suspend fun updateConsoles(change: (List<SavedConsole>) -> List<SavedConsole>) {
+        write { it[CONSOLES] = ConsoleList.encode(change(ConsoleList.decode(it[CONSOLES]))) }
     }
 
     suspend fun savePeer(probe: PeerProbe): String {
@@ -92,14 +77,12 @@ class SettingsStore(context: Context) {
         return id
     }
 
-    suspend fun remove(id: String) = updateConsoles { list -> list.filterNot { it.id == id } }
-
     suspend fun putProbe(probe: PeerProbe) {
         write { prefs ->
             val list = decodeProbes(prefs[PROBES]).filterNot { it.ip == probe.ip } + probe
             prefs[PROBES] = appJson.encodeToString(ListSerializer(PeerProbe.serializer()), list.takeLast(MAX_PROBES))
             if (probe.isConsole) {
-                prefs[CONSOLES] = encodeConsoles(Consoles.attachPeers(decodeConsoles(prefs[CONSOLES]), list))
+                prefs[CONSOLES] = ConsoleList.encode(Consoles.attachPeers(ConsoleList.decode(prefs[CONSOLES]), list))
             }
         }
     }
@@ -116,25 +99,8 @@ class SettingsStore(context: Context) {
         }
     }
 
-    private fun encodeConsoles(list: List<SavedConsole>) = appJson.encodeToString(ListSerializer(SavedConsole.serializer()), list)
-
-    private fun decodeConsoles(raw: String?): List<SavedConsole> = decode(raw) {
-        appJson.decodeFromString(ListSerializer(SavedConsole.serializer()), it)
-    }
-
-    private fun decodeProbes(raw: String?): List<PeerProbe> = decode(raw) {
+    private fun decodeProbes(raw: String?): List<PeerProbe> = decodeList(raw) {
         appJson.decodeFromString(ListSerializer(PeerProbe.serializer()), it)
-    }
-
-    private fun <T> decode(raw: String?, parse: (String) -> List<T>): List<T> {
-        if (raw.isNullOrEmpty()) return emptyList()
-        return try {
-            parse(raw)
-        } catch (_: SerializationException) {
-            emptyList()
-        } catch (_: IllegalArgumentException) {
-            emptyList()
-        }
     }
 
     private companion object {

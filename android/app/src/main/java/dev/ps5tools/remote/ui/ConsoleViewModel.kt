@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.ui
 
+import dev.ps5tools.remote.data.ORBIT_PORT
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,7 +27,6 @@ import dev.ps5tools.remote.tailnet.Lease
 import dev.ps5tools.remote.tailnet.NodeState
 import dev.ps5tools.remote.tailnet.ServiceTunnel
 import dev.ps5tools.remote.tailnet.TailnetCodes
-import dev.ps5tools.remote.tailnet.TailnetManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -113,7 +113,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
     private val _link = MutableStateFlow<LinkState?>(null)
     val link: StateFlow<LinkState?> = _link.asStateFlow()
     private var pairing: Job? = null
-    private val bundle = viewModelScope.async { PayloadBundle.load(app.assets) }
+    private val bundle = viewModelScope.async { PayloadBundle.load(app.assets::open) }
     private var job: Job? = null
     private var updating: Job? = null
     private var fixing: Job? = null
@@ -181,16 +181,16 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
             _link.value = LinkState(name, LinkStage.PAIRING)
             val started = System.currentTimeMillis()
             val result = RemotePlay.pair(route.host, found.httpPort)
-            delay((ConsolesViewModel.STAGE_MIN_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            delay((ConsoleHome.STAGE_MIN_MS - (System.currentTimeMillis() - started)).coerceAtLeast(0))
             when (result) {
                 is PairResult.Paired -> {
                     store.savePairing(consoleId, result.keys, route.host)
                     _link.value = LinkState(name, LinkStage.PAIRED)
-                    delay(Motion.SUCCESS_HOLD_MS + ConsolesViewModel.LINK_HOLD_MS)
+                    delay(Motion.SUCCESS_HOLD_MS + ConsoleHome.LINK_HOLD_MS)
                     _link.value = null
                     _plays.tryEmit(consoleId)
                 }
-                is PairResult.Failed -> _link.value = LinkState(name, LinkStage.FAILED, ConsolesViewModel.pairMessage(result.reason))
+                is PairResult.Failed -> _link.value = LinkState(name, LinkStage.FAILED, ConsoleHome.pairMessage(result.reason))
             }
         }
     }
@@ -206,7 +206,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         val saved = known
         val hosts = setOfNotNull(current.route?.host, saved?.lanIp, saved?.tailnetIp, peerIp)
         val homePort = info?.port ?: saved?.httpPort ?: return false
-        val tab = ConsoleState.tabForLink(host, port, current, hosts, homePort, TailnetManager.ORBIT_PORT) ?: return false
+        val tab = ConsoleState.tabForLink(host, port, current, hosts, homePort, ORBIT_PORT) ?: return false
         if (tab == current.tab) return false
         selectTab(tab)
         return true
@@ -356,14 +356,14 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         wokeAt = now
         _ui.update { it.copy(waking = true) }
         try {
-            val wakeUntil = System.currentTimeMillis() + ConsolesViewModel.WAKE_MS
+            val wakeUntil = System.currentTimeMillis() + ConsoleHome.WAKE_MS
             var awake = false
             while (!awake && System.currentTimeMillis() < wakeUntil) {
                 RemotePlay.wake(ip, keys)
-                awake = RemotePlay.awaitAwake(ip, ConsolesViewModel.WAKE_RETRY_MS)
+                awake = RemotePlay.awaitAwake(ip, ConsoleHome.WAKE_RETRY_MS)
             }
             if (!awake) return false
-            val until = System.currentTimeMillis() + ConsolesViewModel.TOOLS_MS
+            val until = System.currentTimeMillis() + ConsoleHome.TOOLS_MS
             while (System.currentTimeMillis() < until) {
                 if (ConsoleProbe.discover(ip, console.httpPort, LAN_TIMEOUT_MS) != null) return true
                 delay(1_000)
@@ -393,8 +393,8 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
     private suspend fun urlFor(tab: ConsoleTab, route: Route): Pair<String?, Int?> = when (tab) {
         ConsoleTab.PS5TOOLS -> route.baseUrl to null
         ConsoleTab.ORBIT -> {
-            val r = if (route.kind == RouteKind.TAILNET) peerIp?.let { tailnet.mapOrbit(it) } ?: TailnetCodes.E_STATE else TailnetManager.ORBIT_PORT
-            if (r == TailnetManager.ORBIT_PORT) {
+            val r = if (route.kind == RouteKind.TAILNET) peerIp?.let { tailnet.mapOrbit(it) } ?: TailnetCodes.E_STATE else ORBIT_PORT
+            if (r == ORBIT_PORT) {
                 RoutePlanner.orbit(route).baseUrl to null
             } else {
                 null to if (r == TailnetCodes.E_IO) R.string.error_orbit_port_busy else R.string.error_offline

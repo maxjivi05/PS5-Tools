@@ -20,7 +20,9 @@ data class HomeEntry(
     val probe: PeerProbe? = null,
     val version: String? = null,
     val jailbreak: Jailbreak = Jailbreak.NONE,
-)
+) {
+    val hasOptions: Boolean get() = saved != null || row?.console?.info != null
+}
 
 object HomeList {
     val jailbreakRange = JailbreakRange(BuildConfig.JAILBREAK_MIN, BuildConfig.JAILBREAK_MAX, BuildConfig.JAILBREAK_KNOWN_MAX)

@@ -1,10 +1,10 @@
 package dev.ps5tools.remote.data
 
-import android.content.res.AssetManager
 import androidx.annotation.StringRes
 import dev.ps5tools.remote.R
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -28,10 +28,10 @@ class PayloadBundle(val version: String, val files: List<Pair<String, ByteArray>
         private const val ROOT = "payload"
         private val NAMES = listOf(EBOOT, "homebrew.js", ICON)
 
-        suspend fun load(assets: AssetManager): PayloadBundle? = withContext(Dispatchers.IO) {
+        suspend fun load(open: (String) -> InputStream): PayloadBundle? = withContext(Dispatchers.IO) {
             try {
-                val version = assets.open("$ROOT/version").use { it.readBytes() }.toString(Charsets.UTF_8).trim()
-                PayloadBundle(version, NAMES.map { name -> name to assets.open("$ROOT/$name").use { it.readBytes() } })
+                val version = open("$ROOT/version").use { it.readBytes() }.toString(Charsets.UTF_8).trim()
+                PayloadBundle(version, NAMES.map { name -> name to open("$ROOT/$name").use { it.readBytes() } })
             } catch (_: IOException) {
                 null
             }

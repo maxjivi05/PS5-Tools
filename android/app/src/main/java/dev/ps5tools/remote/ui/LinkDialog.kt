@@ -55,7 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ps5tools.remote.R
 
-private fun stageLabel(stage: LinkStage): Int = when (stage) {
+fun stageLabel(stage: LinkStage): Int = when (stage) {
     LinkStage.PAIRING -> R.string.link_pairing
     LinkStage.PAIRED -> R.string.link_paired
     LinkStage.WAKING -> R.string.link_waking

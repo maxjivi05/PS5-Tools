@@ -1,12 +1,8 @@
 package dev.ps5tools.remote.data
 
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -31,19 +27,12 @@ fun reachable(ip: String, port: Int): Boolean = try {
 
 data class LocalLink(val ip: String, val prefix: Int)
 
-class LanScanner(context: Context) {
-    private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
-
-    fun localLink(): LocalLink? {
-        val cm = connectivity ?: return null
-        val network = cm.activeNetwork ?: return null
-        val caps = cm.getNetworkCapabilities(network) ?: return null
-        val local = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        if (!local) return null
-        val props = cm.getLinkProperties(network) ?: return null
-        val addr = props.linkAddresses.firstOrNull { it.address is Inet4Address && !it.address.isLoopbackAddress } ?: return null
-        return LocalLink(addr.address.hostAddress ?: return null, addr.prefixLength)
-    }
+object LanScanner {
+    private const val PARALLEL = 48
+    private const val PROBE_MS = 2_000
+    private const val RECEIVE_MS = 250
+    private const val ROUND_MS = 1_200L
+    private const val DDP_ROUNDS = 2
 
     suspend fun scan(link: LocalLink, bundled: String?, onFound: (LanConsole) -> Unit) = coroutineScope {
         val gate = Semaphore(PARALLEL)
@@ -93,13 +82,5 @@ class LanScanner(context: Context) {
             }
         } catch (_: IOException) {
         }
-    }
-
-    private companion object {
-        const val PARALLEL = 48
-        const val PROBE_MS = 2_000
-        const val RECEIVE_MS = 250
-        const val ROUND_MS = 1_200L
-        const val DDP_ROUNDS = 2
     }
 }
