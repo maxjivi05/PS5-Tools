@@ -475,14 +475,15 @@ static void look(uint64_t now)
     if (f.more.resolution_status && ((status_fn)f.more.resolution_status)((int32_t)f.handle, v) == 0)
         f.code = (uint32_t)v[2];
     v[0] = 0;
-    if (((status_fn)f.more.vblank_status)((int32_t)f.handle, v) == 0)
-        ig_vblanks_add(&f.vblanks, now, v[0], f.code);
-    v[0] = 0;
     if (((status_fn)f.calls.flip_status)((int32_t)f.handle, v) != 0)
         return;
+    uint64_t flips = v[0];
+    v[0] = 0;
+    if (((status_fn)f.more.vblank_status)((int32_t)f.handle, v) == 0)
+        ig_vblanks_add(&f.vblanks, now, v[0], flips, f.code);
     uint64_t span = now - f.flips_at;
-    f.shown_x10 = f.flips_at && v[0] >= f.flips && span && span < 3 * LOOK_US ? (uint32_t)(((v[0] - f.flips) * 10000000u + span / 2) / span) : 0;
-    f.flips = v[0];
+    f.shown_x10 = f.flips_at && flips >= f.flips && span && span < 3 * LOOK_US ? (uint32_t)(((flips - f.flips) * 10000000u + span / 2) / span) : 0;
+    f.flips = flips;
     f.flips_at = now;
 }
 

@@ -21,6 +21,7 @@ typedef struct {
 
 typedef struct {
     uint64_t count;
+    uint64_t flips;
     uint64_t at;
     uint32_t wrong;
     ig_display seen;
@@ -46,6 +47,7 @@ typedef struct {
 typedef struct {
     uint32_t epoch;
     uint32_t mark;
+    uint32_t sent;
     uint32_t count;
     uint32_t index[IG_ADDED_MAX];
     uint32_t gap_us;
@@ -80,7 +82,7 @@ typedef struct {
 } ig_pacer_ops;
 
 void ig_vblanks_reset(ig_vblanks *v);
-void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint32_t refresh_code);
+void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint64_t flips, uint32_t refresh_code);
 ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, uint32_t capacity);
 void ig_governor_reset(ig_governor *g);
 ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, ig_display display, uint32_t target_fps, uint32_t capacity);

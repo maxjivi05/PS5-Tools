@@ -1169,15 +1169,21 @@ static void test_governor(void)
     CHECK(on == 1969);
     ig_vblanks v = {0};
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 120, 13);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 120, t * 60, 13);
     CHECK(v.seen.hz == 120 && !v.seen.vrr);
     ig_vblanks_reset(&v);
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, 13);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, t * 30, 13);
     CHECK(v.seen.hz == 120 && v.seen.vrr);
+    for (uint64_t t = 5; t < 20; t++)
+        ig_vblanks_add(&v, 1000000 + t * 1000000, 192 + (t - 4) * 116, 120 + (t - 4) * 116, 13);
+    CHECK(v.seen.hz == 120 && v.seen.vrr);
+    for (uint64_t t = 20; t < 24; t++)
+        ig_vblanks_add(&v, 1000000 + t * 1000000, 1932 + (t - 19) * 120, 1860 + (t - 19) * 60, 13);
+    CHECK(v.seen.hz == 120 && !v.seen.vrr);
     ig_vblanks_reset(&v);
     for (uint64_t t = 0; t < 5; t++)
-        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, 3);
+        ig_vblanks_add(&v, 1000000 + t * 1000000, t * 48, t * 30, 3);
     CHECK(!v.seen.hz);
 }
 
@@ -1531,6 +1537,20 @@ static void case_vrr(void)
     CHECK(ig_block.outbox.fg_state == IG_FG_REFUSED && ig_block.outbox.fg_why == IG_FG_FLIPS && game.logged == 1 && game.log[0] == play.index);
 }
 
+static void case_vrr_full(void)
+{
+    fg_start(48, 13, IG_TARGET_120, 0);
+    play.pack_bytes = 2048;
+    game_register();
+    play_frames(200, 34483);
+    CHECK(ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_times == 4 && ig_block.outbox.vrr);
+    for (int i = 0; i < 600; i++) {
+        play_frame(34483);
+        CHECK(ig_block.outbox.fg_state == IG_FG_ON && ig_block.outbox.fg_times == 4 && ig_block.outbox.vrr);
+    }
+    even(120, 8621);
+}
+
 static void case_two_buffers(void)
 {
     fg_start(60, 3, IG_TARGET_DOUBLE, 0);
@@ -1773,6 +1793,7 @@ int main(void)
     in_child(case_queue);
     in_child(case_rates);
     in_child(case_vrr);
+    in_child(case_vrr_full);
     in_child(case_two_buffers);
     in_child(case_fg_refused);
     in_child(case_fg_memory);

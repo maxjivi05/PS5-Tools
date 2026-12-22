@@ -4,6 +4,7 @@
 #define VBLANK_WINDOW_US 1000000u
 #define VBLANK_GAP_US 3000000u
 #define WRONG_MAX 2u
+#define FOLLOWS_FROM 105000u
 #define CLOSE_START 28u
 #define CLOSE_KEEP 20u
 #define DIFFERS_MAX 8u
@@ -25,23 +26,27 @@ void ig_vblanks_reset(ig_vblanks *v)
     *v = (ig_vblanks){0};
 }
 
-void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint32_t refresh_code)
+void ig_vblanks_add(ig_vblanks *v, uint64_t now_us, uint64_t count, uint64_t flips, uint32_t refresh_code)
 {
-    uint64_t span = now_us - v->at, seen = count - v->count;
-    if (!v->at || now_us < v->at || span > VBLANK_GAP_US || count < v->count) {
+    uint64_t span = now_us - v->at, seen = count - v->count, shown = flips - v->flips;
+    if (!v->at || now_us < v->at || span > VBLANK_GAP_US || count < v->count || flips < v->flips) {
         v->at = now_us;
         v->count = count;
+        v->flips = flips;
         return;
     }
     if (span < VBLANK_WINDOW_US)
         return;
     v->at = now_us;
     v->count = count;
+    v->flips = flips;
     uint64_t rate = seen * 1000000000u / span;
     uint32_t hz = rate > 57500 && rate < 62500 ? 60 : rate > 115000 && rate < 125000 ? 120 : 0;
     ig_display next = {hz, 0};
     if (refresh_code == CODE_120 && hz != 120)
         next = (ig_display){120, 1};
+    if (hz == 120 && v->seen.hz == 120 && shown * 1000000000u / span > FOLLOWS_FROM)
+        next = v->seen;
     if (next.hz == v->seen.hz && next.vrr == v->seen.vrr) {
         v->wrong = 0;
     } else if (!v->seen.hz || ++v->wrong >= WRONG_MAX) {
