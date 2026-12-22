@@ -64,6 +64,7 @@ def downloads(version):
         "| File | What it is |",
         "|---|---|",
         "| `PS5-Tools-Remote-%s.apk` | Android app: finds your console, installs PS5-Tools and opens it |" % version,
+        "| `PS5-Tools-Remote-%s-x86_64.AppImage` | Linux app: finds your console, installs PS5-Tools and opens it |" % version,
         "| `PS5-Tools-homebrew-%s.zip` | `PS5-Tools/` folder for `/data/homebrew/`, opens from websrv |" % version,
         "| `ps5-tools.elf` | Plain payload to send to the ELF loader on port 9021 |",
         "| `SHA256SUMS` | Checksums for the files above |",
@@ -122,11 +123,23 @@ def update_release(root, version, prev):
     return "\n".join(parts)
 
 
+def written_release(root, version, prev):
+    path = os.path.join(root, "docs", "releases", version + ".md")
+    if not os.path.isfile(path):
+        return None
+    with open(path) as f:
+        parts = [f.read().strip(), "", downloads(version), ""]
+    if prev:
+        parts += ["All changes since %s: %s/compare/%s...v%s" % (prev, REPO_URL, prev, version), ""]
+    return "\n".join(parts)
+
+
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     version = open(os.path.join(root, "VERSION")).read().strip()
     prev = previous_tag(root, version)
-    sys.stdout.write(update_release(root, version, prev) if prev else first_release(root, version))
+    written = written_release(root, version, prev)
+    sys.stdout.write(written or (update_release(root, version, prev) if prev else first_release(root, version)))
 
 
 if __name__ == "__main__":

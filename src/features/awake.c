@@ -1,24 +1,66 @@
 #include "awake.h"
+#include "remote.h"
 #include "../core/config.h"
 #include "../core/jobs.h"
+#include "../core/log.h"
+#include "../core/util.h"
 #include "../platform/platform.h"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <pthread.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #define AWAKE_TICK_MS 60000
+#define AWAKE_POLL_MS 2000
+#define AWAKE_RESUME_MS 120000
 
 static pthread_t g_thread;
 static int g_started;
 
+static int route_ready(void)
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return 0;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons(443);
+    a.sin_addr.s_addr = htonl(0x01010101);
+    int ok = connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0;
+    close(fd);
+    return ok;
+}
+
 static void *awake_thread(void *arg)
 {
     (void)arg;
+    int64_t mono = now_mono_ms(), wall = plat_wall_clock(), tick = 0, resume_until = 0;
     for (;;) {
-        ps5t_config c;
-        config_get(&c);
-        if (awake_wanted(c.keep_awake, jobs_active(NULL) != 0))
-            plat_power_tick();
-        sleep_ms(AWAKE_TICK_MS);
+        int64_t m = now_mono_ms(), w = plat_wall_clock();
+        if (awake_woke(w - wall, m - mono)) {
+            log_msg("system: woke from rest mode after %lld s", (long long)(w - wall - (m - mono) / 1000));
+            resume_until = m + AWAKE_RESUME_MS;
+            tick = 0;
+        }
+        mono = m;
+        wall = w;
+        if (resume_until && route_ready() && remote_woke()) {
+            resume_until = 0;
+        } else if (resume_until && m > resume_until) {
+            resume_until = 0;
+        }
+        if (m >= tick) {
+            ps5t_config c;
+            config_get(&c);
+            if (awake_wanted(c.keep_awake, jobs_active(NULL) != 0))
+                plat_power_tick();
+            tick = m + AWAKE_TICK_MS;
+        }
+        sleep_ms(AWAKE_POLL_MS);
     }
     return NULL;
 }

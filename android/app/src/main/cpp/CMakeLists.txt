@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(ps5tools_tailnet C)
+project(ps5tools_tailnet C CXX)
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
 set(PU "${REPO_ROOT}/third_party/ps5upload")
@@ -59,25 +59,7 @@ target_compile_options(ps5tools_tailnet PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(ps5tools_tailnet PRIVATE tailnet_core log)
 target_link_options(ps5tools_tailnet PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
 
-set(MBED "${REPO_ROOT}/third_party/mbedtls")
-set(RP "${REPO_ROOT}/src/rp")
-file(GLOB MBED_SRCS "${MBED}/library/*.c")
-list(FILTER MBED_SRCS EXCLUDE REGEX "/(ssl_|x509|pkcs7|debug|mps_|net_sockets|timing)[^/]*\\.c$")
-list(SORT MBED_SRCS)
-set(RP_NAMES rp_regist rp_ddp rp_net rp_keys rp_json rp_crypt rp_session rp_proto rp_takion rp_feedback rp_fec rp_av rp_stream)
-set(RP_SRCS "")
-foreach(name IN LISTS RP_NAMES)
-    list(APPEND RP_SRCS "${RP}/${name}.c")
-endforeach()
-add_library(rp_core STATIC ${MBED_SRCS} ${RP_SRCS})
-set_target_properties(rp_core PROPERTIES
-        C_STANDARD 11
-        C_STANDARD_REQUIRED ON
-        C_EXTENSIONS OFF
-        POSITION_INDEPENDENT_CODE ON)
-target_include_directories(rp_core PUBLIC "${RP}" "${MBED}/include" PRIVATE "${MBED}/library")
-target_compile_definitions(rp_core PRIVATE _DEFAULT_SOURCE _GNU_SOURCE)
-target_compile_options(rp_core PRIVATE -w -O2)
+include(rp_core.cmake)
 
 add_library(ps5tools_rp SHARED rp_jni.c rp_player.c)
 set_target_properties(ps5tools_rp PROPERTIES
@@ -87,3 +69,31 @@ set_target_properties(ps5tools_rp PROPERTIES
 target_compile_options(ps5tools_rp PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(ps5tools_rp PRIVATE rp_core mediandk aaudio android log)
 target_link_options(ps5tools_rp PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")
+
+find_program(FG_GLSLC glslc PATHS "${ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}" NO_DEFAULT_PATH REQUIRED)
+include(framegen/shaders.cmake)
+set(LSFG_CHAIN ON)
+set(LSFG_GLSLC "${FG_GLSLC}")
+add_subdirectory("${REPO_ROOT}/third_party/dxbc" dxbc)
+add_subdirectory("${REPO_ROOT}/third_party/lsfg" lsfg)
+
+add_library(ps5tools_fg SHARED
+        framegen/fg_core.cpp
+        framegen/fg_input.cpp
+        framegen/fg_jni.cpp
+        framegen/fg_lsfg.cpp
+        framegen/fg_output.cpp
+        framegen/fg_vk.cpp
+        ${FG_SHADERS})
+set_target_properties(ps5tools_fg PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden)
+target_include_directories(ps5tools_fg PRIVATE framegen "${FG_SHADER_DIR}")
+target_compile_definitions(ps5tools_fg PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
+target_compile_options(ps5tools_fg PRIVATE -O2)
+set_source_files_properties(framegen/fg_core.cpp framegen/fg_input.cpp framegen/fg_jni.cpp framegen/fg_lsfg.cpp framegen/fg_output.cpp
+        framegen/fg_vk.cpp PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wno-missing-field-initializers")
+target_link_libraries(ps5tools_fg PRIVATE lsfg_chain mediandk nativewindow android log dl)
+target_link_options(ps5tools_fg PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections")

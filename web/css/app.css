@@ -363,6 +363,7 @@ select.input { appearance: auto; }
 .mt-lg { margin-top: 16px; }
 .field.flag { margin-bottom: 0; }
 .kv.kv-gap { margin: 6px 0 14px; }
+.needs { margin: -6px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 0.94em; }
 .input.delay-input { width: 7.5em; }
 .selbar .grow { flex: 1; }
 .files-host { position: relative; }
@@ -631,3 +632,25 @@ select.input { appearance: auto; }
 .ver.open .ver-notes { display: block; -webkit-line-clamp: unset; }
 .ver-more { margin: 6px 0 0 -4px; padding: 4px; border: 0; background: none; color: var(--signal); font: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer; }
 .ver-heading { margin-top: 4px; font-size: 0.92em; font-weight: 550; overflow-wrap: anywhere; }
+.card-fold > .card-head { gap: 4px; padding: 0; }
+.card-fold > .card-head h2 { min-width: 0; }
+.fold-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 12px 8px 12px 20px; border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fold-toggle > .icon { flex: none; }
+.fold-arrow { display: grid; place-items: center; flex: none; align-self: stretch; width: 48px; cursor: pointer; }
+.card-head > .fold-arrow .icon { width: 18px; height: 18px; color: var(--muted); transition: transform 0.28s var(--ease), color 0.18s var(--ease); }
+.card-head:hover > .fold-arrow .icon { color: var(--text); }
+.fold-open > .card-head > .fold-arrow .icon { transform: rotate(180deg); }
+.card-head .btn .icon { color: inherit; }
+.fold-text { flex: 1; min-width: 0; }
+.fold-title { display: block; line-height: 1.3; overflow-wrap: break-word; }
+.fold-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.fold-sub { color: var(--muted); font-size: 0.86em; font-weight: 400; overflow-wrap: anywhere; }
+.fold-panel { overflow: hidden; }
+.card > .stages { margin: 4px 20px 16px; }
+.payload-notices { margin-bottom: 14px; }
+.setup-goals .btn { justify-content: flex-start; white-space: normal; text-align: left; height: auto; }
+.setup-plan { margin-top: 14px; }
+.setup-plan:empty { display: none; }
+.setup-plan .notice { margin: 10px 0; }
+.setup-entry { margin: 14px 0; }
+@media (max-width: 720px) { .notice.split { flex-wrap: wrap; } .notice.split > .grow { flex-basis: 100%; } }

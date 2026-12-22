@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build dependencies
-        run: git submodule update --init --recursive third_party
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install -y cmake openssh-client sshpass p7zip-full samba
       - name: Translations and code rules
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Build dependencies
-        run: git submodule update --init --recursive third_party
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
       - name: Install toolchain
         run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 cmake wget unzip zip
       - name: Install ps5-payload-sdk
@@ -45,11 +45,24 @@ jobs:
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.PS5T_GITHUB_CLIENT_ID }}
         run: make dist
+      - name: Android app
+        if: github.event_name == 'workflow_dispatch'
+        uses: ./.github/actions/android-app
+        with:
+          google-client-id: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
+          keystore: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+      - name: Linux app
+        if: github.event_name == 'workflow_dispatch'
+        uses: ./.github/actions/linux-app
       - uses: actions/upload-artifact@v4
         with:
           name: PS5-Tools-${{ github.sha }}
           path: |
             dist/ps5-tools.elf
             dist/PS5-Tools-homebrew-*.zip
+            dist/PS5-Tools-Remote-*.apk
+            dist/PS5-Tools-Remote-*.AppImage
             dist/SHA256SUMS
           if-no-files-found: error

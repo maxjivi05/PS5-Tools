@@ -1,6 +1,7 @@
 #ifndef PS5T_PLATFORM_H
 #define PS5T_PLATFORM_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define PLAT_MAX_USERS 16
@@ -32,10 +33,13 @@ int plat_is_console(void);
 int plat_list_users(plat_user *out, int max);
 int plat_running_titles(char (*ids)[16], int max);
 int plat_title_running(const char *title_id);
+int plat_title_sandbox(const char *title_id, char *out, size_t cap);
+int plat_console_model(char *out, size_t cap);
 void plat_notify(const char *msg);
 const char *plat_self_elf(void);
 int plat_reboot(void);
 int plat_power_tick(void);
+int plat_rest(void);
 int plat_open_browser(const char *url);
 int plat_browser_reopen(const char *url);
 int plat_launcher_port(void);
@@ -48,6 +52,9 @@ int plat_browser_cache_repair(void);
 int plat_tile_remove(void);
 int plat_tile_status(int *installed, int *current);
 int64_t plat_boot_time(void);
+int plat_same_boot(int64_t a, int64_t b);
+int plat_kstuff_loaded(void);
+int plat_firmware(void);
 int plat_proc_list(plat_proc *out, int max);
 int plat_proc_signal(int pid, int sig);
 int plat_listen_ports(uint16_t *out, int max);

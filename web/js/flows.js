@@ -138,13 +138,13 @@ const Flows = (() => {
 
   const DECLINED = {};
 
-  async function runConfirmed(path, body, guard) {
+  async function runConfirmed(path, body, guard, onProgress) {
     try {
-      return await API.runJob(path, body);
+      return await API.runJob(path, body, onProgress);
     } catch (e) {
-      if (!e || e.key !== guard.error) throw e;
-      if (!(await UI.confirm(guard.title, guard.message, guard.ok, "danger"))) return DECLINED;
-      return await API.runJob(path, Object.assign({}, body, guard.retry));
+      if (!e || ![].concat(guard.error).includes(e.key)) throw e;
+      if (!(await UI.confirm(guard.title, guard.message || t(e.key), guard.ok, "danger"))) return DECLINED;
+      return await API.runJob(path, Object.assign({}, body, guard.retry), onProgress);
     }
   }
 
@@ -189,9 +189,31 @@ const Flows = (() => {
       actions: [{ key: "common.cancel", value: false }, { key: "autoload.write", value: true, variant: "primary", icon: "rocket" }]
     });
     if (!ok) return false;
-    await API.runJob("/api/autoload/setup");
+    if ((await runBoot("/api/autoload/setup", {}, "kstuff")) === DECLINED) return false;
     UI.toast(t("autoload.done"), "ok");
     return true;
+  }
+
+  function runBoot(path, body, name, onProgress) {
+    return runConfirmed(path, body, {
+      error: ["error.kernel_unproven", "error.kernel_crashed"], title: t("guard.boot_title", { name }), ok: "guard.boot_add", retry: { confirm: true }
+    }, onProgress);
+  }
+
+  async function autoloadSwitch(id, name, on) {
+    return (await runBoot("/api/autoload/toggle", { id, on }, name)) !== DECLINED;
+  }
+
+  function guardNotice(state, rerender) {
+    const n = state && state.notice;
+    if (!n) return null;
+    const suspect = n.kind === "suspect";
+    const act = (key, action, icon) => UI.button(t(key), () => API.runJob("/api/guard", { action }).then(rerender), { small: true, icon });
+    return el("div", { class: "notice notice-warn split", "data-key": "guard" }, [
+      el("span", { class: "grow", text: t(suspect ? "guard.suspect" : n.removed ? "guard.removed" : "guard.crashed", { name: [n.name, n.version].filter(Boolean).join(" ") }) }),
+      suspect ? act("guard.take_off", "remove", "trash") : n.removed ? act("guard.put_back", "restore", "undo") : null,
+      act(suspect ? "guard.keep" : "guard.dismiss", "dismiss", suspect ? "check" : "x")
+    ]);
   }
 
   function githubSignIn() {
@@ -295,5 +317,5 @@ const Flows = (() => {
     return ok;
   }
 
-  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, restart, remoteSignIn, sendGuarded };
+  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, restart, remoteSignIn, sendGuarded };
 })();

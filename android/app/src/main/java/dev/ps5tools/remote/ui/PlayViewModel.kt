@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.ui
 
+import android.net.Uri
 import android.os.SystemClock
 import android.view.Surface
 import androidx.lifecycle.ViewModel
@@ -7,14 +8,17 @@ import androidx.lifecycle.viewModelScope
 import dev.ps5tools.remote.App
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.ConsoleProbe
+import dev.ps5tools.remote.data.LosslessState
+import dev.ps5tools.remote.data.StreamReason
 import dev.ps5tools.remote.play.FeedbackMix
 import dev.ps5tools.remote.play.FeedbackOutput
+import dev.ps5tools.remote.play.FrameGenerator
 import dev.ps5tools.remote.play.HardPad
 import dev.ps5tools.remote.play.NativePad
 import dev.ps5tools.remote.play.PadConfig
 import dev.ps5tools.remote.play.PadInput
 import dev.ps5tools.remote.play.PadState
-import dev.ps5tools.remote.play.RpNative
+import dev.ps5tools.remote.play.RpPlayer
 import dev.ps5tools.remote.play.StreamListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -39,9 +45,21 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     private val _ui = MutableStateFlow(PlayUi())
     val ui: StateFlow<PlayUi> = _ui.asStateFlow()
     val pad: StateFlow<PadConfig?> = app.store.pad.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val frameGenSupported = FrameGenerator.supported(app)
+    val lossless: StateFlow<LosslessState> = app.lossless.state
+    private val frameGenBlocked = MutableStateFlow(false)
+    private val _frameGenTargets = MutableStateFlow(emptyList<Int>())
+    val frameGenTargets: StateFlow<List<Int>> = _frameGenTargets.asStateFlow()
+    val frameGenTarget: StateFlow<Int> = combine(app.store.frameGenTarget, _frameGenTargets, lossless) { target, offered, file ->
+        if (file.ready) offered.lastOrNull { it <= target } ?: 0 else 0
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val generating: StateFlow<Int> = combine(frameGenTarget, frameGenBlocked) { target, blocked -> if (blocked || !frameGenSupported) 0 else target }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val openLock = Mutex()
     private val padLock = Any()
     private var handle = 0L
+    private var generator: FrameGenerator? = null
+    private var displayId = 0
     @Volatile private var surface: Surface? = null
     private var touch = PadState()
     private var hard = HardPad()
@@ -53,10 +71,20 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         viewModelScope.launch {
             app.store.console(consoleId)?.let { c -> _ui.update { it.copy(name = c.name) } }
         }
+        viewModelScope.launch(Dispatchers.IO) {
+            generating.drop(1).collect { target ->
+                openLock.withLock {
+                    stopFrameGen()
+                    if (target > 0) startFrameGen()
+                }
+            }
+        }
     }
 
-    fun attach(s: Surface) {
+    fun attach(s: Surface, display: Int) {
         surface = s
+        displayId = display
+        frameGenBlocked.value = false
         start()
     }
 
@@ -75,6 +103,17 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     fun savePad(config: PadConfig) {
         viewModelScope.launch { app.store.savePad(config) }
     }
+
+    fun offerFrameGen(targets: List<Int>) {
+        _frameGenTargets.value = targets
+    }
+
+    fun setFrameGen(target: Int) {
+        frameGenBlocked.value = false
+        viewModelScope.launch { app.store.setFrameGenTarget(target) }
+    }
+
+    fun importLossless(file: Uri) = app.lossless.import(app.contentResolver, file)
 
     fun touch(p: PadState) {
         touch = p
@@ -98,7 +137,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         if (pad == sent) return
         sent = pad
         synchronized(padLock) {
-            if (handle != 0L) RpNative.nativeStreamPad(handle, pad.buttons, pad.lx, pad.ly, pad.rx, pad.ry, pad.l2, pad.r2)
+            if (handle != 0L) RpPlayer.nativeStreamPad(handle, pad.buttons, pad.lx, pad.ly, pad.rx, pad.ry, pad.l2, pad.r2)
         }
     }
 
@@ -124,9 +163,9 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                     return@withLock
                 }
                 val reason = arrayOfNulls<String>(1)
-                val h = RpNative.nativeStreamOpen(
+                val h = RpPlayer.nativeStreamOpen(
                     host, keys.registKey, keys.rpKey, WIDTH, HEIGHT, FPS, if (viaTailnet) TAILNET_KBPS else KBPS, CODEC_H264,
-                    if (viaTailnet) TAILNET_MTU else 0, s,
+                    if (viaTailnet) TAILNET_MTU else 0, true, s,
                     StreamListener { state, _ -> onState(state) }, reason,
                 )
                 if (h == 0L) {
@@ -134,7 +173,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                     return@withLock
                 }
                 if (surface !== s) {
-                    RpNative.nativeStreamClose(h)
+                    RpPlayer.nativeStreamClose(h)
                     return@withLock
                 }
                 synchronized(padLock) { handle = h }
@@ -142,8 +181,33 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                 push()
                 startFeedback()
                 _ui.update { it.copy(stage = PlayStage.RUNNING, message = null) }
+                if (generating.value > 0) startFrameGen()
             }
         }
+    }
+
+    private fun startFrameGen() {
+        val s = surface ?: return
+        val target = generating.value
+        synchronized(padLock) {
+            if (target == 0 || handle == 0L || generator != null) return
+            generator = FrameGenerator(app, s, displayId, WIDTH, HEIGHT, FPS, target, app.lossless.shaders, ::sendVideoTo, ::onFrameGenStopped).also { it.start() }
+        }
+    }
+
+    private fun stopFrameGen() {
+        val g = synchronized(padLock) { generator.also { generator = null } } ?: return
+        val direct = g.halt(restore = true)
+        g.release()
+        if (!direct && surface != null) start()
+    }
+
+    private fun sendVideoTo(target: Surface): Boolean = synchronized(padLock) {
+        handle != 0L && RpPlayer.nativeStreamSurface(handle, target)
+    }
+
+    private fun onFrameGenStopped() {
+        frameGenBlocked.value = true
     }
 
     private fun startFeedback() {
@@ -155,7 +219,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
             try {
                 while (isActive) {
                     val seq = synchronized(padLock) {
-                        if (handle == 0L) null else RpNative.nativeStreamFeedback(handle, levels, triggers)
+                        if (handle == 0L) null else RpPlayer.nativeStreamFeedback(handle, levels, triggers)
                     } ?: break
                     feedback.rumble(FeedbackMix.mix(levels), SystemClock.uptimeMillis())
                     feedback.triggers(seq, triggers)
@@ -182,8 +246,10 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
     }
 
     private fun close() {
-        val h = synchronized(padLock) { handle.also { handle = 0L } }
-        if (h != 0L) RpNative.nativeStreamClose(h)
+        val (h, g) = synchronized(padLock) { (handle to generator).also { handle = 0L; generator = null } }
+        g?.halt(restore = false)
+        if (h != 0L) RpPlayer.nativeStreamClose(h)
+        g?.release()
     }
 
     override fun onCleared() {
@@ -215,7 +281,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
         fun failureOf(reason: String?): Int = when {
             reason == null -> R.string.play_failed
             reason == "decoder" -> R.string.play_decoder
-            reason.endsWith("8b10", ignoreCase = true) -> R.string.pair_in_use
+            StreamReason.inUse(reason) -> R.string.pair_in_use
             else -> R.string.play_failed
         }
     }

@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -72,21 +73,24 @@ private const val PAGE_INSTALL = 2
 private const val PAGES = 3
 
 @Composable
-fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
+fun SetupScreen(home: ConsoleHome, onFinish: (String?) -> Unit) {
+    val context = LocalContext.current
     var page by rememberSaveable { mutableIntStateOf(PAGE_WELCOME) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    val rows by vm.rows.collectAsStateWithLifecycle()
-    val scan by vm.scan.collectAsStateWithLifecycle()
-    val bundled by vm.bundled.collectAsStateWithLifecycle()
+    val rows by home.rows.collectAsStateWithLifecycle()
+    val scan by home.scan.collectAsStateWithLifecycle()
+    val bundled by home.bundled.collectAsStateWithLifecycle()
+    val consoles by home.consoles.collectAsStateWithLifecycle()
+    val link by home.link.collectAsStateWithLifecycle()
     val row = rows.firstOrNull { it.console.ip == target }
     val finish: (String?) -> Unit = { id ->
-        vm.finishSetup()
+        home.finishSetup()
         onFinish(id)
     }
 
-    LaunchedEffect(vm) { vm.opens.collect { finish(it) } }
-    LaunchedEffect(page) { if (page == PAGE_FIND) vm.scanIfStale() }
+    LaunchedEffect(home) { home.opens.collect { finish(it) } }
+    LaunchedEffect(page) { if (page == PAGE_FIND) home.scanIfStale() }
     LaunchedEffect(page, row == null, scan.scanning) {
         if (page == PAGE_INSTALL && row == null && !scan.scanning) page = PAGE_FIND
     }
@@ -120,23 +124,25 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
                 when (shown) {
                     PAGE_WELCOME -> WelcomePage(onStart = { page = PAGE_FIND })
                     PAGE_FIND -> FindPage(
-                        rows = rows,
+                        entries = rows.map { r -> HomeList.lan(r, consoles.firstOrNull { it.lanIp == r.console.ip }) },
                         scan = scan,
                         bundled = bundled,
-                        onScan = { vm.scan() },
+                        onScan = { home.scan() },
                         onAdd = { adding = true },
                         onInstall = { ip ->
                             if (rows.any { it.busy }) return@FindPage
                             target = ip
                             page = PAGE_INSTALL
-                            vm.install(ip, open = false)
+                            home.install(ip, open = false)
                         },
-                        onOpen = { vm.openLan(it) },
+                        onOpen = { home.openLan(it) },
+                        onJailbreak = { home.jailbreak(it) },
+                        onLink = { openInBrowser(context, it) },
                     )
                     else -> InstallPage(
                         row = row,
-                        onOpen = { row?.let { vm.openLan(it.console.ip) } },
-                        onRetry = { if (row?.busy != true) target?.let { vm.install(it, open = false) } },
+                        onOpen = { row?.let { home.openLan(it.console.ip) } },
+                        onRetry = { if (row?.busy != true) target?.let { home.install(it, open = false) } },
                         onBack = { page = PAGE_FIND },
                     )
                 }
@@ -144,10 +150,12 @@ fun SetupScreen(vm: ConsolesViewModel, onFinish: (String?) -> Unit) {
         }
     }
 
+    LinkHost(link, onDismiss = home::dismissLink, onConfirm = home::confirmLink)
+
     if (adding) {
-        AddConsoleDialog(vm, onDone = { id ->
+        AddConsoleDialog(home, onDone = { id ->
             adding = false
-            vm.resetAdd()
+            home.resetAdd()
             if (id != null) finish(id)
         })
     }
@@ -222,30 +230,32 @@ private fun WelcomePage(onStart: () -> Unit) {
 
 @Composable
 private fun FindPage(
-    rows: List<NetworkRow>,
+    entries: List<HomeEntry>,
     scan: NetworkScan,
     bundled: String?,
     onScan: () -> Unit,
     onAdd: () -> Unit,
     onInstall: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onJailbreak: (HomeEntry) -> Unit,
+    onLink: (String) -> Unit,
 ) {
     val title = when {
         scan.noWifi -> stringResource(R.string.lan_no_wifi)
-        rows.isNotEmpty() -> stringResource(R.string.setup_find_found)
+        entries.isNotEmpty() -> stringResource(R.string.setup_find_found)
         scan.scanning || !scan.scanned -> stringResource(R.string.setup_find_scanning)
         else -> stringResource(R.string.lan_empty)
     }
     val idle = !scan.scanning && scan.scanned
-    val radar by animateDpAsState(if (rows.isEmpty()) 240.dp else 148.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "radar-size")
+    val radar by animateDpAsState(if (entries.isEmpty()) 240.dp else 148.dp, spring(dampingRatio = 0.82f, stiffness = 260f), label = "radar-size")
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
-        ScanRadar(active = scan.scanning, found = rows.map { it.console.ip }, modifier = Modifier.size(radar).rise(0))
+        ScanRadar(active = scan.scanning, found = entries.mapNotNull { it.row?.console?.ip }, modifier = Modifier.size(radar).rise(0))
         Spacer(Modifier.height(20.dp))
         SwapText(title, Modifier.padding(horizontal = 28.dp).rise(1)) {
             Text(it, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         }
-        AnimatedVisibility(visible = idle && rows.isEmpty() && !scan.noWifi, enter = fadeIn(tween(300)), exit = fadeOut(tween(150))) {
+        AnimatedVisibility(visible = idle && entries.isEmpty() && !scan.noWifi, enter = fadeIn(tween(300)), exit = fadeOut(tween(150))) {
             Text(
                 stringResource(R.string.setup_find_hint),
                 style = MaterialTheme.typography.bodyLarge,
@@ -256,13 +266,15 @@ private fun FindPage(
         }
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(rows, key = { it.console.ip }) { row ->
+            items(entries, key = { it.key }) { entry ->
                 NetworkConsoleRow(
-                    row = row,
+                    entry = entry,
                     bundled = bundled,
                     modifier = Modifier.animateItem(fadeInSpec = tween(320), placementSpec = spring(dampingRatio = 0.8f, stiffness = 300f)),
-                    onInstall = { onInstall(row.console.ip) },
-                    onOpen = { onOpen(row.console.ip) },
+                    onInstall = { entry.row?.let { onInstall(it.console.ip) } },
+                    onOpen = { entry.row?.let { onOpen(it.console.ip) } },
+                    onJailbreak = { onJailbreak(entry) },
+                    onLink = onLink,
                 )
             }
         }

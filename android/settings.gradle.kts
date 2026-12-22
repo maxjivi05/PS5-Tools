@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "PS5-Tools-Remote"
-include(":app")
+include(":app", ":desktop")

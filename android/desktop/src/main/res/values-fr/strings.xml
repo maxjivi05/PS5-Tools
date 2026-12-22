@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_setup">Configurer le réveil et le jailbreak</string>
+    <string name="lan_no_wifi">Connectez-vous au même réseau que votre console</string>
+    <string name="cli_scan">Lister les consoles de ce réseau</string>
+    <string name="cli_pair">Associer une console qui exécute PS5-Tools</string>
+    <string name="cli_jailbreak">Jailbreaker une console associée</string>
+    <string name="cli_wake">Réveiller une console associée</string>
+    <string name="cli_keys">Utiliser les clés d’association d’un fichier</string>
+    <string name="cli_yes">Ne pas demander avant le mode repos</string>
+    <string name="cli_version">Afficher la version</string>
+    <string name="cli_help">Afficher cette aide</string>
+    <string name="cli_not_paired">Associez d’abord la console.</string>
+    <string name="cli_bad_keys">Le fichier de clés est illisible.</string>
+    <string name="cli_unknown">Option inutilisable : %1$s</string>
+</resources>

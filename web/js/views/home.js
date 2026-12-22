@@ -11,10 +11,12 @@ App.register({
     const st = ctx.status || {};
     const cloud = st.cloud || {};
     const tb = ctx.toolbox || {};
-    const [payloads, places, recent] = await Promise.all([
+    const [payloads, places, recent, guard, setup] = await Promise.all([
       API.get("/api/payloads").catch(() => ({ sources: [] })),
       API.get("/api/fs/places").catch(() => ({ places: [] })),
-      Accounts.recentCard(ctx, 5)
+      Accounts.recentCard(ctx, 5),
+      API.get("/api/guard").catch(() => null),
+      API.get("/api/setup").catch(() => null)
     ]);
     if (!life.isCurrent()) return;
     const installed = payloads.sources.filter(s => s.current);
@@ -39,6 +41,9 @@ App.register({
       storage && storage.total ? stat("folder", UI.bytes(storage.free), t("home.free_space"), storage.free / storage.total < 0.1 ? "warn" : "info", () => App.show("files")) : null
     ].filter(Boolean);
     root.appendChild(UI.stats(tiles));
+    const crashed = Flows.guardNotice(guard, () => App.reload());
+    if (crashed) root.appendChild(crashed);
+    if (setup && !setup.goal) root.appendChild(el("div", { class: "grid setup-entry", "data-key": "list-setup" }, Setup.card(setup, ctx, () => App.reload())));
 
     const quick = [];
     quick.push({ key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0,
@@ -55,7 +60,7 @@ App.register({
     const backupCard = UI.card(t("home.cloud"), el("dl", { class: "kv" }, [
       el("dt", { text: t("saves.last_run") }), el("dd", { text: UI.when(cloud.last_run) }),
       cloud.enabled && ctx.ready ? el("dt", { text: t("saves.next_run") }) : null,
-      cloud.enabled && ctx.ready ? el("dd", { text: UI.when(cloud.next_due) }) : null,
+      cloud.enabled && ctx.ready ? el("dd", { text: UI.when(cloud.next_due, true) }) : null,
       cloud.last_error ? el("dt", { text: t("saves.last_error") }) : null,
       cloud.last_error ? el("dd", { text: UI.errorText({ key: cloud.last_error }) }) : null
     ]), {

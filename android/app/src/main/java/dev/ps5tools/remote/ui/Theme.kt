@@ -98,8 +98,7 @@ private val BrandLight = lightColorScheme(
 private val BrandShapes = Shapes(large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp))
 
 @Composable
-fun RemoteTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun RemoteTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val scheme = if (dark) BrandDark else BrandLight
     CompositionLocalProvider(LocalStatusColors provides if (dark) DarkStatus else LightStatus) {
         MaterialTheme(colorScheme = scheme, shapes = BrandShapes, content = content)

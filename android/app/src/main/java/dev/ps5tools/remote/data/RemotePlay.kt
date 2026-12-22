@@ -12,8 +12,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
-enum class Power { AWAKE, REST, UNREACHABLE }
-
 @Serializable
 data class PairReply(
     val ok: Boolean = false,
@@ -96,6 +94,9 @@ object RemotePlay {
         Http.get(host, port, "/api/remoteplay/confirm", API_MS, MAX_BODY, HEADERS)?.let { decode(ConfirmReply.serializer(), it.body) }
         return PairResult.Paired(RpKeys(result.registKey, result.rpKey, result.mac))
     }
+
+    suspend fun rest(host: String, port: Int): Boolean =
+        Http.request("POST", host, port, "/api/system/rest", API_MS, MAX_BODY, HEADERS, "{}".toByteArray())?.code == 200
 
     suspend fun wake(host: String, keys: RpKeys): Boolean = withContext(Dispatchers.IO) {
         RpNative.nativeWake(host, keys.registKey) == 0

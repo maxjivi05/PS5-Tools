@@ -1,6 +1,8 @@
 #include "remote.h"
+#include "kraken.h"
 #include "payloads.h"
 #include "services.h"
+#include "smp.h"
 #include "../core/config.h"
 #include "../core/log.h"
 #include "../core/util.h"
@@ -10,6 +12,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -103,10 +106,12 @@ static int serve_list(const ps5t_config *cfg, tn_serve *list)
     serve_add(list, &n, 17, REMOTE_RP_STREAM);
     serve_add(list, &n, 17, REMOTE_RP_WAKE);
     serve_add(list, &n, 6, REMOTE_ORBIT_PORT);
+    serve_add(list, &n, 6, smp_proxy_port());
     pl_web web[REMOTE_WEB_MAX];
     int nweb = payloads_web(web, REMOTE_WEB_MAX);
     for (int i = 0; i < nweb; i++)
-        serve_add(list, &n, 6, web[i].port);
+        if (!smp_guarded(web[i].port) && web[i].port != KRAKEN_PORT)
+            serve_add(list, &n, 6, web[i].port);
     return n;
 }
 
@@ -192,6 +197,49 @@ void remote_stop(void)
     pthread_mutex_lock(&g_lock);
     stop_locked();
     pthread_mutex_unlock(&g_lock);
+}
+
+static int control_resolves(const char *url)
+{
+    const char *p = strstr(url, "://");
+    p = p ? p + 3 : url;
+    size_t n = strcspn(p, ":/?");
+    char host[256];
+    if (!n || n >= sizeof(host))
+        return 1;
+    memcpy(host, p, n);
+    host[n] = 0;
+    struct in_addr ia;
+    if (inet_pton(AF_INET, host, &ia) == 1)
+        return 1;
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    int ok = getaddrinfo(host, NULL, &hints, &res) == 0 && res;
+    if (res)
+        freeaddrinfo(res);
+    return ok;
+}
+
+int remote_woke(void)
+{
+    ps5t_config cfg;
+    pthread_mutex_lock(&g_lock);
+    int down = g_ctx && tn_net_down(g_ctx);
+    pthread_mutex_unlock(&g_lock);
+    if (!down)
+        return 1;
+    config_get(&cfg);
+    if (!control_resolves(cfg.remote_control_url))
+        return 0;
+    pthread_mutex_lock(&g_lock);
+    if (g_ctx && tn_net_down(g_ctx)) {
+        tn_resume(g_ctx);
+        log_msg("remote: resumed after rest mode");
+    }
+    pthread_mutex_unlock(&g_lock);
+    return 1;
 }
 
 int remote_logout(void)

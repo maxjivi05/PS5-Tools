@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char *const g_names[CH_COUNT] = {"jobs", "config", "cloud", "saves", "games", "payloads",
-                                              "fs", "places", "toolbox", "remote", "github", "auth"};
+                                              "fs", "places", "toolbox", "remote", "github", "auth", "ingame"};
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
@@ -69,7 +69,8 @@ void changes_job_done(const char *type)
     } else if (strcmp(type, "games.uninstall") == 0) {
         changes_bump(CH_GAMES);
         changes_bump(CH_SAVES);
-    } else if ((prefixed(type, "payloads.") && strcmp(type, "payloads.versions") != 0) || prefixed(type, "autoload.") ||
+    } else if ((prefixed(type, "payloads.") && strcmp(type, "payloads.versions") != 0) || prefixed(type, "autoload.") || prefixed(type, "framegen.") ||
+               prefixed(type, "lossless.") ||
                prefixed(type, "tile.") || strcmp(type, "boot.autoload") == 0) {
         changes_bump(CH_PAYLOADS);
     } else if (prefixed(type, "fs.")) {

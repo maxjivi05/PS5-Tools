@@ -585,7 +585,8 @@ def runtime_checks(c, root, proc, elf):
              {"id": "ps5-tools", "name": "PS5-Tools", "type": "github", "repo": "maxjivi05/PS5-Tools", "asset": "ps5-tools.elf",
               "role": "daemon", "procs": ["ps5-tools.elf"]},
              {"id": "vip", "name": "VI-Patch", "type": "github", "repo": "test/vip", "asset": "*.elf", "role": "oneshot",
-              "config": "/data/vipatch/config.txt"}]
+              "config": "/data/vipatch/config.txt"},
+             {"id": "zsrv", "name": "zsrv", "type": "github", "repo": "test/zsrv", "asset": "*.elf", "role": "daemon", "procs": ["zsrv.elf"]}]
     keep = [x for x in srcs if x["id"] != "shadowmountplus"]
     for bad, why in (({"role": "weird"}, "unknown role"), ({"procs": ["a/b.elf"]}, "bad process name"), ({"ports": [70000]}, "bad port"),
                      ({"procs": ["a", "b", "c", "d", "e"]}, "too many procs"), ({"role": "files"}, "files role needs files kind")):
@@ -647,6 +648,19 @@ def runtime_checks(c, root, proc, elf):
     check(j["state"] == "done" and j["result"]["killed"] == 1 and open(sigs).read() == "4242 15\n4343 15\n4343 9\n",
           "SIGKILL after an ignored SIGTERM %s" % j)
     check("4343" not in open(plist).read() and "77 other.elf" in open(plist).read(), "only the target process removed")
+    GH.extra["zsrv"] = ("z1", "zsrv.elf", elf_blob("zsrv1"))
+    asked = c.get("/api/payloads")["restart"]["console"]
+    j = c.job("/api/payloads/update", {"id": "zsrv"})
+    check(j["state"] == "done" and not j["result"]["reloaded"] and not j["result"]["reboot"], "update of a stopped service needs no restart %s" % j)
+    check(c.get("/api/payloads")["restart"]["console"] is asked, "no console restart asked for a stopped service")
+    write(plist, open(plist).read() + "5151 zsrv.elf\n")
+    n = len(elf.received)
+    GH.extra["zsrv"] = ("z2", "zsrv.elf", elf_blob("zsrv2"))
+    j = c.job("/api/payloads/update", {"id": "zsrv"})
+    check(j["state"] == "done" and j["result"]["reloaded"] and not j["result"]["reboot"], "running service restarted on update %s" % j)
+    check("5151 15" in open(sigs).read() and elf_blob("zsrv2") in elf.received[n:],
+          "old service process stopped and the update started")
+    check(c.get("/api/payloads")["restart"]["console"] is asked, "live restart needs no console restart")
     os.remove(plist)
     os.remove(sigs)
 
@@ -746,7 +760,12 @@ def tile_checks(c, root, port, lport):
         check(False, "missing launcher file is 404")
     except urllib.error.HTTPError as e:
         check(e.code == 404, "missing launcher file is 404")
-    check(any(("port %d GET /app/missing.js -> 404" % lport) in x for x in c.get("/api/log")) and any(("port %d GET /cached -> 409" % lport) in x for x in c.get("/api/log")), "launcher misses logged")
+    misses = ["port %d GET /app/missing.js -> 404" % lport, "port %d GET /cached -> 409" % lport]
+    logged = lambda: all(any(m in x for x in c.get("/api/log")) for m in misses)
+    until = time.time() + 5
+    while not logged() and time.time() < until:
+        time.sleep(0.05)
+    check(logged(), "launcher misses logged")
     check(not any(("port %d GET /cached -> 200" % lport) in x for x in c.get("/api/log")), "launcher successes not logged")
     check(urllib.request.urlopen(lurl + "/cached?v=" + version).status == 200, "launcher reports it is saved")
     check(c.get("/api/system/tile") == {"supported": True, "installed": True, "current": True, "offline": True, "title_id": "PSTL00001"},
@@ -871,12 +890,11 @@ def main():
                 check(r.headers["Content-Type"] == "image/png" and r.read()[:8] == b"\x89PNG\r\n\x1a\n", "home screen icon served %s" % icon)
         check(c.get("/api/config")["auto_update"] is True, "automatic updates on by default")
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
-        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
-                      "gdbsrv", "pldmgr", "shadowmountplus", "webkit-autoloader"], "new catalog sources merged after the saved list %s" % ids)
+        check(ids == ["kstuff", "kstuff-b", "kzip", "pack", "flat", "kstuff-dr-ci", "kstuff-ng", "kstuff-ng-p2k", "kstuff-ng-notf", "elfldr", "websrv", "ftpsrv", "klogsrv", "shsrv",
+                      "gdbsrv", "pldmgr", "shadowmountplus", "kraken-mount", "webkit-autoloader", "fgng-lsfg", "fgng", "pbz-fg"], "new catalog sources merged after the saved list %s" % ids)
         notf = [x for x in c.get("/api/payloads")["sources"] if x["id"] == "kstuff-ng-notf"][0]
-        check(notf["type"] == "url" and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"]
-              and notf["url"].startswith("https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"),
-              "14.x no-TF kstuff offered as a pinned kernel download, not picked %s" % notf)
+        check(notf["type"] == "github" and notf["repo"] == "maxjivi05/kstuff-ng" and notf["asset"] == "kstuff-14x*.elf" and notf["prerelease"]
+              and notf["kernel"] and notf["group"] == "kstuff" and not notf["picked"], "14.x no-TF kstuff offered as a kernel download, not picked %s" % notf)
         saved = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
         roles = {x["id"]: x for x in saved}
         check("kstuff-ci" not in roles and roles["kstuff-ng"]["group"] == "kstuff", "retired test-build source removed, group from catalog")
@@ -885,7 +903,7 @@ def main():
               roles["kstuff"]["repo"] == "test/kstuff" and roles["pack"]["dest"] == "/user/download/PACK0001", "old entries kept, roles derived")
         check(roles["websrv"]["role"] == "daemon" and roles["websrv"]["procs"] == ["websrv.elf"] and roles["websrv"]["ports"] == [8080],
               "catalog runtime data saved")
-        check(json.load(open(os.path.join(root, "data", "ps5-tools", "payloads-catalog.json")))[-1] == "webkit-autoloader", "catalog record written")
+        check(json.load(open(os.path.join(root, "data", "ps5-tools", "payloads-catalog.json")))[-1] == "pbz-fg", "catalog record written")
         oc = {x["id"]: x["on_console"] for x in c.get("/api/payloads")["sources"]}
         check(oc["kstuff"] == {"path": "/data/OnionHEN/kstuff.elf", "version": "1.15-dr-test3"} and oc["kzip"]["version"] == "1.15-dr-test3"
               and oc["pack"] is None and oc["websrv"] is None, "payloads loaded by other tools are found with their version %s" % oc)
@@ -1108,6 +1126,10 @@ def main():
         j = c.job("/api/cloud/backup", timeout=60)
         check(j["state"] == "done" and not [x for x in j["result"]["uploaded"] if x["user"] == "homebrew"], "homebrew skipped while off %s" % j)
         check(not [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps"], "no homebrew folder while off")
+        marker = b"LOSSLESS-MARKER"
+        for f in (("ps5-tools", "lossless", "Lossless.dll"), ("ps5-fg-ng", "lsfg4.ngp")):
+            os.makedirs(os.path.join(root, "data", *f[:-1]), exist_ok=True)
+            write(os.path.join(root, "data", *f), marker, "wb")
         check(c.post("/api/config", {"backup_homebrew": True})[0] == 200 and c.get("/api/config")["backup_homebrew"] is True, "homebrew toggle saved")
         scan = c.job("/api/saves/scan")["result"]
         hbu = [u for u in scan["users"] if u["homebrew"]]
@@ -1121,6 +1143,7 @@ def main():
         j = c.job("/api/cloud/backup", timeout=60)
         hbup = sorted(x["title"] for x in j["result"]["uploaded"] if x["user"] == "homebrew")
         check(j["state"] == "done" and hbup == ["My App", "PPSA99923", "PS5-Tools"], "homebrew apps backed up %s" % j)
+        check(not [f for f in DRIVE.files.values() if marker in (f.get("data") or b"")], "Lossless Scaling files are in no backup")
         check(not [f for f in DRIVE.files.values() if f["name"].startswith("Some Game")], "retail game dump not uploaded")
         hbf = [f for f in DRIVE.files.values() if f["name"] == "Homebrew apps" and f["mimeType"] == FOLDER]
         appf = [f for f in DRIVE.files.values() if f["name"] == "My App" and f["mimeType"] == FOLDER]
@@ -1295,18 +1318,18 @@ def main():
         al = os.path.join(root, "data", "ps5_autoloader")
         cfg_list = lambda: [(x["id"], x["delay_ms"]) for x in c.get("/api/config")["autoload"]]
         c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch applies to a list it did not write %s" % j)
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n",
               "switch puts a kernel payload first with a 3 second wait without touching other lines")
         check(os.path.isfile(os.path.join(al, "kstuff-dr-ci.elf")), "switched-on payload copied next to the list")
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switch takes the place of the other kstuff in the list %s" % cfg_list())
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n", "switching on twice adds nothing")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
         check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "old.elf\n", "switching off removes only its lines")
         check(cfg_list() == [("ps5-tools", 0)], "switching off removes the whole kstuff group %s" % cfg_list())
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switching kstuff back on puts it first again %s" % cfg_list())
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff-dr-ci.elf\n!3000\nold.elf\n", "kstuff back at the top of the list")
         j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": False})
@@ -1319,7 +1342,7 @@ def main():
         check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\n" and cfg_list() == [("ps5-tools", 0)],
               "switching the ordinary payload off restores both lists %s" % cfg_list())
         open(os.path.join(al, "autoload.txt"), "w").write("old.elf\nkstuff-ng.elf\n!3000\n")
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "old.elf\nkstuff-dr-ci.elf\n!3000\n",
               "switching kstuff source swaps its line in someone else's list instead of adding a second kstuff")
         open(os.path.join(al, "autoload.txt"), "w").write("old.elf\n")
@@ -1331,13 +1354,13 @@ def main():
         check(c.post("/api/autoload/toggle", {"id": "nope", "on": True})[0] == 400, "autoload switch needs a known payload")
         prev = c.get("/api/autoload/preview")
         check(prev["ok"] and prev["text"] == "kstuff.elf\n!3000\nps5-tools.elf\n", "autoload preview %r" % prev)
-        j = c.job("/api/autoload/setup")
+        j = c.job("/api/autoload/setup", {"confirm": True})
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n", "autoload written")
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "kstuff copied")
         check(open(os.path.join(al, "ps5-tools.elf"), "rb").read() == b"\x7fELF self", "self copied")
         baks = [n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]
         check(len(baks) == 1 and open(os.path.join(al, baks[0])).read() == "old.elf\n", "old autoload backed up")
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and j["result"]["applied"] is True, "autoload switch updates the list it wrote %s" % j)
         check(open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nkstuff-dr-ci.elf\n!3000\nps5-tools.elf\n",
               "switched-on kernel payload joins the kernel payloads before the rest in PS5-Tools' own list")
@@ -1345,7 +1368,7 @@ def main():
         check(j["state"] == "done" and open(os.path.join(al, "autoload.txt")).read() == "kstuff.elf\n!3000\nps5-tools.elf\n",
               "switching off restores PS5-Tools' own list")
         c.post("/api/config", {"autoload": [{"id": "kstuff-ng", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(cfg_list() == [("kstuff-dr-ci", 3000), ("ps5-tools", 0)], "switching kstuff source keeps its place and wait %s" % cfg_list())
         c.post("/api/config", {"autoload": [{"id": "kstuff", "delay_ms": 3000}, {"id": "ps5-tools", "delay_ms": 0}]})
         for name in ("autoload.txt", os.path.join("..", "ps5-tools", "autoload-managed.txt")):
@@ -1358,15 +1381,15 @@ def main():
         check(j["state"] == "done" and j["result"]["autoload_synced"] is False, "update without sync %s" % j)
         check(open(os.path.join(al, "kstuff.elf"), "rb").read() != new, "autoloader copy untouched when sync is off")
         c.post("/api/config", {"autoload_sync": True})
-        check(c.get("/api/config")["keep_awake"] == 2, "keep awake defaults to always")
-        check(c.post("/api/config", {"keep_awake": 1})[1]["keep_awake"] == 1, "keep awake can be set to during transfers")
+        check(c.get("/api/config")["keep_awake"] == 1, "keep awake defaults to during transfers")
+        check(c.post("/api/config", {"keep_awake": 2})[1]["keep_awake"] == 2, "keep awake can be set to always")
         check(c.post("/api/config", {"keep_awake": 9})[1]["keep_awake"] == 2, "keep awake is clamped")
-        c.post("/api/config", {"keep_awake": 2})
+        c.post("/api/config", {"keep_awake": 1})
         GH.version = "v3.01"
         new = elf_blob("v3.01")
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_synced"] is False and j["result"]["autoload_ready"], "kernel update marked ready %s" % j)
-        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "autoloader keeps last known good kernel payload")
+        check(j["state"] == "done" and j["result"]["autoload_synced"] is False and j["result"]["autoload_held"], "kernel update held back %s" % j)
+        check(open(os.path.join(al, "kstuff.elf"), "rb").read() == data1, "autoloader keeps the version that runs")
         check(len([n for n in os.listdir(al) if n.startswith("autoload.txt.bak-")]) == 1, "unchanged autoload.txt not rewritten")
         j = c.job("/api/autoload/self")
         check(j["state"] == "done" and j["result"]["added"] is False, "self already listed %s" % j)
@@ -1419,7 +1442,7 @@ def main():
               "the Autoload switch goes through Payload Manager when it runs autoload %s %s" % (j, PM.config))
         PM.files["kstuff-ng.elf"] = b"\x7fELF ng"
         PM.config["AUTOLOAD_LIST"] = "local/kstuff-ng.elf," + PM.config["AUTOLOAD_LIST"]
-        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True})
+        j = c.job("/api/autoload/toggle", {"id": "kstuff-dr-ci", "on": True, "confirm": True})
         check(j["state"] == "done" and PM.config["AUTOLOAD_LIST"].startswith("local/kstuff-dr-ci.elf,")
               and "kstuff-ng" not in PM.config["AUTOLOAD_LIST"],
               "a kernel payload goes first in Payload Manager's list and replaces the other kstuff %s %s" % (j, PM.config))
@@ -1442,8 +1465,8 @@ def main():
                 os.remove(os.path.join(al, n))
         open(os.path.join(al, "autoload.txt"), "w").write(kept)
         j = c.job("/api/payloads/rollback", {"id": "kstuff"})
-        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == data1,
-              "autoloader copy untouched by a rollback")
+        check(j["state"] == "done" and open(os.path.join(al, "kstuff.elf"), "rb").read() == data1 and j["result"]["autoload_held"],
+              "rollback to a version that never ran here is held back too %s" % j)
         p = c.source("kstuff")
         check(p["pinned"] and p["current"]["version"] == "v3.00", "rollback pins the source")
         srcs = c.get("/api/payloads")["sources"]
@@ -1521,7 +1544,7 @@ def main():
             check(b"PS5-Tools" in r.read(), "index served")
         with urllib.request.urlopen(c.base + "/i18n/ja.json", timeout=5) as r:
             check("nav.home" in json.loads(r.read()), "locale served")
-        check(c.get("/api/payloads")["restart"] == {"console": True, "self": False}, "restart recommended after update")
+        check(c.get("/api/payloads")["restart"] == {"console": False, "self": False}, "no restart recommended for a kernel update that is held back")
         self_new = elf_blob("ps5-tools-9.9.9")
         GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
         srcs = json.load(open(os.path.join(root, "data", "ps5-tools", "payloads.json")))
@@ -1562,6 +1585,11 @@ def main():
               "Payload Manager asked to start the stored copy %s" % PM.launched)
         PM.on = False
         elf.reject = False
+        ran_file = os.path.join(root, "data", "ps5-tools", "state", "last-backup")
+        check(int(open(ran_file).read()) > 1700000000, "last backup time is stored")
+        ran = int(time.time())
+        with open(ran_file, "w") as f:
+            f.write("%d\n" % ran)
         proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
         for _ in range(40):
             try:
@@ -1571,6 +1599,8 @@ def main():
                 time.sleep(0.25)
         ids = [x["id"] for x in c.get("/api/payloads")["sources"]]
         check("shadowmountplus" not in ids and "etahen" not in ids and "elfldr" in ids, "removed catalog source stays removed after restart %s" % ids)
+        seen = c.get("/api/cloud/status")["last_run"]
+        check(seen >= ran, "last backup time is kept after a restart %d %d" % (seen, ran))
         sent = len(elf.received)
         check(c.post("/api/system/restart")[0] == 200, "self restart accepted")
         proc.wait(timeout=10)
@@ -1653,6 +1683,37 @@ def main():
         check(not c.source("ps5-tools")["current"], "PS5-Tools installed without a recorded version")
         check(c.get("/api/config")["auto_update"] is False and not c.source("ps5-tools")["auto_update"],
               "switching automatic updates off is kept after a restart")
+        rest_marker = os.path.join(root, "rest.marker")
+        check(c.post("/api/system/rest")[0] == 200, "rest mode accepted")
+        check(c.post("/api/system/rest")[0] == 409, "second rest request refused while one is pending")
+        for _ in range(40):
+            if os.path.exists(rest_marker):
+                break
+            time.sleep(0.1)
+        check(os.path.exists(rest_marker) and proc.poll() is None and c.get("/api/status")["ok"],
+              "rest mode is requested and PS5-Tools keeps running")
+        os.remove(rest_marker)
+        check(c.post("/api/system/rest")[0] == 200, "rest mode can be requested again after waking")
+        for _ in range(40):
+            if os.path.exists(rest_marker):
+                break
+            time.sleep(0.1)
+        time.sleep(0.3)
+        check(c.post("/api/system/restart")[0] == 200, "restart before the keep awake migration")
+        proc.wait(timeout=10)
+        cfg = json.load(open(cfgp))
+        cfg["keep_awake"] = 2
+        cfg.pop("keep_awake_chosen", None)
+        json.dump(cfg, open(cfgp, "w"))
+        proc = relaunch()
+        check(c.get("/api/config")["keep_awake"] == 1, "always left over from the old default becomes during transfers")
+        check(c.post("/api/config", {"keep_awake": 2})[0] == 200, "always chosen")
+        check(json.load(open(cfgp)).get("keep_awake_chosen") is True, "a chosen keep awake setting is recorded")
+        check(c.post("/api/system/restart")[0] == 200, "restart after choosing always")
+        proc.wait(timeout=10)
+        proc = relaunch()
+        check(c.get("/api/config")["keep_awake"] == 2, "always chosen by the user is kept after a restart")
+        c.post("/api/config", {"keep_awake": 1})
         c.post("/api/config", {"auto_update": True})
         self_auto(True)
         GH.extra["ps5tools"] = ("v0.0.1", "ps5-tools.elf", elf_blob("ps5-tools-0.0.1"))
@@ -1709,6 +1770,7 @@ def main():
             time.sleep(2)
         os.remove(skew)
         check(woke, "after rest mode longer than the update interval, the update check runs soon after waking")
+        check(any("woke from rest mode" in l for l in c.get("/api/log")), "the jump in the wall clock is seen as a wake from rest mode")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

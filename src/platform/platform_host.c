@@ -76,6 +76,20 @@ int64_t plat_wall_clock(void)
     return now_unix() + skew;
 }
 
+int plat_console_model(char *out, size_t cap)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    ps5t_path(path, sizeof(path), "/console.model");
+    out[0] = 0;
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return -1;
+    text[strcspn(text, "\r\n")] = 0;
+    str_copy(out, cap, text);
+    free(text);
+    return out[0] ? 0 : -1;
+}
+
 int plat_launcher_port(void)
 {
     const char *e = getenv("PS5T_LAUNCHER_PORT");
@@ -102,6 +116,13 @@ int plat_browser_reopen(const char *url)
     char path[PS5T_PATH_MAX];
     ps5t_path(path, sizeof(path), "/browser.reopen");
     return fs_write_atomic(path, url, strlen(url), 0644);
+}
+
+int plat_rest(void)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/rest.marker");
+    return fs_write_atomic(path, "1", 1, 0644);
 }
 
 int plat_power_tick(void)
@@ -167,9 +188,39 @@ int plat_tile_unregister(const char *title_id)
     return rc ? rc : plat_uninstall_app(title_id);
 }
 
+static int64_t host_number(const char *name, int64_t none)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    ps5t_path(path, sizeof(path), "/%s", name);
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return none;
+    int64_t v = strtoll(text, NULL, 10);
+    free(text);
+    return v;
+}
+
 int64_t plat_boot_time(void)
 {
-    return g_boot;
+    return host_number("boot.time", g_boot);
+}
+
+int plat_firmware(void)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    int major = 0, minor = 0;
+    ps5t_path(path, sizeof(path), "/firmware");
+    if (fs_read_all(path, &text, &len, 64) != 0)
+        return 0;
+    int ok = sscanf(text, "%x.%x", (unsigned *)&major, (unsigned *)&minor) == 2;
+    free(text);
+    return ok ? major << 8 | minor : 0;
+}
+
+int plat_kstuff_loaded(void)
+{
+    return (int)host_number("kstuff.loaded", 0);
 }
 
 static pthread_mutex_t g_proc_lock = PTHREAD_MUTEX_INITIALIZER;

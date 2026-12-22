@@ -20,6 +20,7 @@
   <a href="#-features">Features</a> ·
   <a href="#-install-guides">Install guides</a> ·
   <a href="#-firmware-support">Firmware support</a> ·
+  <a href="#-experimental-builds">Experimental builds</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-credits">Credits</a>
 </p>
@@ -38,12 +39,22 @@
   and an autoload list set up for you.
 - 🏠 **Home screen app**: a PS5-Tools tile that jailbreaks offline after a restart, then starts PS5-Tools and your
   autoload list.
+- 🎯 **Guided setup**: choose what you want to run and get the right kstuff and game mounter for your firmware, in the
+  right order.
+- 🚀 **Frame generation in games**: LSFG shows a 30 FPS game at 60 on a 60 Hz TV. It needs a file from your own copy of
+  Lossless Scaling. [How it works and its limits](docs/INGAME.md).
+- 📊 **HUD and in-game menu**: FPS, CPU load and temperatures while you play. Hold **L3 + R3** in a game to change
+  everything. For offline play, on firmware below 14.00.
+- 🔓 **One-tap jailbreak**: the Android and Linux apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
+  firmware 3.00 to 13.60.
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
   Tailscale app on the PS5.
 - 📱 **PS5-Tools Remote**: the Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a
   real or on-screen controller.
+- 🐧 **PS5-Tools Remote for Linux**: finds your consoles, installs and updates PS5-Tools, wakes a paired console and starts
+  the one-tap jailbreak from your desktop.
 - 🍎 **iPhone and iPad**: open PS5-Tools in Safari and add it to your home screen. It opens full screen, like an app.
 - 🌐 **Made for every screen**: English, German, Spanish, French and Japanese, with controller navigation on the PS5
   and touch everywhere else.
@@ -59,6 +70,7 @@ You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB, Kraken
 
 - 🤖 **Android**: install with one tap in the PS5-Tools Remote app, then use the app or any browser.
 - 🍎 **iPhone / iPad**: upload it through PS5 Payload Manager in Safari, then use Safari, added to the home screen.
+- 🐧 **Linux**: install with one click in the PS5-Tools Remote AppImage, then use any browser.
 - 💻 **Windows / macOS / Linux**: send the ELF or copy the websrv folder, then use any browser.
 - 🎮 **PS5**: use the home screen tile or your autoload list, then the PS5 browser.
 
@@ -67,6 +79,7 @@ Downloads are on the [releases page](https://github.com/maxjivi05/PS5-Tools/rele
 | File | What it is |
 | --- | --- |
 | `PS5-Tools-Remote-<version>.apk` | The Android app |
+| `PS5-Tools-Remote-<version>-x86_64.AppImage` | The Linux app |
 | `ps5-tools.elf` | The payload, for sending to port 9021 |
 | `PS5-Tools-homebrew-<version>.zip` | A websrv app folder for `/data/homebrew/` |
 | `SHA256SUMS` | Checksums for every file |
@@ -92,8 +105,36 @@ the PS5 browser. The console's IP address is under **Settings → Network → Co
 The app sends PS5-Tools to the console, keeps a copy in `/data/homebrew/PS5-Tools/` and adds it to your autoload list,
 so it starts after every jailbreak. When the console runs an older version, the button says **Update**.
 
+**One-tap jailbreak**: on firmware 3.00 to 13.60, a console that isn't jailbroken shows **Jailbreak** in the app. It needs a paired console (hold the console in the list, then **Set up wake &
+Remote Play**) and the PS5-Tools tile, so run the jailbreak yourself the first time.
+
 From then on, the app opens PS5-Tools, Orbit Store and payload web pages as tabs, and does Remote Play, at home or away
 over Tailscale.
+
+</details>
+
+<details>
+<summary><b>🐧 Linux</b></summary>
+
+<br>
+
+1. Download `PS5-Tools-Remote-<version>-x86_64.AppImage` from the
+   [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest). It needs a 64-bit PC with glibc 2.35 or
+   newer, for example Ubuntu 22.04.
+2. Allow it to run and open it:
+
+   ```bash
+   chmod +x PS5-Tools-Remote-*-x86_64.AppImage && ./PS5-Tools-Remote-*-x86_64.AppImage
+   ```
+
+3. The app scans your network and lists the console. Choose **Install**. PS5-Tools then opens in your browser.
+
+**One-tap jailbreak** works as in the Android app: while PS5-Tools
+runs, open the console's menu (⋮) and choose **Set up wake & jailbreak** once. After that, the app shows **Jailbreak** when
+the console isn't jailbroken.
+
+Remote Play and Tailscale are in the Android app only. The commands for a terminal are in
+[docs/INSTALL.md](docs/INSTALL.md#with-the-linux-app).
 
 </details>
 
@@ -218,12 +259,45 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
 
-PS5-Tools itself runs on any firmware with an ELF loader. On 14.x, Kraken reports that some consoles end up in Safe
-Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak.**
+PS5-Tools itself starts on firmware up to 14.23 from an ELF loader you already have running. 14.20, 14.22 and 14.23 are
+untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
+has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
+Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
+the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
+one user reported that it worked there after days of failures.
+
+---
+
+## 🧪 Experimental builds
+
+Test builds of the next version, made between releases. They can crash a game or the console, so back up your saves first.
+
+**Get them on the PS5**
+
+1. In PS5-Tools, sign in to GitHub under **Settings**.
+2. Open **Payloads**, open the **PS5-Tools** card and turn on **Experimental builds**.
+3. Choose **Update**, then restart PS5-Tools.
+
+**Or download them**: sign in to GitHub, open the newest green run of the
+[Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
+**Artifacts**. It has the payload, the websrv package, the Android app and the Linux app.
+
+**Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 
 ---
 
 ## 📸 Screenshots
+
+<p align="center">
+  <img src="docs/media/1.2.0/hud.png" alt="HUD with frame generation from 30 to 60 FPS" width="49%">
+  <img src="docs/media/1.2.0/menu.png" alt="In-game menu" width="49%">
+  <br><b>In a game</b>: frame generation from 30 to 60 FPS, the HUD and the menu
+</p>
+
+<p align="center">
+  <img src="docs/media/1.2.0/jailbreak.png" alt="One-tap jailbreak in the Android app" width="98%">
+  <br><b>One-tap jailbreak</b> in the Android app
+</p>
 
 <p align="center">
   <img src="docs/media/1.1.0/home.png" alt="Home" width="49%">
@@ -270,7 +344,7 @@ PS5-Tools stands on the work of the PS5 homebrew community. Special thanks to:
 
 - **Jailbreaks**: [Relapse](https://github.com/ntfargo/Relapse-Exploit) (ntfargo, Sonic_Iso, ufm42),
   [Y2JB](https://github.com/Gezine/Y2JB) (Gezine), [Kraken](https://github.com/MotoSquid/PS5-Kraken-Jailbreak)
-  (MotoSquid, Andrew-dll) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
+  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
 - **Loaders and launchers**: [elfldr, websrv and the payload SDK](https://github.com/ps5-payload-dev) (ps5-payload-dev),
   [PS5 WebKit Remote Loader, Payload Manager and the autoloaders](https://github.com/itsPLK) (itsPLK), Wobkot and kexp
   (ufm42)

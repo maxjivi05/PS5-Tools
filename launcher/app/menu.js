@@ -11,6 +11,25 @@
   var open = $("open");
   var pick = $("method");
 
+  var main = null;
+  var from = null;
+  var moved = false;
+
+  function lead(button) {
+    main = button;
+    button.focus();
+  }
+
+  document.addEventListener("mousemove", function (e) {
+    if (!from) from = [e.clientX, e.clientY];
+    else if (Math.abs(e.clientX - from[0]) + Math.abs(e.clientY - from[1]) > 4) moved = true;
+  });
+
+  document.addEventListener("click", function (e) {
+    if (moved || !main || main.hidden || main.disabled || e.target.closest("button, select, label, a")) return;
+    main.click();
+  });
+
   function say(key, vars) {
     $("status").textContent = key ? L.t(key, vars) : "";
   }
@@ -83,7 +102,7 @@
       open.className = "primary";
       say("launcher.jailbroken");
       busy(false);
-      open.focus();
+      lead(open);
       return;
     }
     open.disabled = true;
@@ -101,6 +120,6 @@
     say("launcher.not_jailbroken");
     jb.disabled = false;
     pick.disabled = false;
-    jb.focus();
+    lead(jb);
   });
 })();

@@ -245,8 +245,8 @@ static int unhex(JNIEnv *env, jstring s, uint8_t out[16])
     return rc;
 }
 
-JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
-                                                                                  jint width, jint height, jint fps, jint kbps, jint codec, jint mtu,
+JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
+                                                                                  jint width, jint height, jint fps, jint kbps, jint codec, jint mtu, jboolean sound,
                                                                                   jobject surface, jobject listener, jobjectArray reasonOut)
 {
     (void)cls;
@@ -268,7 +268,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(
     char reason[32] = "bad_key";
     if (h && p->window && p->on_state && unhex(env, regist, rk) == 0 && unhex(env, rpKey, mk) == 0 && start_video(p) == 0) {
         rp_stream_cfg cfg = {width, height, fps, kbps, codec, mtu};
-        rp_stream_cb cb = {p, on_video, on_audio, on_state, on_rumble, on_triggers, on_haptics};
+        rp_stream_cb cb = {p, on_video, sound ? on_audio : NULL, on_state, on_rumble, on_triggers, on_haptics};
         reason[0] = 0;
         p->stream = rp_stream_open(h, rk, mk, &cfg, &cb, reason);
     } else if (h && p->window) {
@@ -289,7 +289,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamOpen(
     return (jlong)(intptr_t)p;
 }
 
-JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamPad(JNIEnv *env, jclass cls, jlong handle, jint buttons, jint lx, jint ly,
+JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamPad(JNIEnv *env, jclass cls, jlong handle, jint buttons, jint lx, jint ly,
                                                                                 jint rx, jint ry, jint l2, jint r2)
 {
     (void)env;
@@ -301,7 +301,7 @@ JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamPad(JN
     rp_stream_pad(p->stream, &pad);
 }
 
-JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamStats(JNIEnv *env, jclass cls, jlong handle)
+JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamStats(JNIEnv *env, jclass cls, jlong handle)
 {
     (void)cls;
     player *p = (player *)(intptr_t)handle;
@@ -315,7 +315,7 @@ JNIEXPORT jintArray JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamS
     return out;
 }
 
-JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamFeedback(JNIEnv *env, jclass cls, jlong handle, jintArray levels,
+JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamFeedback(JNIEnv *env, jclass cls, jlong handle, jintArray levels,
                                                                                      jbyteArray triggers)
 {
     (void)cls;
@@ -337,7 +337,23 @@ JNIEXPORT jint JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamFeedba
     return seq;
 }
 
-JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpNative_nativeStreamClose(JNIEnv *env, jclass cls, jlong handle)
+JNIEXPORT jboolean JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamSurface(JNIEnv *env, jclass cls, jlong handle, jobject surface)
+{
+    (void)cls;
+    player *p = (player *)(intptr_t)handle;
+    ANativeWindow *window = p && p->video ? ANativeWindow_fromSurface(env, surface) : NULL;
+    if (!window)
+        return JNI_FALSE;
+    if (AMediaCodec_setOutputSurface(p->video, window) != AMEDIA_OK) {
+        ANativeWindow_release(window);
+        return JNI_FALSE;
+    }
+    ANativeWindow_release(p->window);
+    p->window = window;
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamClose(JNIEnv *env, jclass cls, jlong handle)
 {
     (void)cls;
     player *p = (player *)(intptr_t)handle;

@@ -49,7 +49,7 @@ def main():
           "relative doc links point at the release's docs")
     check("[notes](https://github.com/maxjivi05/PS5-Tools/blob/v1.0.0/docs/FEATURES.md#games)" in out, "in-page anchors point at FEATURES.md")
     check("[site](https://example.com/a)" in out, "absolute links unchanged")
-    check("`PS5-Tools-Remote-1.0.0.apk`" in out and "`PS5-Tools-homebrew-1.0.0.zip`" in out, "downloads name the version")
+    check("`PS5-Tools-Remote-1.0.0.apk`" in out and "`PS5-Tools-Remote-1.0.0-x86_64.AppImage`" in out and "`PS5-Tools-homebrew-1.0.0.zip`" in out, "downloads name the version")
     check("compare" not in out, "first release has no compare link")
     git(repo, "tag", "v1.0.0")
 
@@ -87,6 +87,11 @@ def main():
     out = notes(repo)
     check(out.startswith("Maintenance release with no user-facing changes."), "empty release says so %r" % out[:60])
     check("v1.0.1...v1.0.2" in out, "compares against the newest older release")
+
+    commit(repo, "docs/releases/1.0.2.md", "Notes for 1.0.2", "Written by hand.\n\n## Highlights\n\n- One thing.")
+    out = notes(repo)
+    check(out.startswith("Written by hand.\n\n## Highlights\n\n- One thing.\n\n## Downloads\n"), "written notes come first %r" % out[:80])
+    check("`PS5-Tools-Remote-1.0.2.apk`" in out and "v1.0.1...v1.0.2" in out and "More tests" not in out, "downloads and compare link follow")
     print("release notes: %d checks passed" % PASS)
 
 

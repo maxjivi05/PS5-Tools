@@ -1,16 +1,41 @@
 CC := cc
 CFLAGS := -O1 -g -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Wno-format-truncation -fsanitize=address,undefined -pthread
-CORE := ../src/core/util.c ../src/core/json.c ../src/core/sha256.c ../src/core/tar.c ../src/core/fspolicy.c ../src/core/vfs.c ../src/net/https_common.c ../src/net/dnsfb.c
+COMMA := ,
+CORE := ../src/core/util.c ../src/core/json.c ../src/core/sha256.c ../src/core/tar.c ../src/core/fspolicy.c ../src/core/vfs.c ../src/net/https_common.c ../src/net/dnsfb.c ../src/features/bootlog.c ../src/features/kraken.c ../src/features/smp_ini.c ../src/features/setup_rules.c
 
-RP := ../src/rp/rp_regist.c ../src/rp/rp_ddp.c ../src/rp/rp_net.c ../src/rp/rp_keys.c ../src/rp/rp_json.c ../src/rp/rp_crypt.c ../src/rp/rp_feedback.c ../src/rp/rp_proto.c
+RP := ../src/rp/rp_regist.c ../src/rp/rp_ddp.c ../src/rp/rp_net.c ../src/rp/rp_keys.c ../src/rp/rp_json.c ../src/rp/rp_crypt.c ../src/rp/rp_feedback.c ../src/rp/rp_proto.c ../src/rp/rp_session.c
 DEPS := ../build/host/deps
 
-.PHONY: all clean
+LSFG := ../build/host/lsfg
 
-all: test_core test_rp test_rp_av
+.PHONY: all clean lsfg
+
+all: test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel lsfg
 	cd .. && tests/test_core
 	cd .. && tests/test_rp
 	cd .. && tests/test_rp_av
+	cd .. && tests/test_ingame
+	cd .. && tests/test_ingame_load
+	cd .. && tests/test_ingame_kernel
+	$(LSFG)/test_lsfg
+
+INGAME := $(addprefix ../src/ingame/,ig_core.c ig_ui.c ig_draw.c ig_pad.c ig_stats.c ig_gpu.c ig_words.c ig_graph.c ig_pace.c ig_fg.c)
+
+test_ingame_load: test_ingame_load.c ../src/ingame/ig_inject.c $(wildcard ../src/ingame/*.h) ../build/host/gen/ingame.c ../build/host/gen/ingame_stub.c
+	$(CC) $(subst address$(COMMA),,$(CFLAGS)) -o $@ $(filter %.c,$^)
+
+test_ingame_kernel: test_ingame_kernel.c ../src/ingame/ig_kernel.c $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
+
+test_ingame: test_ingame.c $(INGAME) $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -fno-math-errno -DIG_SHADER_WINDOW=0x2000u -I../build/host/gen -o $@ $(filter %.c,$^)
+
+ingame_preview: ingame_preview.c $(INGAME) $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -fno-math-errno -I../build/host/gen -o $@ $(filter-out $(addprefix ../src/ingame/,ig_core.c ig_gpu.c ig_words.c ig_graph.c ig_pace.c ig_fg.c),$(filter %.c,$^))
+
+lsfg:
+	cmake -S ../tools/lsfg -B $(LSFG) -DCMAKE_BUILD_TYPE=Release -DLSFG_SANITIZE=ON
+	cmake --build $(LSFG) -j --target test_lsfg
 
 test_rp_av: test_rp_av.c ../src/rp/rp_fec.c ../src/rp/rp_av.c
 	$(CC) $(CFLAGS) -o $@ $^
@@ -22,7 +47,7 @@ test_core: test_core.c $(CORE)
 	$(CC) $(CFLAGS) -o $@ $^
 
 clean:
-	rm -f test_core test_rp test_rp_av
+	rm -f test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel ingame_preview
 
 include ../toolbox.mk
 

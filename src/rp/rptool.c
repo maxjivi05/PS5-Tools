@@ -1,4 +1,5 @@
 #include "rp.h"
+#include "rp_net.h"
 #include "rp_session.h"
 #include "rp_stream.h"
 
@@ -91,6 +92,15 @@ int main(int argc, char **argv)
         printf("{\"ok\":%s,\"rc\":%d}\n", rc == RP_OK ? "true" : "false", rc);
         return rc == RP_OK ? 0 : 1;
     }
+    if (argc >= 4 && strcmp(argv[1], "rest") == 0) {
+        uint8_t regist[16], rk[16];
+        char reason[16];
+        if (load_creds(argv[3], regist, rk) != 0)
+            return 2;
+        int rc = rp_rest(argv[2], regist, rk, reason);
+        printf("rest rc=%d reason=%s\n", rc, reason);
+        return rc == RP_OK ? 0 : 1;
+    }
     if (argc >= 4 && strcmp(argv[1], "session") == 0) {
         uint8_t regist[16], rk[16], nonce[16];
         char reason[16];
@@ -150,6 +160,6 @@ int main(int argc, char **argv)
                k.keyframes, k.bytes, lost, bad, an);
         return 0;
     }
-    fprintf(stderr, "usage: rptool probe HOST | pair HOST ACCOUNT_B64 PIN | wake HOST KEYFILE | session HOST KEYFILE | stream HOST KEYFILE OUT.h264 SECONDS [AUDIO]\n");
+    fprintf(stderr, "usage: rptool probe HOST | pair HOST ACCOUNT_B64 PIN | wake HOST KEYFILE | session HOST KEYFILE | rest HOST KEYFILE | stream HOST KEYFILE OUT.h264 SECONDS [AUDIO]\n");
     return 2;
 }

@@ -58,6 +58,17 @@
     <string name="credit_androidx_lifecycle" translatable="false">AndroidX Lifecycle</string>
     <string name="credit_androidx_navigation" translatable="false">AndroidX Navigation</string>
     <string name="credit_bearssl" translatable="false">BearSSL</string>
+    <string name="credit_armsx3" translatable="false">ARMSX3</string>
+    <string name="credit_dxvk" translatable="false">DXVK</string>
+    <string name="credit_eden" translatable="false">Eden</string>
+    <string name="credit_lsfg_vk" translatable="false">lsfg-vk</string>
+    <string name="author_armsx3" translatable="false">jpolo1224</string>
+    <string name="author_dxvk" translatable="false">Philip Rebohle and Joshua Ashton</string>
+    <string name="author_eden" translatable="false">Camille LaVey and the Eden Emulator Project</string>
+    <string name="author_lsfg_vk" translatable="false">PancakeTAS</string>
+    <string name="lic_gpl2_later" translatable="false">GPL-2.0-or-later</string>
+    <string name="lic_gpl3_later" translatable="false">GPL-3.0-or-later</string>
+    <string name="lic_zlib" translatable="false">Zlib</string>
     <string name="credit_droiddeck" translatable="false">DroidDeck</string>
     <string name="credit_elfldr" translatable="false">elfldr</string>
     <string name="credit_kotlin" translatable="false">Kotlin</string>
@@ -183,6 +194,8 @@
     <string name="reach_internet">Internet</string>
     <string name="reach_setup">Set up</string>
     <string name="reach_rest">Rest mode</string>
+    <string name="rest_mode">Rest mode</string>
+    <string name="rest_busy">PS5-Tools is busy with a transfer. Try again when it finishes.</string>
     <string name="wake">Wake</string>
     <string name="link_pairing">Pairing…</string>
     <string name="link_paired">Paired</string>
@@ -205,6 +218,7 @@
     <string name="confirm">Confirm</string>
     <string name="play_decoder">This device can\'t play the stream</string>
     <string name="touch_controls">Touch controls</string>
+    <string name="play_frame_gen">Frame generation</string>
     <string name="reach_checking">Checking…</string>
     <string name="pad_air_triggers" translatable="false">AirTriggers</string>
     <string name="pad_sticks_fixed">Fixed</string>
@@ -236,4 +250,34 @@
     <string name="app_update_later">Later</string>
     <string name="app_update_check">Check for app updates</string>
     <string name="tab_port">Port %1$d</string>
+    <string name="lossless_title">Lossless Scaling file</string>
+    <string name="lossless_import">Import</string>
+    <string name="lossless_replace">Replace</string>
+    <string name="lossless_names">Lossless.dll or lsfg-vk.dll</string>
+    <string name="lossless_needed">Import a Lossless Scaling file</string>
+    <string name="lossless_preparing">Preparing…</string>
+    <string name="lossless_ready">Ready</string>
+    <string name="lossless_old">LSFG 3.1 (too old for LSFG 4)</string>
+    <string name="lossless_not">Not a Lossless Scaling file</string>
+    <string name="lossless_failed">Import failed</string>
+    <string name="lossless_imported">Imported</string>
+    <string name="lossless_send">Also import on the PS5</string>
+    <string name="lossless_sign_in">Sign in to PS5-Tools first</string>
+    <string name="lossless_models" translatable="false">LSFG 3.1 · LSFG 4</string>
+    <string name="lossless_lsfg4" translatable="false">LSFG 4</string>
+    <string name="jailbreak">Jailbreak</string>
+    <string name="jailbreak_continue">Continue</string>
+    <string name="jailbreak_resting">Going to rest mode…</string>
+    <string name="jailbreak_finding">Looking for PS5-Tools…</string>
+    <string name="jailbreak_starting">Opening PS5-Tools…</string>
+    <string name="jailbreak_running">Jailbreaking…</string>
+    <string name="jailbreak_first_time">Run the jailbreak once in the PS5 browser, then tap Install here and pair the console. After that, one tap is enough.</string>
+    <string name="jailbreak_manual">On this firmware, start the jailbreak from the PS5-Tools tile on the console.</string>
+    <string name="jailbreak_rest_warning">No one is signed in on the console. It will go to rest mode and wake again. A running game is suspended.</string>
+    <string name="jailbreak_no_rest">The console didn’t go to rest mode. Try again.</string>
+    <string name="jailbreak_sign_in">Sign in to your user on the console, then try again.</string>
+    <string name="jailbreak_login_pin">The console asks for a login passcode. Sign in on the console, then try again.</string>
+    <string name="jailbreak_no_tile">The PS5-Tools tile isn’t on the Media tab of the console.</string>
+    <string name="jailbreak_no_page">The PS5-Tools tile didn’t show its Jailbreak button.</string>
+    <string name="jailbreak_failed">The jailbreak didn’t finish. Restart the console and try again.</string>
 </resources>

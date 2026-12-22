@@ -1,28 +1,14 @@
 package dev.ps5tools.remote.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -32,23 +18,30 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -57,17 +50,26 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.InstallStep
+import dev.ps5tools.remote.data.Jailbreak
 import dev.ps5tools.remote.data.LanState
 import dev.ps5tools.remote.data.PayloadManager
 
@@ -139,7 +141,7 @@ fun networkRowDetail(row: NetworkRow, bundled: String?): String {
     }
 }
 
-private enum class RowAction { NONE, INSTALL, UPDATE, OPEN, PROGRESS, WAKE }
+private enum class RowAction { NONE, INSTALL, UPDATE, OPEN, PROGRESS, WAKE, JAILBREAK }
 
 @Composable
 private fun reachColor(reach: Reach): Color {
@@ -163,9 +165,8 @@ private fun reachLabel(reach: Reach): Int = when (reach) {
 }
 
 @Composable
-fun NetworkConsoleRow(row: NetworkRow, bundled: String?, modifier: Modifier, onInstall: () -> Unit, onOpen: () -> Unit) {
-    val reach = if (row.console.info != null && !row.busy) Reach.LOCAL else Reach.SETUP
-    ConsoleCard(HomeEntry("lan-" + row.console.ip, row.console.label, reach, row = row), bundled, modifier, onOpen = onOpen, onInstall = onInstall)
+fun NetworkConsoleRow(entry: HomeEntry, bundled: String?, modifier: Modifier, onInstall: () -> Unit, onOpen: () -> Unit, onJailbreak: () -> Unit, onLink: (String) -> Unit) {
+    ConsoleCard(entry, bundled, modifier, onOpen = onOpen, onInstall = onInstall, onJailbreak = onJailbreak, onLink = onLink)
 }
 
 @Composable
@@ -178,12 +179,17 @@ fun ConsoleCard(
     onInstall: () -> Unit = {},
     onLongPress: (() -> Unit)? = null,
     onWake: (() -> Unit)? = null,
+    onJailbreak: () -> Unit = {},
+    onLink: (String) -> Unit,
+    optionsButton: Boolean = false,
 ) {
     val row = entry.row
     val console = row?.console
     val failed = row?.error != null && row.step == null
+    val asleep = console?.asleep == true
     val action = when {
-        row == null && onWake != null && (entry.reach == Reach.REST || entry.reach == Reach.OFFLINE) -> RowAction.WAKE
+        entry.jailbreak == Jailbreak.READY || (entry.jailbreak != Jailbreak.NONE && (!asleep || onWake == null)) -> RowAction.JAILBREAK
+        (row == null || asleep) && onWake != null && (entry.reach == Reach.REST || entry.reach == Reach.OFFLINE) -> RowAction.WAKE
         row == null -> if (entry.reach == Reach.OFFLINE || entry.reach == Reach.REST || entry.reach == Reach.CHECKING) RowAction.NONE else RowAction.OPEN
         row.busy || row.done -> RowAction.PROGRESS
         console?.shownState == LanState.OUTDATED -> RowAction.UPDATE
@@ -192,6 +198,7 @@ fun ConsoleCard(
         else -> RowAction.NONE
     }
     val detail = when {
+        row != null && asleep -> row.console.ip
         row != null -> networkRowDetail(row, bundled).let { if (console != null && console.label != console.ip) stringResource(R.string.peer_line, console.ip, it) else it }
         entry.reach == Reach.INTERNET -> entry.saved?.tailnetIp ?: entry.probe?.ip.orEmpty()
         else -> listOfNotNull(entry.saved?.lanIp, entry.saved?.tailnetIp).joinToString(" · ")
@@ -207,6 +214,7 @@ fun ConsoleCard(
         RowAction.OPEN -> onOpen
         RowAction.INSTALL, RowAction.UPDATE -> install
         RowAction.WAKE -> onWake
+        RowAction.JAILBREAK -> onJailbreak
         else -> null
     }
     RowCard(
@@ -245,9 +253,8 @@ fun ConsoleCard(
                         }
                     }
                     console?.pldmgr?.let { version ->
-                        val context = LocalContext.current
                         SuggestionChip(
-                            onClick = { openInBrowser(context, PayloadManager.url(console.ip)) },
+                            onClick = { onLink(PayloadManager.url(console.ip)) },
                             label = { Text(stringResource(R.string.lan_pldmgr, version)) },
                         )
                     }
@@ -275,6 +282,7 @@ fun ConsoleCard(
                             }
                             RowAction.UPDATE -> PressButton(onClick = install) { Text(stringResource(R.string.lan_update)) }
                             RowAction.INSTALL -> PressButton(onClick = install) { Text(stringResource(R.string.lan_install)) }
+                            RowAction.JAILBREAK -> PressButton(onClick = onJailbreak) { Text(stringResource(R.string.jailbreak)) }
                             RowAction.WAKE -> FilledTonalButton(onClick = { onWake?.invoke() }) {
                                 Icon(painterResource(R.drawable.ic_power), contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -282,6 +290,11 @@ fun ConsoleCard(
                             }
                             RowAction.NONE -> {}
                         }
+                    }
+                }
+                if (optionsButton && onLongPress != null) {
+                    IconButton(onClick = onLongPress) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu_more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

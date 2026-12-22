@@ -3,9 +3,16 @@
 #include "../src/rp/rp_feedback.h"
 #include "../src/rp/rp_proto.h"
 
+#include "../src/rp/rp_session.h"
+
+#include <arpa/inet.h>
 #include <mbedtls/aes.h>
+#include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static int fails;
 
@@ -191,31 +198,43 @@ static void test_feedback(void)
 {
     rp_history h;
     memset(&h, 0, sizeof(h));
-    rp_pad idle = {0}, down = {0};
+    rp_pad idle = {0}, down = {0}, shown = {0};
     down.buttons = RP_BTN_CROSS;
     uint8_t out[128];
     size_t n = 0;
     uint8_t count = 0;
-    CHECK(rp_history_change(&h, &idle, &down, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &down, out, sizeof(out), &n, &count) == 1);
     static const uint8_t press[3] = {0x80, 0x88, 0xff};
     CHECK(n == 3 && count == 1 && memcmp(out, press, 3) == 0);
-    CHECK(rp_history_change(&h, &down, &idle, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &down, out, sizeof(out), &n, &count) == 0);
+    CHECK(rp_history_next(&h, &shown, &idle, out, sizeof(out), &n, &count) == 1);
     static const uint8_t both[6] = {0x80, 0x88, 0x00, 0x80, 0x88, 0xff};
     CHECK(n == 6 && count == 2 && memcmp(out, both, 6) == 0);
-    CHECK(rp_history_change(&h, &idle, &idle, out, sizeof(out), &n, &count) == 0);
+    CHECK(rp_history_next(&h, &shown, &idle, out, sizeof(out), &n, &count) == 0);
     rp_pad trig = {0};
     trig.l2 = 0xff;
-    CHECK(rp_history_change(&h, &idle, &trig, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &trig, out, sizeof(out), &n, &count) == 1);
     CHECK(out[0] == 0x80 && out[1] == 0x86 && out[2] == 0xff);
     rp_pad rtrig = {0};
     rtrig.r2 = 0xff;
-    CHECK(rp_history_change(&h, &trig, &rtrig, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &rtrig, out, sizeof(out), &n, &count) == 1 && out[1] == 0x86 && out[2] == 0x00);
+    CHECK(rp_history_next(&h, &shown, &rtrig, out, sizeof(out), &n, &count) == 1);
     CHECK(out[0] == 0x80 && out[1] == 0x87 && out[2] == 0xff && out[3] == 0x80 && out[4] == 0x86 && out[5] == 0x00);
-    CHECK(rp_history_change(&h, &rtrig, &idle, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &idle, out, sizeof(out), &n, &count) == 1);
     rp_pad ps = {0};
     ps.buttons = RP_BTN_PS;
-    CHECK(rp_history_change(&h, &idle, &ps, out, sizeof(out), &n, &count) == 1);
+    CHECK(rp_history_next(&h, &shown, &ps, out, sizeof(out), &n, &count) == 1);
     CHECK(out[0] == 0x80 && out[1] == 0xae && count == 7);
+    CHECK(rp_history_next(&h, &shown, &ps, out, sizeof(out), &n, &count) == 0);
+    rp_pad many = {.buttons = RP_BTN_L3 | RP_BTN_R3, .r2 = 9, .touch = 1, .touch_x = 100, .touch_y = 50};
+    static const uint8_t order[5] = {0x8e, 0x01, 0xaf, 0xb0, 0x87};
+    memset(&h, 0, sizeof(h));
+    for (int i = 0; i < 5; i++)
+        CHECK(rp_history_next(&h, &shown, &many, out, sizeof(out), &n, &count) == 1 && out[1] == order[i] && count == i + 1);
+    CHECK(rp_history_next(&h, &shown, &many, out, sizeof(out), &n, &count) == 0 && memcmp(&shown, &many, sizeof(shown)) == 0);
+    many.touch_x = 101;
+    CHECK(rp_history_next(&h, &shown, &many, out, sizeof(out), &n, &count) == 1 && out[0] == 0xd0 && out[1] == 0x01);
+    CHECK(rp_history_next(&h, &shown, &(rp_pad){.buttons = many.buttons, .r2 = 9}, out, sizeof(out), &n, &count) == 1 && out[0] == 0xc0 && out[1] == 0x01);
     uint8_t st[RP_STATE_SIZE];
     rp_pad stick = {0};
     stick.lx = -32767;
@@ -299,6 +318,93 @@ static void test_dualsense(void)
     CHECK(rp_haptics_level(pcm, 0, &l, &r) == -1);
 }
 
+static int late_listener(void)
+{
+    struct sockaddr_in sa = {.sin_family = AF_INET, .sin_port = htons(RP_PORT)};
+    int one = 1, s = socket(AF_INET, SOCK_STREAM, 0);
+    inet_pton(AF_INET, "127.0.0.77", &sa.sin_addr);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (bind(s, (struct sockaddr *)&sa, sizeof(sa)) != 0 || listen(s, 1) != 0) {
+        close(s);
+        return -1;
+    }
+    return s;
+}
+
+typedef struct {
+    int refuse;
+    uint8_t message[8];
+} rest_console;
+
+static void *serve_rest(void *arg)
+{
+    rest_console *r = arg;
+    static const char ok[] = "HTTP/1.1 200 OK\r\nRP-Nonce: AgAAAAAAAAAAAAAAAAAAAA==\r\n\r\n";
+    static const char busy[] = "HTTP/1.1 403 Forbidden\r\nRP-Application-Reason: 80108b10\r\n\r\n";
+    char req[2048];
+    int s = late_listener();
+    if (s < 0)
+        return NULL;
+    for (int i = 0; i < (r->refuse ? 1 : 2); i++) {
+        int c = accept(s, NULL, NULL);
+        if (c < 0)
+            break;
+        const char *reply = r->refuse ? busy : ok;
+        if (recv(c, req, sizeof(req), 0) > 0 && send(c, reply, strlen(reply), MSG_NOSIGNAL) > 0 && i == 1)
+            (void)!recv(c, r->message, sizeof(r->message), MSG_WAITALL);
+        close(c);
+    }
+    close(s);
+    return NULL;
+}
+
+static void test_rest(void)
+{
+    static const uint8_t key[16] = {1}, want[8] = {0, 0, 0, 0, 0, 0x50, 0, 0};
+    for (int refuse = 0; refuse < 2; refuse++) {
+        rest_console r = {.refuse = refuse};
+        char why[16];
+        pthread_t t;
+        CHECK(pthread_create(&t, NULL, serve_rest, &r) == 0);
+        usleep(200000);
+        int rc = rp_rest("127.0.0.77", key, key, why);
+        pthread_join(t, NULL);
+        CHECK(refuse ? rc == RP_E_REFUSED && strcmp(why, "80108b10") == 0 : rc == RP_OK && memcmp(r.message, want, 8) == 0);
+    }
+}
+
+static void *reopen_port(void *arg)
+{
+    static const char ok[] = "HTTP/1.1 200 OK\r\nRP-Version: 1.0\r\n\r\n";
+    char req[2048];
+    usleep(300000);
+    int s = late_listener();
+    if (s < 0)
+        return NULL;
+    int c = accept(s, NULL, NULL);
+    if (c >= 0 && recv(c, req, sizeof(req), 0) > 0)
+        *(int *)arg = send(c, ok, sizeof(ok) - 1, MSG_NOSIGNAL) == (ssize_t)sizeof(ok) - 1;
+    close(c);
+    close(s);
+    return NULL;
+}
+
+static void test_ctrl_port_reopens(void)
+{
+    static const uint8_t key[16] = {1}, nonce[16] = {2};
+    int served = 0;
+    char why[16];
+    pthread_t t;
+    rp_ctrl c;
+    CHECK(pthread_create(&t, NULL, reopen_port, &served) == 0);
+    CHECK(rp_ctrl_open(&c, "127.0.0.77", key, key, nonce, RP_CODEC_H264, why, 5000) == RP_OK);
+    rp_ctrl_close(&c);
+    pthread_join(t, NULL);
+    CHECK(served);
+    CHECK(rp_ctrl_open(&c, "127.0.0.77", key, key, nonce, RP_CODEC_H264, why, 200) == RP_E_NET && strcmp(why, "net") == 0);
+    rp_ctrl_close(&c);
+}
+
 int main(void)
 {
     test_feedback();
@@ -309,6 +415,8 @@ int main(void)
     test_wake();
     test_ddp();
     test_regist();
+    test_ctrl_port_reopens();
+    test_rest();
     printf("rp tests: %s\n", fails ? "FAILED" : "passed");
     return fails ? 1 : 0;
 }

@@ -1,0 +1,24 @@
+#version 450
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D source;
+layout(binding = 1, std430) writeonly buffer Cells {
+    uint cells[];
+};
+layout(constant_id = 0) const uint COLUMNS = 128;
+layout(constant_id = 1) const uint ROWS = 72;
+const int TAPS = 5;
+
+void main()
+{
+    uvec2 cell = gl_GlobalInvocationID.xy;
+    if (cell.x >= COLUMNS || cell.y >= ROWS)
+        return;
+    float sum = 0.0;
+    for (int y = 0; y < TAPS; y++) {
+        for (int x = 0; x < TAPS; x++) {
+            vec2 at = (vec2(cell) + (vec2(x, y) + 0.5) / float(TAPS)) / vec2(COLUMNS, ROWS);
+            sum += dot(textureLod(source, at, 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+        }
+    }
+    cells[cell.y * COLUMNS + cell.x] = uint(sum / float(TAPS * TAPS) * 65535.0 + 0.5);
+}

@@ -16,6 +16,7 @@ typedef enum {
     CH_REMOTE,
     CH_GITHUB,
     CH_AUTH,
+    CH_INGAME,
     CH_COUNT
 } ch_topic;
 

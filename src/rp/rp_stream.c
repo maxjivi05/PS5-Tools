@@ -460,19 +460,18 @@ bad:
 void rp_stream_pad(rp_stream *s, const rp_pad *pad)
 {
     pthread_mutex_lock(&s->pad_lock);
-    if (s->queue_n == HIST_QUEUE) {
-        s->queue_head = (s->queue_head + 1) % HIST_QUEUE;
-        s->queue_n--;
-    }
-    int slot = (s->queue_head + s->queue_n) % HIST_QUEUE;
     size_t len = 0;
-    uint8_t count = 0;
-    if (rp_history_change(&s->history, &s->pad_prev, pad, s->queue[slot], sizeof(s->queue[slot]), &len, &count)) {
+    uint8_t count = 0, packet[sizeof(s->queue[0])];
+    while (rp_history_next(&s->history, &s->pad_prev, pad, packet, sizeof(packet), &len, &count)) {
+        if (s->queue_n == HIST_QUEUE) {
+            s->queue_head = (s->queue_head + 1) % HIST_QUEUE;
+            s->queue_n--;
+        }
+        int slot = (s->queue_head + s->queue_n++) % HIST_QUEUE;
+        memcpy(s->queue[slot], packet, len);
         s->queue_len[slot] = len;
         s->queue_count[slot] = count;
-        s->queue_n++;
     }
-    s->pad_prev = *pad;
     s->pad = *pad;
     pthread_mutex_unlock(&s->pad_lock);
 }

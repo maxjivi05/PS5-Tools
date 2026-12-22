@@ -8,10 +8,16 @@
 #include "cloud/dests.h"
 #include "features/backup.h"
 #include "features/files.h"
+#include "features/framegen.h"
+#include "features/lossless.h"
+#include "features/lossless_convert.h"
 #include "features/games.h"
 #include "features/github.h"
+#include "features/guard.h"
+#include "features/ingame.h"
 #include "features/payloads.h"
 #include "features/savedata.h"
+#include "features/setup.h"
 #include "features/tile.h"
 #include "features/services.h"
 #include "core/fspolicy.h"
@@ -462,6 +468,31 @@ static void power_later(http_ctx *c, int reboot)
     reply_ok(c);
 }
 
+static void *rest_thread(void *arg)
+{
+    (void)arg;
+    sleep_ms(800);
+    int rc = plat_rest();
+    log_msg("system: rest mode requested (%d)", rc);
+    __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+static void h_system_rest(http_ctx *c)
+{
+    int none = 0;
+    if (jobs_active(NULL) || !__atomic_compare_exchange_n(&g_power, &none, 3, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+        http_error(c, 409, "error.tasks_running");
+        return;
+    }
+    if (thread_spawn(NULL, PS5T_STACK_SMALL, rest_thread, NULL) != 0) {
+        __atomic_store_n(&g_power, 0, __ATOMIC_SEQ_CST);
+        http_error(c, 500, "error.out_of_memory");
+        return;
+    }
+    reply_ok(c);
+}
+
 static void h_system_reboot(http_ctx *c)
 {
     if (jobs_active(NULL))
@@ -720,7 +751,12 @@ static void h_toolbox(http_ctx *c)
 
 static void h_payloads_apply(http_ctx *c)
 {
-    with_id(c, payloads_apply_submit);
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = payloads_apply_submit(json_str(o, "id", ""), json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
 }
 
 static void h_payloads_rollback(http_ctx *c)
@@ -799,7 +835,10 @@ static void h_autoload_preview(http_ctx *c)
 
 static void h_autoload_setup(http_ctx *c)
 {
-    reply_job(c, autoload_setup_submit());
+    jval *o = json_parse(c->body ? c->body : "", c->body_len);
+    int id = autoload_setup_submit(json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
 }
 
 static void h_autoload_toggle(http_ctx *c)
@@ -807,7 +846,43 @@ static void h_autoload_toggle(http_ctx *c)
     jval *o = body_json(c);
     if (!o)
         return;
-    int id = autoload_toggle_submit(json_str(o, "id", ""), json_bool(o, "on", 0));
+    int id = autoload_toggle_submit(json_str(o, "id", ""), json_bool(o, "on", 0), json_bool(o, "confirm", 0));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_setup(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    setup_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_setup_apply(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = setup_apply_submit(o);
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_guard(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    guard_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_guard_action(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = guard_action_submit(json_str(o, "action", ""));
     json_free(o);
     reply_job(c, id);
 }
@@ -842,6 +917,74 @@ static void h_games_uninstall(http_ctx *c)
     if (!o)
         return;
     int id = games_uninstall_submit(json_str(o, "title", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_ingame(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    ingame_json(&b);
+    send_sbuf(c, &b);
+}
+
+static void h_ingame_set(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int rc = ingame_apply(o);
+    json_free(o);
+    if (rc == 0)
+        h_ingame(c);
+    else
+        http_error(c, rc == -1 ? 400 : 500, rc == -1 ? "error.bad_request" : "error.save_failed");
+}
+
+static void h_framegen(http_ctx *c)
+{
+    char title[16] = "";
+    if (http_query(c, "title", title, sizeof(title)) == 0 && !is_title_id(title)) {
+        http_error(c, 400, "error.bad_request");
+        return;
+    }
+    sbuf b;
+    sb_init(&b);
+    if (framegen_json(title, &b) == 0 && title[0]) {
+        sb_free(&b);
+        http_error(c, 404, "error.framegen_unsupported");
+        return;
+    }
+    send_sbuf(c, &b);
+}
+
+static void framegen_submit(http_ctx *c, int (*fn)(const char *, const char *))
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = fn(json_str(o, "title", ""), json_str(o, "id", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
+static void h_framegen_start(http_ctx *c)
+{
+    framegen_submit(c, framegen_start_submit);
+}
+
+static void h_framegen_stop(http_ctx *c)
+{
+    framegen_submit(c, framegen_stop_submit);
+}
+
+static void h_lossless_convert(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = lossless_convert_submit(json_str(o, "model", ""), (int)json_int(o, "flow", 0, 0, 100));
     json_free(o);
     reply_job(c, id);
 }
@@ -924,6 +1067,7 @@ static const http_route g_routes[] = {
     {"POST", "/api/auth/clear", h_auth_clear},
     {"GET", "/api/toolbox", h_toolbox},
     {"POST", "/api/system/reboot", h_system_reboot},
+    {"POST", "/api/system/rest", h_system_rest},
     {"POST", "/api/system/restart", h_system_restart},
     {"POST", "/api/remoteplay/pin", h_rp_pin},
     {"GET", "/api/remoteplay/confirm", h_rp_confirm},
@@ -956,8 +1100,21 @@ static const http_route g_routes[] = {
     {"POST", "/api/autoload/setup", h_autoload_setup},
     {"POST", "/api/autoload/self", h_autoload_self},
     {"POST", "/api/autoload/toggle", h_autoload_toggle},
+    {"GET", "/api/setup", h_setup},
+    {"POST", "/api/setup", h_setup_apply},
+    {"GET", "/api/guard", h_guard},
+    {"POST", "/api/guard", h_guard_action},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
+    {"GET", "/api/framegen", h_framegen},
+    {"POST", "/api/framegen/start", h_framegen_start},
+    {"POST", "/api/framegen/stop", h_framegen_stop},
+    {"GET", "/api/lossless", h_lossless_get},
+    {"POST", "/api/lossless/import", h_lossless_import},
+    {"POST", "/api/lossless/convert", h_lossless_convert},
+    {"DELETE", "/api/lossless", h_lossless_delete},
+    {"GET", "/api/ingame", h_ingame},
+    {"POST", "/api/ingame", h_ingame_set},
     {"GET", "/api/icon", h_icon},
     {"GET", "/api/log", h_log},
 };
@@ -1019,6 +1176,7 @@ static const http_route g_streams[] = {
     {"GET", "/api/fs/download", h_fs_download},
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},
+    {"PUT", "/api/lossless", h_lossless_put},
 };
 
 const http_route *api_streams(int *n)

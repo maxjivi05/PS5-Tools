@@ -45,11 +45,101 @@
   existing file is backed up first.
 - Each payload card has an **Autoload** switch that adds it to, or removes it from, the autoload list your console uses.
   Kernel payloads such as kstuff go first, and switching to another kstuff build swaps it in place.
+- Updating a payload also updates the copy your autoload list loads. A running background service is stopped and started
+  again on the new version straight away. A kernel payload such as kstuff can't be swapped while it is loaded, so the
+  app asks you to restart the console, and keeps asking until you do.
+- A kernel payload update that hasn't stayed up for 5 minutes on this console isn't put on the autoload list by itself.
+  The list keeps the previous version and the card says so. Load the update by hand once and it takes over after 5
+  minutes, or choose **Use the update now** and confirm.
+- **Keep console awake** (Settings) stops rest mode during transfers by default. Choose **Always** to never let the
+  console sleep, or **Off**.
+
+### Guided setup
+
+- On the Payloads page (and on Home while nothing is set up) you choose what you want to run: installed homebrew apps and
+  FPKGs, game folders, disc images and backports, or just PS5-Tools. It lists what will be installed for your firmware,
+  downloads it, and puts it on the autoload list in the right order. If a download fails, no list or setting changes.
+- The kstuff it picks:
+
+  | Firmware | kstuff | Autoload |
+  | --- | --- | --- |
+  | up to 11.60 | kstuff-lite | on |
+  | 12.00 to 13.60 | Kstuff NG, not proven stable yet | off, load it by hand |
+  | 14.00 and 14.10 | Kstuff NG no-TF test build | off, not selected |
+  | 14.20 and later, or anything else | none, so FPKGs won't start | |
+
+  On 12.00 to 13.60 a kstuff-lite dr or Kstuff NG p2k that is already on your autoload list is kept. Neither is proven
+  stable there yet, and neither is recommended.
+
+- On 14.00 and later it sets up Kraken Mount instead of ShadowMountPlus. ShadowMountPlus registers games through
+  ShellCore addresses it only knows up to 13.60, so on 14.x it finds games but can't add them to the home screen.
+  Game folders with Kraken Mount are not proven on 14.x yet. The two can't run together, so guided setup offers to stop
+  the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
+  the console. PS5-Tools never passes that page on over Tailscale.
+- PS5-Tools stops Kraken Mount through its own shutdown request, so it can unmount first. It refuses while a game runs.
+- The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
+  some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
+- ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
+  has to be there first to stop kstuff-lite from mounting the same folders.
+- It finds a second kstuff on the autoload list, and BackPork next to ShadowMountPlus, and offers to fix both. The list
+  Payload Manager keeps for itself isn't checked for these.
+- The same card then shows what is ready and what is missing.
+- ShadowMountPlus has a web page on port 10101 without a login that can delete games. Guided setup can limit it to the
+  console (`bind_address = 127.0.0.1` in `/data/shadowmount/config.ini`). That is on for new installs and only an offer
+  when you already have a settings file; the rest of the file is kept and a backup is made. The page then opens from
+  PS5-Tools on port 10102, behind the PS5-Tools password. Without a password this protects nothing on your own network;
+  guided setup says so and lets you set one. Uploading packages from the browser may not work there, because
+  ShadowMountPlus uses a separate connection for it.
+
+### Crash guard
+
+- Before a kernel payload is loaded, PS5-Tools writes down which one. If the console restarts within 5 minutes without
+  shutting down or entering rest mode, that exact version is taken off every autoload list, with a backup, and a notice
+  offers to put it back. The file stays, and a newer version counts as new.
+- A kernel payload that hasn't stayed up for 5 minutes on this console asks before it goes on the autoload list. Lists
+  you already have keep working.
+- Unplugging the console or holding the power button within those 5 minutes looks the same as a crash. So does a crash
+  caused by something else. Use **Put back** in that case.
+- An autoloader outside PS5-Tools can load kstuff before PS5-Tools runs. If the console goes down before that, there is
+  only the console's own log to go by, and a failed jailbreak looks the same. PS5-Tools then asks instead of changing
+  the list.
 
 ## Games
 
 - Lists installed PS5 and PS4 games on internal storage, M.2 and USB, with sizes and free space per drive.
 - Uninstalls through the console's own installer. A running game can't be removed.
+- **Frame generation** on a supported game downloads and starts the open-source mod made for it. Each mod works with one
+  game at one exact version, so there is no mode that covers every game:
+
+  | Mod | Game | Version | Consoles |
+  | --- | --- | --- | --- |
+  | [FGNG + LSFG 4.0](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md) | Grand Theft Auto VI (PPSA38500) | 01.002.001 | PS5, PS5 Pro |
+  | [FGNG](https://github.com/Swordpdf/ps5-fgng) | Grand Theft Auto VI (PPSA38500) | 01.002.001 | PS5, PS5 Pro |
+  | [PBZ-FG](https://github.com/newHeath/pbz-fg) | Phantom Blade Zero (PPSA34579) | 01.304.642 | PS5 |
+
+  Before a mod starts, PS5-Tools checks that the game is installed at that version and closed, that the mod supports
+  the console, and that no other known frame generation mod is running. If something doesn't fit, it says what and
+  doesn't start the mod. Whether the game can read `/data` only shows while the game runs, and is reported as unknown
+  until then. Nothing is downloaded or added to autoload unless you choose it.
+- **Lossless Scaling file** on the Games page imports files from your own copy of Lossless Scaling. PS5-Tools ships and
+  downloads none of them. Import from a PC or phone, or open the file in Files on the console and choose **Import for
+  frame generation**:
+  - `Lossless.dll` and `lsfg-vk.dll` (up to 64 MB each) are recognised by their content, checked and stored in
+    `/data/ps5-tools/lossless`. After the import PS5-Tools converts the file on the console and stores the pack FGNG's
+    LSFG build loads as `/data/ps5-fg-ng/lsfg4.ngp`, for 3840x2160 output. The default is LSFG 3.1 (fast) at 50 % flow
+    scale. **Model** and **Flow scale** on the card change it later. LSFG 4 needs `lsfg-vk.dll`.
+  - The conversion runs in a separate program, [lsfg-convert](https://github.com/maxjivi05/lsfg-convert) (13 MB). It is
+    downloaded on the first conversion only, runs only if its SHA-256 is the one PS5-Tools knows, and exits when it is
+    done. Without a network, copy that exact `lsfg-convert.elf` to `/data/ps5-tools/`. Removing the files removes it too.
+  - `lsfg4.ngp` can still be imported directly if you made one on a PC, for example with
+    [FGNG's kit](https://github.com/Swordpdf/ps5-fgng/blob/lsfg4/docs/LSFG4.md). An import doesn't replace it.
+
+  These files can be replaced or removed, but not opened, downloaded, copied or archived through the website, FTP or
+  SSH. For the same reason the folder `/data/ps5-fg-ng` can't be copied, archived or deleted as a whole.
+- An optional HUD strip and in-game menu for PS5 games (hold **L3 + R3**), off by default and switched on per game. For
+  offline play only. The HUD has run in six games on one PS5 Slim (13.20). The menu can also switch on frame generation
+  (LSFG) for games below 60 frames per second, proven in one game so far. It needs your own Lossless Scaling file and
+  crashes GTA VI. It stays off on firmware 14.00 and later. See [INGAME.md](INGAME.md).
 
 ## Toolbox
 
@@ -68,7 +158,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - On firmware 3.00 to 13.60 it jailbreaks with Relapse. On 14.00 and 14.10 it uses the Kraken chain, and on 14.10 you
   can also pick TLG's chain. Both 14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe
   Mode after a power cut, and a reset there erases all user data. Back up your saves first.
-- **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Fake packages install with it but don't launch yet.
+- **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Some fake packages start with it, others don't yet.
 
 ## Remote access
 
@@ -83,6 +173,11 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
 - Orbit Store downloads show up as notifications with progress.
+- Puts a paired console into rest mode at home, and wakes it again.
+- **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with
+  Remote Play, finds the tile, starts the jailbreak and then installs or opens PS5-Tools. If nobody is signed in on the
+  console, it asks first, then puts it into rest mode and wakes it.
+- On firmware 14.00 and later the app never starts the jailbreak. Use the tile on the console.
 
 ## Everywhere
 

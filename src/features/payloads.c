@@ -1,5 +1,9 @@
 #include "payloads.h"
+#include "guard.h"
+#include "framegen_mods.h"
+#include "kraken.h"
 #include "services.h"
+#include "setup_rules.h"
 #include "../core/arc.h"
 #include "../core/changes.h"
 #include "../core/config.h"
@@ -40,17 +44,22 @@
 #define PROC_SCAN_MAX 2048
 #define STOP_POLLS 30
 #define STOP_POLL_MS 50
+#define QUIT_POLLS 400
 #define CONFIG_MAX_BYTES 65536
 #define CONFIG_MAX_KEYS 64
 #define CONFIG_KEY_MAX 64
 #define SELF_ID "ps5-tools"
+#define NOTF_ID "kstuff-ng-notf"
+#define NOTF_OLD_URL "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/"
+#define NOTF_OLD_SHA "08a2591cfd2608186508646c9c4d0b3a38d36d8554cb71a3e0887d2cced42e04"
 #define AUTOLOAD_DIR "/data/ps5_autoloader"
 #define PAYLOAD_MAX_BYTES (512ull << 20)
 #define PAYLOAD_MAX_ENTRIES 20000
 #define DOWNLOAD_TIMEOUT_S 3600L
 #define ACTIONS_MAX_PAGES 5
 #define KLOAD_MAX 16
-#define BOOT_SLACK_S 10
+#define AUTOLOAD_WAIT_MS 30000
+#define KERNEL_WAIT_MS 3000
 
 typedef struct {
     char version[64];
@@ -80,7 +89,6 @@ typedef struct {
     int auto_update;
     int pinned;
     int kernel;
-    int autoload_ready;
     char role[8];
     char procs[MAX_PROCS][PROC_NAME_MAX];
     int nprocs;
@@ -317,6 +325,11 @@ static int build_defaults(pl_source *list)
         str_copy(s->member, sizeof(s->member), "kstuff*.elf");
         str_copy(s->group, sizeof(s->group), "kstuff");
     }
+    s = add_default(list, &n, "kstuff-ng-p2k", "Kstuff NG p2k (Pharaoh2k)", "github", "Pharaoh2k/kstuff-ng-p2k", "kstuff-ng-p2k*.elf", 0);
+    if (s) {
+        str_copy(s->member, sizeof(s->member), "kstuff*.elf");
+        str_copy(s->group, sizeof(s->group), "kstuff");
+    }
     s = add_default(list, &n, "kstuff", "kstuff-lite (EchoStretch)", "github", "EchoStretch/kstuff-lite", "kstuff*", 0);
     if (s) {
         str_copy(s->member, sizeof(s->member), "kstuff*.elf");
@@ -325,15 +338,9 @@ static int build_defaults(pl_source *list)
     s = add_default(list, &n, "kstuff-dr", "kstuff-lite dr (drakmor)", "github", "drakmor/kstuff-lite", "kstuff*.elf", 1);
     if (s)
         str_copy(s->group, sizeof(s->group), "kstuff");
-    s = add_default(list, &n, "kstuff-ng-notf", "Kstuff NG no-TF for 14.00/14.10 (test build)", "url", "", "", 0);
-    if (s) {
-        str_copy(s->url, sizeof(s->url),
-                 "https://raw.githubusercontent.com/MotoSquid/PS5-Kraken-Jailbreak/112ec2ac54fcb3d123e4af055d00063022d996e4/"
-                 "artifacts/kstuff/kstuff-ng-14.10-notf-fpkgp2.elf");
+    s = add_default(list, &n, NOTF_ID, "Kstuff NG no-TF for 14.00/14.10 (test build)", "github", "maxjivi05/kstuff-ng", "kstuff-14x*.elf", 1);
+    if (s)
         str_copy(s->group, sizeof(s->group), "kstuff");
-        s->kernel = 1;
-        settle_role(s);
-    }
     s = add_default(list, &n, "etahen", "etaHEN", "github", "etaHEN/etaHEN", "etaHEN*.bin", 0);
     if (s)
         str_copy(s->member, sizeof(s->member), "etaHEN*.bin");
@@ -367,8 +374,15 @@ static int build_defaults(pl_source *list)
     s = add_default(list, &n, "shadowmountplus", "ShadowMountPlus (drakmor)", "github", "drakmor/ShadowMountPlus",
                     "shadowmountplus.elf", 0);
     set_runtime(s, "daemon", "shadowmountplus.elf", 10101);
+    s = add_default(list, &n, KRAKEN_ID, "Kraken Mount (quer3q)", "github", "quer3q/kraken-mount", "kraken-mount.elf", 0);
+    set_runtime(s, "daemon", "kraken-mount.elf", KRAKEN_PORT);
+    set_web(s, KRAKEN_PORT);
     add_default(list, &n, "webkit-autoloader", "WebKit Autoloader (itsPLK)", "github", "itsPLK/ps5-webkit-autoloader",
                 "webkit-autoloader-installer*.elf", 0);
+    int mods = 0;
+    const framegen_mod *mod = framegen_mods(&mods);
+    for (int i = 0; i < mods; i++)
+        set_runtime(add_default(list, &n, mod[i].id, mod[i].name, "github", mod[i].repo, mod[i].asset, 0), "daemon", mod[i].proc, 0);
     return n;
 }
 
@@ -466,6 +480,25 @@ static int retire_locked(void)
     return changed;
 }
 
+static int moved_locked(const pl_source *defs, int nd)
+{
+    int changed = 0;
+    for (int i = 0; i < g_nsrc; i++)
+        for (int k = 0; k < nd; k++) {
+            pl_source *s = &g_src[i];
+            if (strcmp(s->id, NOTF_ID) != 0 || strcmp(defs[k].id, NOTF_ID) != 0 || strcmp(s->type, "url") != 0 ||
+                strncmp(s->url, NOTF_OLD_URL, strlen(NOTF_OLD_URL)) != 0)
+                continue;
+            str_copy(s->type, sizeof(s->type), defs[k].type);
+            str_copy(s->repo, sizeof(s->repo), defs[k].repo);
+            str_copy(s->asset, sizeof(s->asset), defs[k].asset);
+            s->prerelease = defs[k].prerelease;
+            s->url[0] = 0;
+            changed = 1;
+        }
+    return changed;
+}
+
 static int merge_defaults_locked(int saved)
 {
     pl_source *defs = calloc(MAX_SOURCES, sizeof(pl_source));
@@ -483,7 +516,7 @@ static int merge_defaults_locked(int saved)
             for (size_t i = 0; i < sizeof(g_legacy_defaults) / sizeof(g_legacy_defaults[0]); i++)
                 str_copy(seen[ns++], 32, g_legacy_defaults[i]);
     }
-    int changed = 0;
+    int changed = moved_locked(defs, nd);
     for (int k = 0; k < nd; k++) {
         int found = 0;
         for (int i = 0; i < g_nsrc; i++) {
@@ -620,12 +653,15 @@ static void family_of(const pl_source *s, char *out, size_t cap)
 }
 
 static int kload_seen(const char *family);
+static int source_pids(const pl_source *s, int *pids, int max);
+static void launch_id(const char *id_or_file, char id[32]);
+static int get_source(const char *id, pl_source *out);
 
 static int proc_matches(const pl_source *s, const char *name)
 {
     for (int i = 0; i < s->nprocs; i++)
         if (strcmp(s->procs[i], name) == 0)
-            return 1;
+            return framegen_mods_owns(s->id, name);
     return 0;
 }
 
@@ -1144,8 +1180,7 @@ static void source_json(sbuf *b, const pl_source *s, int with_state, const plat_
         sb_puts(b, ",\"latest_date\":");
         sb_json_str(b, s->latest_date);
         sb_printf(b, ",\"latest_experimental\":%s", s->latest_actions ? "true" : "false");
-        sb_printf(b, ",\"pinned\":%s,\"autoload_ready\":%s", s->pinned ? "true" : "false",
-                  s->autoload_ready ? "true" : "false");
+        sb_printf(b, ",\"pinned\":%s", s->pinned ? "true" : "false");
         sb_printf(b, ",\"needs_github\":%s,\"loadable\":%s", strcmp(s->type, "actions") == 0 && !github_linked() ? "true" : "false",
                   strcmp(s->kind, "files") != 0 ? "true" : "false");
         sb_printf(b, ",\"latest_size\":%lld,\"checked\":%lld,\"check_error\":", (long long)s->latest_size,
@@ -1327,7 +1362,6 @@ int payloads_set_sources(const jval *arr, char *err, size_t cap)
                 tmp[i].latest_actions = tmp[i].experimental == g_src[k].experimental ? g_src[k].latest_actions : 0;
                 tmp[i].latest_size = g_src[k].latest_size;
                 tmp[i].checked = g_src[k].checked;
-                tmp[i].autoload_ready = g_src[k].autoload_ready;
             }
     }
     memcpy(g_src, tmp, sizeof(pl_source) * (size_t)n);
@@ -1399,6 +1433,8 @@ static void elfldr_seen_locked(int up)
 static void sweep_dir(const char *id, const pl_version *cur, const pl_version *prev);
 
 static int autoload_sync(const char *id);
+static int reload_live(const pl_source *s, job *j);
+static int restart_pending_saved(void);
 static int autoload_override(char *out, size_t cap);
 typedef struct {
     char entry[24];
@@ -1409,6 +1445,8 @@ typedef struct {
 
 static int autoload_lists(al_list *out, int max);
 static const char *ext_of(const char *name);
+
+static int autoload_held(const char *id);
 
 static int autoload_listed(const char *id)
 {
@@ -1441,23 +1479,11 @@ static void self_autoload_refresh(void)
     pldmgr_refresh(src, fname);
 }
 
-static int autoload_after_change(const pl_source *s, int *ready)
+static int autoload_after_change(const pl_source *s)
 {
-    *ready = 0;
     if (strcmp(s->id, SELF_ID) == 0)
         self_autoload_refresh();
-    if (!s->kernel)
-        return autoload_sync(s->id);
-    if (!autoload_listed(s->id))
-        return 0;
-    *ready = 1;
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < g_nsrc; i++)
-        if (strcmp(g_src[i].id, s->id) == 0)
-            g_src[i].autoload_ready = 1;
-    pthread_mutex_unlock(&g_lock);
-    log_msg("autoload: %s updated, autoload copy kept until it is written again", s->id);
-    return 0;
+    return autoload_sync(s->id) && !autoload_held(s->id);
 }
 
 static int probe_elfldr(void)
@@ -1597,6 +1623,7 @@ int payloads_init(void)
     }
     for (int i = 0; i < g_nsrc; i++)
         load_meta_locked(&g_src[i]);
+    g_restart_console = restart_pending_saved();
     int merged = merge_defaults_locked(n > 0);
     int first = self_auto_once_locked();
     if ((merged || (first & 1)) && save_sources_locked() != 0)
@@ -1705,10 +1732,23 @@ void payloads_json(sbuf *b)
             sb_putc(b, ',');
         source_json(b, &g_src[i], 1, procs, nproc, con ? &con[i] : NULL, con);
     }
-    sb_puts(b, "]}");
+    char (*ids)[32] = calloc(MAX_SOURCES, sizeof(*ids));
+    int nids = 0;
+    for (int i = 0; ids && i < g_nsrc; i++)
+        if (g_src[i].kernel && g_src[i].current.file[0])
+            str_copy(ids[nids++], sizeof(ids[0]), g_src[i].id);
     pthread_mutex_unlock(&g_lock);
     free(con);
     free(procs);
+    sb_puts(b, "],\"autoload_held\":[");
+    for (int i = 0, n = 0; i < nids; i++)
+        if (autoload_held(ids[i])) {
+            if (n++)
+                sb_putc(b, ',');
+            sb_json_str(b, ids[i]);
+        }
+    sb_puts(b, "]}");
+    free(ids);
 }
 
 void payloads_processes_json(sbuf *b)
@@ -1935,6 +1975,9 @@ static int artifact_matches(const pl_source *s, const jval *a, const char *want)
     if (!glob_match(s->artifact[0] ? s->artifact : "*", json_str(a, "name", "")))
         return 0;
     const jval *run = json_get(a, "workflow_run");
+    double from = json_num(run, "head_repository_id", 0);
+    if (from != json_num(run, "repository_id", from))
+        return 0;
     if (s->branch[0] && strcmp(json_str(run, "head_branch", ""), s->branch) != 0)
         return 0;
     if (want && want[0]) {
@@ -2194,6 +2237,30 @@ static int download(const pl_source *s, const char *tmp, job *j, char *err, size
         return -1;
     }
     return 0;
+}
+
+int payloads_fetch(job *j, const char *url, const char *sha, const char *dst, char *err, size_t cap)
+{
+    char tmp[PS5T_PATH_MAX], got[65];
+    pl_source *s = calloc(1, sizeof(*s));
+    if (!s) {
+        str_copy(err, cap, "error.out_of_memory");
+        return -1;
+    }
+    snprintf(tmp, sizeof(tmp), "%s.part", dst);
+    str_copy(s->type, sizeof(s->type), "url");
+    str_copy(s->latest_url, sizeof(s->latest_url), url);
+    job_progress(j, 20, "job.downloading", NULL);
+    int rc = download(s, tmp, j, err, cap);
+    free(s);
+    if (rc != 0)
+        return -1;
+    int same = sha256_file_hex(tmp, got) == 0 && strcasecmp(got, sha) == 0;
+    if (same && fs_rename(tmp, dst) == 0)
+        return 0;
+    unlink(tmp);
+    str_copy(err, cap, same ? "error.io" : "error.checksum_mismatch");
+    return -1;
 }
 
 static int is_elf(const char *path)
@@ -2585,6 +2652,9 @@ static void sweep_dir(const char *id, const pl_version *cur, const pl_version *p
 static int console_target(const pl_source *s, char *path, size_t cap, char *ver, size_t vcap)
 {
     char prod[64];
+    const kstuff_rule *rule = setup_kstuff(plat_firmware());
+    if (rule && strcmp(s->group, g_setup_order.then) == 0 && !setup_kstuff_fits(rule, s->id))
+        return -1;
     if (console_copy_of(s, path, cap, ver, vcap, prod, sizeof(prod)) == 0)
         return 0;
     if (!s->group[0])
@@ -2651,15 +2721,46 @@ static int place_on_console(const pl_source *s, const char *file, int force, cha
     return 1;
 }
 
+static void restart_path(char *out, size_t cap)
+{
+    config_path(out, cap, "restart-pending.json");
+}
+
 static void mark_restart(const char *id)
 {
+    int console = strcmp(id, SELF_ID) != 0;
     pthread_mutex_lock(&g_lock);
-    if (strcmp(id, SELF_ID) == 0)
-        g_restart_self = 1;
-    else
+    if (console)
         g_restart_console = 1;
+    else
+        g_restart_self = 1;
     pthread_mutex_unlock(&g_lock);
+    int64_t boot = plat_boot_time();
+    if (console && boot > 0) {
+        char path[PS5T_PATH_MAX], text[48];
+        restart_path(path, sizeof(path));
+        int n = snprintf(text, sizeof(text), "{\"boot\":%lld}", (long long)boot);
+        if (fs_write_atomic(path, text, (size_t)n, 0644) != 0)
+            log_msg("payloads: restart notice not saved");
+    }
     changes_bump(CH_PAYLOADS);
+}
+
+static int restart_pending_saved(void)
+{
+    char path[PS5T_PATH_MAX];
+    restart_path(path, sizeof(path));
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 4096) != 0)
+        return 0;
+    jval *o = json_parse(text, len);
+    free(text);
+    int same = plat_same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time());
+    json_free(o);
+    if (!same)
+        unlink(path);
+    return same;
 }
 
 static int pin_for(const char *id, const char *want, const char *resolved, job *j)
@@ -2674,6 +2775,30 @@ static int pin_for(const char *id, const char *want, const char *resolved, job *
         return 1;
     put_latest(&t);
     return strcmp(t.latest, resolved) != 0;
+}
+
+static int idle_daemon(const pl_source *s)
+{
+    int pid;
+    return is_role(s, "daemon") && s->nprocs > 0 && source_pids(s, &pid, 1) == 0;
+}
+
+static void settle_change(const pl_source *s, const char *file, job *j, sbuf *res)
+{
+    int synced = autoload_after_change(s);
+    int self = strcmp(s->id, SELF_ID) == 0;
+    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
+    int swapped = place_on_console(s, file, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
+    int live = self ? 0 : reload_live(s, j);
+    int restart = self || live < 0 || (swapped && live == 0 && !idle_daemon(s));
+    if (restart)
+        mark_restart(s->id);
+    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"reloaded\":%s,\"reboot\":%s,\"autoload_held\":%s,\"console_copy\":",
+              self ? "self" : restart ? "console" : "", synced ? "true" : "false", live > 0 ? "true" : "false", live < 0 ? "true" : "false",
+              autoload_held(s->id) ? "true" : "false");
+    sb_json_str(res, placed_at);
+    sb_puts(res, ",\"console_pending\":");
+    sb_json_str(res, pending);
 }
 
 static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *res, char *err, size_t cap)
@@ -2779,18 +2904,7 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     }
     store_versions(s.id, &nv, &pv, pinned);
     sweep_dir(s.id, &nv, &pv);
-    int ready = 0;
-    int synced = autoload_after_change(&s, &ready);
-    int self = strcmp(s.id, SELF_ID) == 0;
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    int swapped = place_on_console(&s, fin, 0, placed_at, sizeof(placed_at), pending, sizeof(pending)) > 0;
-    if (self || swapped || synced || ready || autoload_listed(s.id))
-        mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"autoload_ready\":%s,\"console_copy\":", self ? "self" : "console",
-              synced ? "true" : "false", ready ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, fin, j, res);
     sb_putc(res, ',');
     sb_puts(res, "\"changed\":true,\"sha256\":");
     sb_json_str(res, sha);
@@ -2862,7 +2976,8 @@ static int auto_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
             failed++;
             continue;
         }
-        if (strcmp(s.id, SELF_ID) == 0 ? !version_newer(s.latest, PS5T_VERSION) : strcmp(s.latest, s.current.version) == 0)
+        int same = strcmp(s.latest, s.current.version) == 0;
+        if (strcmp(s.id, SELF_ID) == 0 ? (same && s.latest_actions) || !version_newer(s.latest, PS5T_VERSION) : same)
             continue;
         sbuf r;
         sb_init(&r);
@@ -3072,16 +3187,7 @@ static int rollback_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     }
     store_versions(s.id, &nc, &np, 1);
     sweep_dir(s.id, &nc, &np);
-    int ready = 0;
-    int synced = autoload_after_change(&s, &ready);
-    char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
-    place_on_console(&s, b, 0, placed_at, sizeof(placed_at), pending, sizeof(pending));
-    mark_restart(s.id);
-    sb_printf(res, "{\"restart\":\"%s\",\"autoload_synced\":%s,\"autoload_ready\":%s,\"console_copy\":",
-              strcmp(s.id, SELF_ID) == 0 ? "self" : "console", synced ? "true" : "false", ready ? "true" : "false");
-    sb_json_str(res, placed_at);
-    sb_puts(res, ",\"console_pending\":");
-    sb_json_str(res, pending);
+    settle_change(&s, b, j, res);
     sb_putc(res, '}');
     return 0;
 }
@@ -3259,7 +3365,7 @@ static int spawn_by_path(const char *real)
     return ok && strncmp(reply, "HTTP/1.1 200", 12) == 0 ? 0 : -1;
 }
 
-static int launch_file(const char *real, job *j, char *err, size_t cap)
+int payloads_run_file(const char *real, job *j, char *err, size_t cap)
 {
     if (spawn_by_path(real) == 0)
         return 0;
@@ -3292,11 +3398,6 @@ static void kload_path(char *out, size_t cap)
     config_path(out, cap, "kernel-loads.json");
 }
 
-static int same_boot(int64_t a, int64_t b)
-{
-    return a > 0 && b > 0 && (a > b ? a - b : b - a) <= BOOT_SLACK_S;
-}
-
 static void kload_load_locked(void)
 {
     if (g_kload_loaded)
@@ -3310,7 +3411,7 @@ static void kload_load_locked(void)
         return;
     jval *o = json_parse(text, len);
     free(text);
-    if (same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time())) {
+    if (plat_same_boot((int64_t)json_num(o, "boot", 0), plat_boot_time())) {
         jval *arr = json_get(o, "sent");
         for (jval *it = arr && arr->t == J_ARR ? arr->child : NULL; it && g_nkload < KLOAD_MAX; it = it->next)
             if (it->t == J_STR && valid_id(it->s))
@@ -3319,7 +3420,7 @@ static void kload_load_locked(void)
     json_free(o);
 }
 
-static int kload_seen(const char *family)
+int payloads_kernel_sent(const char *family)
 {
     pthread_mutex_lock(&g_kload_lock);
     kload_load_locked();
@@ -3328,6 +3429,53 @@ static int kload_seen(const char *family)
         seen |= strcmp(g_kload[i], family) == 0;
     pthread_mutex_unlock(&g_kload_lock);
     return seen;
+}
+
+static int kload_seen(const char *family)
+{
+    return payloads_kernel_sent(family) || (strcmp(family, "kstuff") == 0 && plat_kstuff_loaded() == 1);
+}
+
+int payloads_kernel_loaded(const char *family)
+{
+    return kload_seen(family);
+}
+
+int payloads_kernel_file(const char *base)
+{
+    char id[32];
+    pl_source s;
+    launch_id(base, id);
+    return kernel_family(base) != NULL || (get_source(id, &s) == 0 && s.kernel);
+}
+
+void payloads_ident(const char *path, const char *sha, payload_ident *out)
+{
+    memset(out, 0, sizeof(*out));
+    str_copy(out->sha, sizeof(out->sha), sha);
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    launch_id(base, out->id);
+    str_copy_utf8(out->name, sizeof(out->name), base);
+    const char *family = kernel_family(base);
+    pthread_mutex_lock(&g_lock);
+    const pl_source *hit = NULL;
+    for (int i = 0; i < g_nsrc && !hit; i++)
+        if (strcmp(g_src[i].current.sha256, sha) == 0 || strcmp(g_src[i].previous.sha256, sha) == 0)
+            hit = &g_src[i];
+    for (int i = 0; i < g_nsrc && !hit; i++)
+        if (strcmp(g_src[i].id, out->id) == 0)
+            hit = &g_src[i];
+    if (hit) {
+        str_copy(out->id, sizeof(out->id), hit->id);
+        str_copy(out->name, sizeof(out->name), hit->name);
+        family_of(hit, out->family, sizeof(out->family));
+        const pl_version *v = strcmp(hit->current.sha256, sha) == 0 ? &hit->current : strcmp(hit->previous.sha256, sha) == 0 ? &hit->previous : NULL;
+        str_copy(out->version, sizeof(out->version), v ? v->version : "");
+    } else {
+        str_copy(out->family, sizeof(out->family), family ? family : out->id);
+    }
+    pthread_mutex_unlock(&g_lock);
 }
 
 static void kload_mark(const char *family)
@@ -3386,56 +3534,121 @@ static int send_guarded(const char *path, const char *family, int force, job *j,
         str_copy(err, cap, "error.already_loaded_this_boot");
         return -1;
     }
-    if (send_elf(path, j, err, cap) != 0)
+    if (family)
+        guard_loading(path, "manual");
+    if (send_elf(path, j, err, cap) != 0) {
+        if (family)
+            guard_load_failed(path);
         return -1;
+    }
     if (family)
         kload_mark(family);
     return 0;
 }
 
-static void note_launch(const char *id_or_file)
+static void launch_id(const char *id_or_file, char id[32])
 {
-    char id[32];
     size_t n = 0;
     const char *b = strrchr(id_or_file, '/');
     b = b ? b + 1 : id_or_file;
     const char *dot = strrchr(b, '.');
     size_t len = dot && dot != b ? (size_t)(dot - b) : strlen(b);
-    for (size_t i = 0; i < len && n + 1 < sizeof(id); i++) {
+    for (size_t i = 0; i < len && n + 1 < 32; i++) {
         char c = b[i];
         id[n++] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ? c : '-';
     }
     id[n] = 0;
-    if (!n)
+}
+
+static void note_launch(const char *id_or_file)
+{
+    char id[32];
+    launch_id(id_or_file, id);
+    if (!id[0])
         return;
+    framegen_mods_started(id);
+    services_launched();
+}
+
+int payloads_info(const char *id, payload_info *out)
+{
     pl_source s;
-    if (get_source(id, &s) == 0) {
-        services_launched(s.id, s.name);
-        return;
+    char path[PS5T_PATH_MAX];
+    memset(out, 0, sizeof(*out));
+    if (get_source(id, &s) != 0)
+        return -1;
+    str_copy(out->id, sizeof(out->id), s.id);
+    str_copy(out->name, sizeof(out->name), s.name);
+    str_copy(out->group, sizeof(out->group), s.group);
+    str_copy(out->version, sizeof(out->version), s.current.version);
+    str_copy(out->sha, sizeof(out->sha), s.current.sha256);
+    out->installed = payloads_file(id, path, sizeof(path)) == 0;
+    out->active = s.active;
+    int pids[4];
+    out->running = s.nprocs > 0 && source_pids(&s, pids, 4) > 0;
+    return 0;
+}
+
+int payloads_group(const char *group, char (*ids)[32], int max)
+{
+    int n = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_nsrc && n < max; i++)
+        if (strcmp(g_src[i].group, group) == 0)
+            str_copy(ids[n++], sizeof(ids[0]), g_src[i].id);
+    pthread_mutex_unlock(&g_lock);
+    return n;
+}
+
+int payloads_installed(const char *id, char *version, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    pl_source s;
+    version[0] = 0;
+    if (payloads_file(id, path, sizeof(path)) != 0 || get_source(id, &s) != 0)
+        return 0;
+    str_copy(version, cap, s.current.version);
+    return 1;
+}
+
+int payloads_ensure(job *j, const char *id, const char *version, char *err, size_t cap)
+{
+    char have[64];
+    pl_source s;
+    if (payloads_installed(id, have, sizeof(have)) && (get_source(id, &s) != 0 || strcmp(s.current.sha256, NOTF_OLD_SHA) != 0))
+        return 0;
+    sbuf res;
+    sb_init(&res);
+    int rc = do_update(j, id, version, 0, &res, err, cap);
+    sb_free(&res);
+    return rc;
+}
+
+int payloads_start(job *j, const char *id, int force, char *err, size_t cap)
+{
+    char path[PS5T_PATH_MAX];
+    if (payloads_file(id, path, sizeof(path)) != 0) {
+        str_copy(err, cap, "error.not_installed");
+        return -1;
     }
-    char name[64];
-    snprintf(name, sizeof(name), "%.*s", (int)(len < sizeof(name) ? len : sizeof(name) - 1), b);
-    services_launched(id, name);
+    if (framegen_mods_gate(id, err, cap) != 0)
+        return -1;
+    char fam[32];
+    source_family(id, fam, sizeof(fam));
+    job_progress(j, 50, "job.sending", id);
+    if (send_guarded(path, fam[0] ? fam : NULL, force, j, err, cap) != 0)
+        return -1;
+    note_launch(id);
+    i18n_arg args[] = {{"name", id}};
+    i18n_notify("notify.payload_sent", args, 1);
+    return 0;
 }
 
 static int load_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)res;
     const load_arg *a = arg;
-    char path[PS5T_PATH_MAX];
-    if (payloads_file(a->id, path, sizeof(path)) != 0) {
-        str_copy(err, cap, "error.not_installed");
-        return -1;
-    }
-    char fam[32];
-    source_family(a->id, fam, sizeof(fam));
-    job_progress(j, 50, "job.sending", a->id);
-    if (send_guarded(path, fam[0] ? fam : NULL, a->force, j, err, cap) != 0)
-        return -1;
-    note_launch(a->id);
-    i18n_arg args[] = {{"name", a->id}};
-    i18n_notify("notify.payload_sent", args, 1);
-    return 0;
+    return payloads_start(j, a->id, a->force, err, cap);
 }
 
 static int send_path_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
@@ -3529,13 +3742,15 @@ int payloads_reset_sources(void)
 
 static int apply_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
-    const char *id = arg;
+    const load_arg *a = arg;
     pl_source s;
     char file[PS5T_PATH_MAX];
-    if (get_source(id, &s) != 0 || payloads_file(id, file, sizeof(file)) != 0) {
+    if (get_source(a->id, &s) != 0 || payloads_file(a->id, file, sizeof(file)) != 0) {
         str_copy(err, cap, "error.not_installed");
         return -1;
     }
+    if (!a->force && autoload_held(a->id) && guard_boot_check(file, err, cap) != 0)
+        return -1;
     job_progress(j, 50, "job.installing", s.name);
     char placed_at[PS5T_PATH_MAX], pending[PS5T_PATH_MAX];
     int rc = place_on_console(&s, file, 1, placed_at, sizeof(placed_at), pending, sizeof(pending));
@@ -3551,10 +3766,35 @@ static int apply_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return 0;
 }
 
-int payloads_apply_submit(const char *id)
+int payloads_apply_submit(const char *id, int confirmed)
 {
-    char *a = dup_id(id);
-    return a ? jobs_submit_key("payloads.apply", a, LANE_LOCAL, apply_job, a, free) : -2;
+    if (!valid_id(id))
+        return -2;
+    load_arg *a = calloc(1, sizeof(*a));
+    if (!a)
+        return -1;
+    str_copy(a->id, sizeof(a->id), id);
+    a->force = confirmed;
+    return jobs_submit_key("payloads.apply", a->id, LANE_LOCAL, apply_job, a, free);
+}
+
+static int refresh_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
+{
+    (void)j;
+    (void)arg;
+    (void)res;
+    (void)err;
+    (void)cap;
+    ps5t_config c;
+    config_get(&c);
+    if (c.autoload_count)
+        autoload_sync(c.autoload[0].id);
+    return 0;
+}
+
+int autoload_refresh_submit(void)
+{
+    return jobs_submit("payloads.refresh", LANE_LOCAL, refresh_job, NULL, NULL);
 }
 
 int payloads_rollback_submit(const char *id)
@@ -3582,7 +3822,46 @@ int payloads_load_submit_ex(const char *id, int force)
     return jobs_submit_key("payloads.load", key, LANE_LOCAL, load_job, a, load_arg_free);
 }
 
-static int build_autoload(sbuf *out, int copy, char *err, size_t cap)
+static int autoload_has_line(const char *text, const char *name);
+
+static int autoload_held(const char *id)
+{
+    pl_source s;
+    char src[PS5T_PATH_MAX], path[PS5T_PATH_MAX], fname[64], have[65], ver[48];
+    if (get_source(id, &s) != 0 || !s.kernel || payloads_file(id, src, sizeof(src)) != 0 || guard_proven(s.current.sha256))
+        return 0;
+    if (console_target(&s, path, sizeof(path), ver, sizeof(ver)) == 0 && console_sha(path, have) == 0 && strcmp(have, s.current.sha256) != 0)
+        return 1;
+    autoload_fname(id, fname, sizeof(fname));
+    al_list lists[AUTOLOAD_LISTS];
+    int nl = autoload_lists(lists, AUTOLOAD_LISTS), held = 0;
+    for (int i = 0; i < nl && !held; i++) {
+        char *text = NULL;
+        size_t len = 0;
+        snprintf(path, sizeof(path), "%s/%s", lists[i].dir, fname);
+        if (console_sha(path, have) != 0 || strcmp(have, s.current.sha256) == 0)
+            continue;
+        ps5t_path(path, sizeof(path), "%s/autoload.txt", lists[i].dir);
+        held = fs_read_all(path, &text, &len, 65536) == 0 && autoload_has_line(text, fname);
+        free(text);
+    }
+    return held;
+}
+
+static int kernel_allowed(const char *id, const char *src)
+{
+    pl_source s;
+    char why[64];
+    return get_source(id, &s) != 0 || !s.kernel || guard_boot_check(src, why, sizeof(why)) == 0;
+}
+
+static int same_content(const char *a, const char *b)
+{
+    char x[65], y[65];
+    return fs_size(a) == fs_size(b) && sha256_file_hex(a, x) == 0 && sha256_file_hex(b, y) == 0 && strcmp(x, y) == 0;
+}
+
+static int build_autoload(sbuf *out, int copy, const char *approved, char *err, size_t cap)
 {
     ps5t_config c;
     config_get(&c);
@@ -3609,9 +3888,10 @@ static int build_autoload(sbuf *out, int copy, char *err, size_t cap)
         if (copy) {
             char dst[PS5T_PATH_MAX];
             snprintf(dst, sizeof(dst), "%s/%s", dir, fname);
-            pl_source ks;
-            int keep = copy == 2 && fs_is_file(dst) && get_source(c.autoload[i].id, &ks) == 0 && ks.kernel;
-            if (!keep && strcmp(src, dst) != 0 && fs_copy(src, dst, 0644) != 0) {
+            int allowed = !approved || strcmp(approved, c.autoload[i].id) == 0 || kernel_allowed(c.autoload[i].id, src);
+            if (!allowed && !fs_is_file(dst))
+                continue;
+            if (allowed && strcmp(src, dst) != 0 && !same_content(src, dst) && fs_copy(src, dst, 0644) != 0) {
                 str_copy(err, cap, "error.io");
                 return -1;
             }
@@ -3628,7 +3908,7 @@ int autoload_preview(sbuf *out)
     char err[64];
     sbuf tmp;
     sb_init(&tmp);
-    int rc = build_autoload(&tmp, 0, err, sizeof(err));
+    int rc = build_autoload(&tmp, 0, NULL, err, sizeof(err));
     sb_puts(out, "{\"ok\":");
     sb_puts(out, rc == 0 ? "true" : "false");
     sb_puts(out, ",\"text\":");
@@ -3642,7 +3922,7 @@ int autoload_preview(sbuf *out)
     return 0;
 }
 
-static int autoload_is_ours(const char *path)
+int autoload_is_ours(const char *path)
 {
     char managed[PS5T_PATH_MAX];
     config_path(managed, sizeof(managed), "autoload-managed.txt");
@@ -3677,7 +3957,7 @@ static int autoload_sync(const char *id)
     char err[64];
     sbuf text;
     sb_init(&text);
-    int ok = build_autoload(&text, 2, err, sizeof(err)) == 0;
+    int ok = build_autoload(&text, 1, "", err, sizeof(err)) == 0;
     if (ok && (len != text.len || memcmp(old, text.p, len) != 0))
         ok = fs_write_atomic(path, text.p, text.len, 0644) == 0 &&
              fs_write_atomic(managed, text.p, text.len, 0644) == 0;
@@ -3698,13 +3978,28 @@ static void backup_name(const char *dir, char *out, size_t cap)
         snprintf(out, cap, "%s/autoload.txt.bak-%s-%d", dir, stamp, i);
 }
 
+static int autoload_kernels_ok(char *err, size_t cap)
+{
+    ps5t_config c;
+    config_get(&c);
+    for (int i = 0; i < c.autoload_count; i++) {
+        char src[PS5T_PATH_MAX];
+        pl_source s;
+        if (get_source(c.autoload[i].id, &s) == 0 && s.kernel && payloads_file(s.id, src, sizeof(src)) == 0 &&
+            guard_boot_check(src, err, cap) != 0)
+            return 0;
+    }
+    return 1;
+}
+
 static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
-    (void)arg;
+    if (!arg && !autoload_kernels_ok(err, cap))
+        return -1;
     job_progress(j, 30, "job.writing_autoload", NULL);
     sbuf text;
     sb_init(&text);
-    int rc = build_autoload(&text, 1, err, cap);
+    int rc = build_autoload(&text, 1, NULL, err, cap);
     if (rc == -2) {
         sb_puts(res, "{\"missing\":");
         sb_json_str(res, text.p);
@@ -3738,8 +4033,6 @@ static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         sb_putc(res, '}');
         pthread_mutex_lock(&g_lock);
         g_autoload_written = now_unix();
-        for (int i = 0; i < g_nsrc; i++)
-            g_src[i].autoload_ready = 0;
         pthread_mutex_unlock(&g_lock);
         i18n_notify("notify.autoload_written", NULL, 0);
     } else {
@@ -3749,9 +4042,10 @@ static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     return rc;
 }
 
-int autoload_setup_submit(void)
+int autoload_setup_submit(int confirmed)
 {
-    return jobs_submit("autoload.setup", LANE_LOCAL, autoload_job, NULL, NULL);
+    static int yes;
+    return jobs_submit("autoload.setup", LANE_LOCAL, autoload_job, confirmed ? &yes : NULL, NULL);
 }
 
 static int autoload_has_line(const char *text, const char *name)
@@ -3869,6 +4163,22 @@ static int autoload_add_to(const char *virt_dir, const char *src, const char *fn
     return rc;
 }
 
+int autoload_dirs(char (*dirs)[PS5T_PATH_MAX], int max)
+{
+    al_list *lists = calloc((size_t)max, sizeof(*lists));
+    int n = lists ? autoload_lists(lists, max) : 0;
+    for (int i = 0; i < n; i++)
+        str_copy(dirs[i], sizeof(dirs[i]), lists[i].dir);
+    free(lists);
+    return n;
+}
+
+int autoload_put_front(const char *dir, const char *src, const char *line, char *err, size_t cap)
+{
+    int added;
+    return autoload_add_to(dir, src, line, KERNEL_WAIT_MS, 1, &added, err, cap);
+}
+
 static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     (void)arg;
@@ -3925,9 +4235,6 @@ static int autoload_self_job(job *j, void *arg, sbuf *res, char *err, size_t cap
     return 0;
 }
 
-#define AUTOLOAD_WAIT_MS 30000
-#define KERNEL_WAIT_MS 3000
-
 static int line_is(const char *p, size_t len, const char *want)
 {
     while (len && (*p == ' ' || *p == '\t')) {
@@ -3939,7 +4246,7 @@ static int line_is(const char *p, size_t len, const char *want)
     return len == strlen(want) && strncmp(p, want, len) == 0;
 }
 
-static int autoload_remove_from(const char *virt_dir, const char *fname, char *err, size_t cap)
+int autoload_remove_from(const char *virt_dir, const char *fname, char *err, size_t cap)
 {
     char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
     ps5t_path(dir, sizeof(dir), "%s", virt_dir);
@@ -4041,7 +4348,7 @@ static int same_group(const char *a, const char *b)
     return strcmp(a, b) != 0 && get_source(a, &x) == 0 && get_source(b, &y) == 0 && x.group[0] && strcmp(x.group, y.group) == 0;
 }
 
-static void autoload_fname(const char *id, char *out, size_t cap)
+void autoload_fname(const char *id, char *out, size_t cap)
 {
     char src[PS5T_PATH_MAX];
     snprintf(out, cap, "%s%s", id, payloads_file(id, src, sizeof(src)) == 0 ? ext_of(src) : ".elf");
@@ -4050,9 +4357,10 @@ static void autoload_fname(const char *id, char *out, size_t cap)
 typedef struct {
     char id[32];
     int on;
+    int confirmed;
 } toggle_arg;
 
-static int autoload_save_list(const autoload_item *items, int n, char *err, size_t cap)
+int autoload_save_list(const autoload_item *items, int n, char *err, size_t cap)
 {
     sbuf js;
     sb_init(&js);
@@ -4076,13 +4384,13 @@ static int autoload_save_list(const autoload_item *items, int n, char *err, size
     return rc;
 }
 
-static int autoload_rebuild(void)
+static int autoload_rebuild(const char *approved)
 {
     char path[PS5T_PATH_MAX], berr[64];
     ps5t_path(path, sizeof(path), AUTOLOAD_DIR "/autoload.txt");
     sbuf text;
     sb_init(&text);
-    int ok = build_autoload(&text, 2, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0;
+    int ok = build_autoload(&text, 1, approved, berr, sizeof(berr)) == 0 && fs_write_atomic(path, text.p, text.len, 0644) == 0;
     if (ok) {
         char managed[PS5T_PATH_MAX];
         config_path(managed, sizeof(managed), "autoload-managed.txt");
@@ -4103,6 +4411,10 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         return -1;
     }
     snprintf(fname, sizeof(fname), "%s%s", a->id, have ? ext_of(src) : ".elf");
+    pl_source me;
+    int kernel = get_source(a->id, &me) == 0 && me.kernel;
+    if (a->on && kernel && !a->confirmed && guard_boot_check(src, err, cap) != 0)
+        return -1;
     ps5t_config c;
     config_get(&c);
     autoload_item items[AUTOLOAD_MAX];
@@ -4123,8 +4435,6 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         }
         items[n++] = c.autoload[i];
     }
-    pl_source me;
-    int kernel = get_source(a->id, &me) == 0 && me.kernel;
     if (a->on && !found) {
         if (n >= AUTOLOAD_MAX) {
             str_copy(err, cap, "error.bad_request");
@@ -4178,6 +4488,8 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
         if (a->on) {
             if (pldmgr_install(src, fname, slot, sizeof(slot), err, cap) != 0 || pldmgr_autoload_put(slot, kernel, &one, err, cap) != 0)
                 return -1;
+            if (kernel)
+                guard_pldmgr_note(fname, src);
         } else if (pldmgr_autoload_drop(fname, &one, err, cap) != 0) {
             return -1;
         }
@@ -4194,7 +4506,7 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
     int ours = n > 0 && strcmp(lists[0].dir, AUTOLOAD_DIR) == 0 && (!fs_is_file(path) || autoload_is_ours(path));
     for (int i = 0; i < nl; i++) {
         if (i == 0 && ours) {
-            if (!autoload_rebuild()) {
+            if (!autoload_rebuild(a->on ? a->id : "")) {
                 str_copy(err, cap, "error.io");
                 return -1;
             }
@@ -4222,7 +4534,18 @@ static int autoload_toggle_job(job *j, void *arg, sbuf *res, char *err, size_t c
     return 0;
 }
 
-int autoload_toggle_submit(const char *id, int on)
+int autoload_set(job *j, const char *id, int on, char *err, size_t cap)
+{
+    toggle_arg a = {.on = on, .confirmed = 1};
+    sbuf res;
+    str_copy(a.id, sizeof(a.id), id);
+    sb_init(&res);
+    int rc = autoload_toggle_job(j, &a, &res, err, cap);
+    sb_free(&res);
+    return rc;
+}
+
+int autoload_toggle_submit(const char *id, int on, int confirmed)
 {
     pl_source s;
     if (!valid_id(id) || (on && (get_source(id, &s) != 0 || strcmp(s.kind, "files") == 0)))
@@ -4232,6 +4555,7 @@ int autoload_toggle_submit(const char *id, int on)
         return -1;
     str_copy(a->id, sizeof(a->id), id);
     a->on = on != 0;
+    a->confirmed = confirmed != 0;
     return jobs_submit("boot.autoload", LANE_LOCAL, autoload_toggle_job, a, free);
 }
 
@@ -4313,8 +4637,18 @@ static int boot_autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap
             skipped++;
             continue;
         }
-        char e[64] = "";
-        if (launch_file(file, j, e, sizeof(e)) != 0) {
+        char e[64] = "", id[32];
+        launch_id(base, id);
+        if (framegen_mods_gate(id, e, sizeof(e)) != 0) {
+            log_msg("autoload: %s skipped (%s)", virt, e);
+            skipped++;
+            continue;
+        }
+        if (family)
+            guard_loading(file, "autoload");
+        if (payloads_run_file(file, j, e, sizeof(e)) != 0) {
+            if (family)
+                guard_load_failed(file);
             log_msg("autoload: %s failed (%s)", virt, e);
             missing++;
             continue;
@@ -4436,6 +4770,90 @@ static int wait_gone(const pl_source *s, const int *pids, int n, int polls)
     return 1;
 }
 
+static int quit_kraken(const pl_source *s, const int *pids, int n, char *err, size_t cap)
+{
+    int status = services_post(KRAKEN_PORT, "/api/quit", "shutdown");
+    if (status == 200 && !wait_gone(s, pids, n, QUIT_POLLS))
+        return 0;
+    log_msg("payloads: %s did not quit (%d)", s->name, status);
+    str_copy(err, cap, status == 409 ? "error.mounter_busy" : "error.stop_failed");
+    return -1;
+}
+
+static int stop_source(const pl_source *s, job *j, int *stopped, int *killed_out, char *err, size_t cap)
+{
+    int pids[64];
+    int n = source_pids(s, pids, 64);
+    if (n < 0) {
+        str_copy(err, cap, "error.process_list");
+        return -1;
+    }
+    if (n == 0) {
+        str_copy(err, cap, "error.not_running");
+        return -1;
+    }
+    int self = (int)getpid();
+    for (int i = 0; i < n; i++)
+        if (pids[i] <= 1 || pids[i] == self) {
+            str_copy(err, cap, "error.stop_refused");
+            return -1;
+        }
+    job_progress(j, 30, "job.stopping", s->name);
+    if (strcmp(s->id, KRAKEN_ID) == 0) {
+        *stopped = n;
+        *killed_out = 0;
+        return quit_kraken(s, pids, n, err, cap);
+    }
+    for (int i = 0; i < n; i++)
+        if (plat_proc_signal(pids[i], SIGTERM) != 0)
+            log_msg("payloads: SIGTERM to %d failed", pids[i]);
+    int killed = 0;
+    if (wait_gone(s, pids, n, STOP_POLLS)) {
+        int now[64];
+        int nn = source_pids(s, now, 64);
+        for (int i = 0; i < n && nn > 0; i++)
+            if (pid_alive(now, nn, pids[i]) && pids[i] > 1 && pids[i] != self && plat_proc_signal(pids[i], SIGKILL) == 0)
+                killed++;
+        job_progress(j, 80, "job.stopping", s->name);
+        if (wait_gone(s, pids, n, STOP_POLLS)) {
+            str_copy(err, cap, "error.stop_failed");
+            return -1;
+        }
+    }
+    *stopped = n;
+    *killed_out = killed;
+    return 0;
+}
+
+static int reload_live(const pl_source *s, job *j)
+{
+    if (s->kernel) {
+        char fam[32];
+        family_of(s, fam, sizeof(fam));
+        return !autoload_held(s->id) && ((fam[0] && kload_seen(fam)) || autoload_listed(s->id)) ? -1 : 0;
+    }
+    if (!is_role(s, "daemon") || s->nprocs == 0)
+        return autoload_listed(s->id) ? -1 : 0;
+    int pids[64];
+    int n = source_pids(s, pids, 64);
+    if (n == 0)
+        return 0;
+    char file[PS5T_PATH_MAX], e[64] = "";
+    if (framegen_mods_gate(s->id, e, sizeof(e)) != 0)
+        return 0;
+    if (n < 0 || !stoppable(s))
+        return -1;
+    int stopped = 0, killed = 0;
+    if (payloads_file(s->id, file, sizeof(file)) != 0 || stop_source(s, j, &stopped, &killed, e, sizeof(e)) != 0 ||
+        payloads_run_file(file, j, e, sizeof(e)) != 0) {
+        log_msg("payloads: %s could not be restarted (%s)", s->id, e[0] ? e : "error.io");
+        return -1;
+    }
+    note_launch(s->id);
+    log_msg("payloads: %s restarted with the update", s->id);
+    return 1;
+}
+
 static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     const char *id = arg;
@@ -4456,43 +4874,24 @@ static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.stop_refused");
         return -1;
     }
-    int pids[64];
-    int n = source_pids(&s, pids, 64);
-    if (n < 0) {
-        str_copy(err, cap, "error.process_list");
+    int n = 0, killed = 0;
+    if (stop_source(&s, j, &n, &killed, err, cap) != 0)
         return -1;
-    }
-    if (n == 0) {
-        str_copy(err, cap, "error.not_running");
-        return -1;
-    }
-    int self = (int)getpid();
-    for (int i = 0; i < n; i++)
-        if (pids[i] <= 1 || pids[i] == self) {
-            str_copy(err, cap, "error.stop_refused");
-            return -1;
-        }
-    job_progress(j, 30, "job.stopping", s.name);
-    for (int i = 0; i < n; i++)
-        if (plat_proc_signal(pids[i], SIGTERM) != 0)
-            log_msg("payloads: SIGTERM to %d failed", pids[i]);
-    int killed = 0;
-    if (wait_gone(&s, pids, n, STOP_POLLS)) {
-        int now[64];
-        int nn = source_pids(&s, now, 64);
-        for (int i = 0; i < n && nn > 0; i++)
-            if (pid_alive(now, nn, pids[i]) && pids[i] > 1 && pids[i] != self && plat_proc_signal(pids[i], SIGKILL) == 0)
-                killed++;
-        job_progress(j, 80, "job.stopping", s.name);
-        if (wait_gone(&s, pids, n, STOP_POLLS)) {
-            str_copy(err, cap, "error.stop_failed");
-            return -1;
-        }
-    }
     sb_printf(res, "{\"stopped\":%d,\"killed\":%d}", n, killed);
     i18n_arg args[] = {{"name", s.name}};
     i18n_notify("notify.payload_stopped", args, 1);
     return 0;
+}
+
+int payloads_quit(job *j, const char *id, char *err, size_t cap)
+{
+    pl_source s;
+    int n = 0, killed = 0;
+    if (get_source(id, &s) != 0) {
+        str_copy(err, cap, "error.stop_failed");
+        return -1;
+    }
+    return stop_source(&s, j, &n, &killed, err, cap);
 }
 
 int payloads_stop_submit(const char *id)

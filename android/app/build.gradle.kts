@@ -32,7 +32,8 @@ val webClientId: String = providers.environmentVariable("GDRIVE_WEB_CLIENT_ID").
         ?.firstNotNullOfOrNull { Regex("""^\s*GDRIVE_WEB_CLIENT_ID\s*[:?]?=\s*(\S+)""").find(it)?.groupValues?.get(1) }
     ?: ""
 
-val ps5tVersion = rootProject.file("../VERSION").readText().trim()
+val jailbreakLimits: Map<String, Int> by rootProject.extra
+val ps5tVersion: String by rootProject.extra
 val ps5tVersionCode = ps5tVersion.split(".").map { it.toInt() }.let { (a, b, c) -> a * 10000 + b * 100 + c }
 
 android {
@@ -47,12 +48,13 @@ android {
         versionCode = ps5tVersionCode
         versionName = ps5tVersion
         buildConfigField("String", "GDRIVE_WEB_CLIENT_ID", "\"$webClientId\"")
+        jailbreakLimits.forEach { (name, value) -> buildConfigField("int", name, value.toString()) }
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_STL=none")
+                arguments += listOf("-DANDROID_STL=c++_static")
             }
         }
     }

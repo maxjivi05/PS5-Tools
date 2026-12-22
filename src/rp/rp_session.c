@@ -19,6 +19,11 @@
 #include <unistd.h>
 
 #define CTRL_MAX 8192
+#define REOPEN_MS 3000
+#define REOPEN_NAP_US 50000
+#define REST_INIT_MS 5000
+#define REST_CTRL_MS 8000
+#define REST_SETTLE_MS 1500
 
 static const char b64t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -178,6 +183,27 @@ static void enc_b64(const rp_ctrl *c, uint64_t counter, const uint8_t *plain, si
     rp_b64_encode(enc, n, out);
 }
 
+static int connect_patient(const struct sockaddr_in *sa, int timeout_ms)
+{
+    long long until = now_ms() + (timeout_ms < REOPEN_MS ? timeout_ms : REOPEN_MS);
+    struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
+    int one = 1;
+    for (;;) {
+        int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (fd < 0)
+            return -1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        if (connect(fd, (const struct sockaddr *)sa, sizeof(*sa)) == 0)
+            return fd;
+        int e = errno;
+        close(fd);
+        if (e != ECONNREFUSED || now_ms() >= until)
+            return -1;
+        usleep(REOPEN_NAP_US);
+    }
+}
+
 int rp_ctrl_open(rp_ctrl *c, const char *host, const uint8_t regist_key[16], const uint8_t rp_key[16], const uint8_t nonce[16], int codec,
                  char reason[16], int timeout_ms)
 {
@@ -212,14 +238,8 @@ int rp_ctrl_open(rp_ctrl *c, const char *host, const uint8_t regist_key[16], con
     sa.sin_port = htons(RP_PORT);
     if (inet_pton(AF_INET, host, &sa.sin_addr) != 1)
         return RP_E_BAD;
-    c->fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (c->fd < 0)
-        return RP_E_NET;
-    int one = 1;
-    setsockopt(c->fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-    struct timeval tv = {timeout_ms / 1000, (timeout_ms % 1000) * 1000};
-    setsockopt(c->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    if (connect(c->fd, (struct sockaddr *)&sa, sizeof(sa)) != 0 || send_all(c->fd, req, (size_t)n) != 0) {
+    c->fd = connect_patient(&sa, timeout_ms);
+    if (c->fd < 0 || send_all(c->fd, req, (size_t)n) != 0) {
         snprintf(reason, 16, "net");
         return RP_E_NET;
     }
@@ -354,4 +374,20 @@ void rp_ctrl_close(rp_ctrl *c)
     }
     c->fd = -1;
     pthread_mutex_destroy(&c->send_lock);
+}
+
+int rp_rest(const char *host, const uint8_t regist_key[16], const uint8_t rp_key[16], char reason[16])
+{
+    uint8_t nonce[16];
+    int rc = rp_session_init(host, regist_key, nonce, reason, REST_INIT_MS);
+    if (rc != RP_OK)
+        return rc;
+    rp_ctrl c;
+    rc = rp_ctrl_open(&c, host, regist_key, rp_key, nonce, RP_CODEC_H264, reason, REST_CTRL_MS);
+    if (rc == RP_OK) {
+        rc = rp_ctrl_send(&c, RP_CTRL_REST_MODE, NULL, 0);
+        rp_sleep_ms(REST_SETTLE_MS);
+    }
+    rp_ctrl_close(&c);
+    return rc;
 }

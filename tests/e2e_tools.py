@@ -103,6 +103,10 @@ class Mock(BaseHTTPRequestHandler):
                 arts.append({"id": run * 10, "name": "Payload", "expired": expired, "size_in_bytes": 0,
                              "created_at": "2026-11-2%dT10:00:00Z" % (run % 7), "archive_download_url": self.host() + "/art/%d" % run,
                              "workflow_run": {"id": run, "head_branch": branch, "head_sha": "abcdef1234567890"}})
+            for a in arts:
+                a["workflow_run"].update(repository_id=7, head_repository_id=7)
+            arts.insert(0, dict(arts[0], id=20000, archive_download_url=self.host() + "/art/2000",
+                                workflow_run={"id": 2000, "head_branch": "main", "head_sha": "f" * 16, "repository_id": 7, "head_repository_id": 8}))
             return self.send(200, {"total_count": len(arts), "artifacts": arts})
         if u.path == "/repos/test/kstuff-lite/actions/runs":
             return self.send(200, {"workflow_runs": [{"id": S.run, "display_title": "t", "head_commit": {"message": "Fix resume after rest mode"}},
@@ -362,6 +366,20 @@ def main():
         j = c.job("/api/payloads/update", {"id": "kexp", "version": "run:900"})
         kexp = [s for s in c.get("/api/payloads")["sources"] if s["id"] == "kexp"][0]
         check(j["state"] == "done" and kexp["current"]["version"].startswith("900-"), "Actions build picked from the list")
+        check(not any("/art/2000" in p for p, a in S.auth_seen), "a build from a fork is never offered or fetched")
+
+        mine = {"id": "ps5-tools", "name": "PS5-Tools", "type": "github", "repo": "test/kstuff-lite", "branch": "main", "artifact": "Payload",
+                "asset": "kstuff*.elf", "member": "kstuff*.elf", "experimental": True, "auto_update": True}
+        srcs = c.get("/api/payloads")["sources"]
+        check(c.post("/api/payloads/sources", [x for x in srcs if x["id"] != "ps5-tools"] + [mine])[0] == 200, "PS5-Tools set to test builds")
+        j = c.job("/api/payloads/update", {"id": "ps5-tools"})
+        me = [s for s in c.get("/api/payloads")["sources"] if s["id"] == "ps5-tools"][0]
+        check(j["state"] == "done" and me["current"]["version"].startswith("1001-") and me["latest_experimental"], "PS5-Tools takes a test build %s" % me["current"])
+        fetched = len([p for p, a in S.auth_seen if p == "/art/1001"])
+        j = c.job("/api/payloads/auto")
+        check(j["state"] == "done" and len([p for p, a in S.auth_seen if p == "/art/1001"]) == fetched, "the same test build is not fetched again %s" % j)
+        check(c.post("/api/payloads/sources", [x for x in c.get("/api/payloads")["sources"] if x["id"] != "ps5-tools"])[0] == 200, "test source removed")
+
         srcs = c.get("/api/payloads")["sources"]
         body = [dict(x, experimental=(x["experimental"] and x["id"] != "kexp")) for x in srcs]
         code, r = c.post("/api/payloads/sources", body)
@@ -375,6 +393,8 @@ def main():
         check(j["state"] == "done" and kexp["latest"] == "v1.11" and not kexp["check_error"], "revoked token: public releases still checked %s" % kexp["check_error"])
         check(any("github: token gho_ rejected: Bad credentials" in x for x in c.get("/api/log")), "revoked token reason logged")
         check(not any("gho_" + "a" in x for x in c.get("/api/log")), "token never logged")
+        g = c.get("/api/github")
+        check(g["linked"] and g["expired"], "a refused GitHub sign-in is shown as expired %s" % g)
         S.revoked = False
 
         onion = os.path.join(root, "data", "OnionHEN")
@@ -423,6 +443,8 @@ def main():
         check(ng["loader"]["path"] == "/data/OnionHEN/kstuff.elf" and ng["loader"]["sha256"] != ng["current"]["sha256"],
               "card sees the loader copy differs %s" % ng["loader"])
         j = c.job("/api/payloads/apply", {"id": "own-ng"})
+        check(j["error"] == "error.kernel_unproven" and open(kfile, "rb").read() == old, "the loader copy is not replaced without a confirmation %s" % j)
+        j = c.job("/api/payloads/apply", {"id": "own-ng", "confirm": True})
         bak = kfile + ".1.15-dr-test3.bak"
         new = open(kfile, "rb").read()
         check(j["state"] == "done" and j["result"]["console_copy"] == "/data/OnionHEN/kstuff.elf" and new.endswith(b"release 1.11")
@@ -467,6 +489,7 @@ def main():
         check(j["state"] == "failed" and j["error"] == "error.invalid_token", "bad token rejected")
         j = c.job("/api/github/token", {"token": S.token})
         check(j["state"] == "done" and c.get("/api/github")["login"] == "tester", "token sign in")
+        check(not c.get("/api/github")["expired"], "a new GitHub sign-in is not expired")
 
         code, r = c.post("/api/config", {"ftp_enabled": True})
         check(code == 400 and r["error"] == "error.account_required", "servers need account")
@@ -481,7 +504,7 @@ def main():
         check(d["remote"]["remote_play"] is True, "discovery says Remote Play works over Tailscale %s" % d["remote"])
         check(ids["orbit"]["tailnet"] is True and all(isinstance(x["tailnet"], bool) for x in ids.values()), "Orbit Store is served over Tailscale")
         served = [x for x in ids.values() if x["tailnet"] and x["id"] != "orbit"]
-        check(len(served) <= 2 and len({x["port"] for x in served}) == len(served), "web pages fill only the forwarding slots left %s" % served)
+        check(len(served) <= 2 and 8097 not in {x["port"] for x in served} and len({x["port"] for x in served}) == len(served), "web pages fill only the forwarding slots left %s" % served)
         check(ids["websrv"]["port"] == 8080 and ids["websrv"]["path"] == "/" and ids["websrv"]["name"], "web page entries carry name, port and path")
         check("ftpsrv" not in ids and "ps5-tools" not in ids, "payloads without a web page are not listed")
         srcs = c.get("/api/payloads")["sources"]

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pair_setup">Aufwecken und Jailbreak einrichten</string>
+    <string name="lan_no_wifi">Verbinde dich mit demselben Netzwerk wie deine Konsole</string>
+    <string name="cli_scan">Konsolen in diesem Netzwerk auflisten</string>
+    <string name="cli_pair">Mit einer Konsole koppeln, auf der PS5-Tools läuft</string>
+    <string name="cli_jailbreak">Gekoppelte Konsole jailbreaken</string>
+    <string name="cli_wake">Gekoppelte Konsole aufwecken</string>
+    <string name="cli_keys">Kopplungsschlüssel aus einer Datei verwenden</string>
+    <string name="cli_yes">Vor dem Ruhemodus nicht nachfragen</string>
+    <string name="cli_version">Version anzeigen</string>
+    <string name="cli_help">Diese Hilfe anzeigen</string>
+    <string name="cli_not_paired">Kopple zuerst die Konsole.</string>
+    <string name="cli_bad_keys">Die Schlüsseldatei kann nicht gelesen werden.</string>
+    <string name="cli_unknown">Diese Option geht nicht: %1$s</string>
+</resources>

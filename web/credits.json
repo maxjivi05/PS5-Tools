@@ -49,6 +49,20 @@
     "role": "credit.role.phone_signin"
   },
   {
+    "name": "kstuff-ng",
+    "author": "EchoStretch",
+    "url": "https://github.com/EchoStretch/kstuff-ng",
+    "license": "credit.license_unstated",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "kstuff-ng-p2k",
+    "author": "Pharaoh2k",
+    "url": "https://github.com/Pharaoh2k/kstuff-ng-p2k",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
+  },
+  {
     "name": "kstuff-lite",
     "author": "EchoStretch",
     "url": "https://github.com/EchoStretch/kstuff-lite",
@@ -320,5 +334,180 @@
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
     "license": "GPL-3.0",
     "role": "credit.role.payload_source"
+  },
+  {
+    "name": "Kraken Mount",
+    "author": "quer3q",
+    "url": "https://github.com/quer3q/kraken-mount",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
+  },
+  {
+    "name": "FGNG",
+    "author": "Sword, bsk193",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
+    "license": "GPL-3.0",
+    "role": "credit.role.framegen_mod"
+  },
+  {
+    "name": "PBZ-FG",
+    "author": "newHeath",
+    "url": "https://github.com/newHeath/pbz-fg",
+    "license": "GPL-3.0",
+    "role": "credit.role.framegen_mod"
+  },
+  {
+    "name": "DroidDeck LSFG",
+    "author": "Camille LaVey, PancakeTAS, maxjivi05",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.lossless_reader"
+  },
+  {
+    "name": "OpenAGC",
+    "author": "OpenAGC contributors",
+    "url": "https://github.com/OpenAGC/OpenAGC",
+    "license": "Apache-2.0",
+    "role": "credit.role.ingame_commands"
+  },
+  {
+    "name": "prosper",
+    "author": "mattias800",
+    "url": "https://github.com/mattias800/prosper",
+    "license": "credit.license_unstated",
+    "role": "credit.role.ingame_commands"
+  },
+  {
+    "name": "ps5-fgng",
+    "author": "Swordpdf",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame_frames"
+  },
+  {
+    "name": "ps5-mvfg",
+    "author": "2ax4",
+    "url": "https://github.com/2ax4/ps5-mvfg",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame"
+  },
+  {
+    "name": "ViceTuner",
+    "author": "HSgod",
+    "url": "https://github.com/HSgod/ViceTuner",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame"
+  },
+  {
+    "name": "ps5-fgng loader",
+    "author": "Swordpdf",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame_attach"
+  },
+  {
+    "name": "DroidDeck HUD",
+    "author": "Droid-Deck",
+    "url": "https://github.com/Droid-Deck/DroidDeck",
+    "license": "GPL-3.0",
+    "role": "credit.role.ingame_hud"
+  },
+  {
+    "name": "Noto fonts",
+    "author": "Google and Adobe",
+    "url": "https://github.com/notofonts",
+    "license": "OFL-1.1",
+    "role": "credit.role.ingame_font"
+  },
+  {
+    "name": "lsfg-convert",
+    "author": "maxjivi05",
+    "url": "https://github.com/maxjivi05/lsfg-convert",
+    "license": "GPL-3.0",
+    "role": "credit.role.lsfg_converter"
+  },
+  {
+    "name": "Mesa",
+    "author": "Mesa contributors",
+    "url": "https://www.mesa3d.org/",
+    "license": "MIT",
+    "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "OpenGNM PSBC",
+    "author": "PS4-OpenGNM",
+    "url": "https://github.com/PS4-OpenGNM/opengnm-psbc",
+    "license": "MIT",
+    "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "ps5-opengl",
+    "author": "darkxex",
+    "url": "https://github.com/darkxex/ps5-opengl",
+    "license": "GPL-3.0",
+    "role": "credit.role.lsfg_compiler"
+  },
+  {
+    "name": "ARMSX3",
+    "author": "jpolo1224",
+    "url": "https://github.com/jpolo1224/ARMSX3",
+    "license": "GPL-2.0-or-later",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "DXVK",
+    "author": "Philip Rebohle and Joshua Ashton",
+    "url": "https://github.com/doitsujin/dxvk",
+    "license": "Zlib",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "Eden",
+    "author": "Camille LaVey and the Eden Emulator Project",
+    "url": "https://git.eden-emu.dev/eden-emu/eden",
+    "license": "GPL-3.0-or-later",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "lsfg-vk",
+    "author": "PancakeTAS",
+    "url": "https://git.lsfg-vk.dev/lsfg-vk",
+    "license": "GPL-3.0",
+    "role": "credit.role.frame_gen"
+  },
+  {
+    "name": "AppImage",
+    "author": "AppImage contributors",
+    "url": "https://github.com/AppImage/type2-runtime",
+    "license": "MIT",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Compose Multiplatform",
+    "author": "JetBrains",
+    "url": "https://github.com/JetBrains/compose-multiplatform",
+    "license": "Apache-2.0",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "FFmpeg",
+    "author": "FFmpeg contributors",
+    "url": "https://ffmpeg.org",
+    "license": "LGPL-2.1-or-later",
+    "role": "credit.role.linux_picture"
+  },
+  {
+    "name": "OpenJDK",
+    "author": "OpenJDK contributors",
+    "url": "https://openjdk.org",
+    "license": "GPL-2.0 with Classpath Exception",
+    "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Skia",
+    "author": "Google",
+    "url": "https://skia.org",
+    "license": "BSD-3-Clause",
+    "role": "credit.role.linux_app"
   }
 ]

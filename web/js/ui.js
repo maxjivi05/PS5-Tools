@@ -121,6 +121,68 @@ const UI = (() => {
     ]);
   }
 
+  const folds = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("ps5t.folds")) || {};
+    } catch (e) {
+      return {};
+    }
+  })();
+
+  function fold(node, opts) {
+    const o = opts || {};
+    const id = o.id || node.dataset.key;
+    const head = node.querySelector(":scope > .card-head");
+    const title = head.querySelector("h2");
+    const open = folds[id] === true;
+    const panel = el("div", { class: "fold-panel", id: "fold-" + id.replace(/[^\w-]/g, "_") }, Array.from(node.children).filter(n => n !== head));
+    const meta = [o.sub ? el("span", { class: "fold-sub", text: o.sub }) : null].concat(o.badges || Array.from(head.querySelectorAll(":scope > .badge"))).filter(Boolean);
+    const flip = () => setFold(node, toggle.getAttribute("aria-expanded") !== "true", id);
+    const toggle = el("button", { type: "button", class: "fold-toggle", "aria-expanded": String(open), "aria-controls": panel.id, onclick: flip }, [
+      head.querySelector(":scope > .icon"),
+      el("span", { class: "fold-text" }, [
+        el("span", { class: "fold-title", text: o.title || title.textContent }),
+        meta.length ? el("span", { class: "fold-meta" }, meta) : null
+      ])
+    ]);
+    toggle.dataset.k = "fold";
+    title.replaceChildren(toggle);
+    head.replaceChildren(...[title, o.quick, el("span", { class: "fold-arrow", "aria-hidden": "true", onclick: flip }, icon("down"))].filter(Boolean));
+    panel.hidden = !open;
+    node.classList.add("card-fold");
+    if (open) node.classList.add("fold-open");
+    node.appendChild(panel);
+    return node;
+  }
+
+  function setFold(node, open, id) {
+    const panel = node.querySelector(":scope > .fold-panel");
+    const from = panel.hidden ? 0 : panel.offsetHeight;
+    folds[id] = open;
+    try {
+      localStorage.setItem("ps5t.folds", JSON.stringify(folds));
+    } catch (e) {
+      folds[id] = open;
+    }
+    node.querySelector(".fold-toggle").setAttribute("aria-expanded", String(open));
+    node.classList.toggle("fold-open", open);
+    if (panel.foldAnim) panel.foldAnim.cancel();
+    panel.hidden = false;
+    const full = panel.offsetHeight;
+    const anim = Motion.animate(panel, [{ height: from + "px", opacity: full ? from / full : 0 }, { height: (open ? full : 0) + "px", opacity: open ? 1 : 0 }], { duration: open ? 280 : 200 });
+    panel.foldAnim = anim;
+    if (!anim) {
+      panel.hidden = !open;
+      return;
+    }
+    panel.dataset.liveKeep = "1";
+    anim.onfinish = () => {
+      panel.foldAnim = null;
+      delete panel.dataset.liveKeep;
+      panel.hidden = !open;
+    };
+  }
+
   function badge(text, kind) {
     return el("span", { class: "badge badge-" + (kind || "info"), text });
   }
@@ -335,10 +397,18 @@ const UI = (() => {
     return t(units[i], { n: i ? v.toFixed(1) : v });
   }
 
-  function when(ts) {
+  function until(ts) {
+    const s = ts - Math.floor(Date.now() / 1000);
+    if (s < 90) return t("time.soon");
+    if (s < 3600) return t("time.in_min", { n: Math.round(s / 60) });
+    if (s < 86400) return t("time.in_h", { n: Math.round(s / 3600) });
+    return t("time.in_d", { n: Math.round(s / 86400) });
+  }
+
+  function when(ts, future) {
     if (!ts) return t("common.never");
-    const d = new Date(ts * 1000);
-    return d.toLocaleString(I18N.lang);
+    if (document.documentElement.classList.contains("console")) return future ? until(ts) : ago(ts);
+    return new Date(ts * 1000).toLocaleString(I18N.lang);
   }
 
   function empty(message, iconName) {
@@ -389,5 +459,5 @@ const UI = (() => {
     return items.join(", ");
   }
 
-  return { el, clear, icon, button, iconButton, menu, card, stats, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
+  return { el, clear, icon, button, iconButton, menu, card, fold, stats, badge, field, input, select, toggle, row, progress, stages, dialog, confirm, toast, errorText, bytes, when, ago, empty, thumb, list, hash, dirty, clean, closeTopDialog, topDialog };
 })();

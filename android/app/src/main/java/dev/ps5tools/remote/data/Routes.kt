@@ -2,7 +2,6 @@ package dev.ps5tools.remote.data
 
 import dev.ps5tools.remote.tailnet.Ipv4
 import dev.ps5tools.remote.tailnet.Peer
-import dev.ps5tools.remote.tailnet.TailnetManager
 
 enum class RouteKind { LAN, TAILNET }
 
@@ -30,8 +29,8 @@ object RoutePlanner {
             ?: peers.firstOrNull { console.name.isNotBlank() && peerName(it.name).equals(console.name, ignoreCase = true) }
 
     fun orbit(route: Route): Route = when (route.kind) {
-        RouteKind.LAN -> Route(RouteKind.LAN, route.host, TailnetManager.ORBIT_PORT)
-        RouteKind.TAILNET -> Route(RouteKind.TAILNET, LOOPBACK, TailnetManager.ORBIT_PORT)
+        RouteKind.LAN -> Route(RouteKind.LAN, route.host, ORBIT_PORT)
+        RouteKind.TAILNET -> Route(RouteKind.TAILNET, LOOPBACK, ORBIT_PORT)
     }
 }
 

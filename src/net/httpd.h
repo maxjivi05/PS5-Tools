@@ -19,6 +19,8 @@ typedef struct {
     int chunked;
     char host[256];
     char user_agent[256];
+    char content_type[96];
+    char origin[272];
     char peer[48];
     const char *pre;
     size_t pre_len;
@@ -42,16 +44,20 @@ typedef struct {
     unsigned len;
 } http_asset;
 
+#define HTTP_BODY_CUT -1
+
 typedef int (*http_guard)(http_ctx *c);
 
 void httpd_set_streams(const http_route *routes, int n);
 void httpd_set_guard(http_guard g);
 long http_read_body(http_ctx *c, void *buf, size_t cap);
+int http_save_body(http_ctx *c, const char *path, mode_t mode);
 int http_send_head(http_ctx *c, int status, const char *mime, long long len, const char *extra_headers);
 int http_write(http_ctx *c, const void *data, size_t len);
 int httpd_start(int port, const http_route *routes, int nroutes, const http_asset *assets, int nassets);
 int httpd_start_local(int port, const http_route *routes, int nroutes, const http_asset *assets, int nassets);
 void httpd_stop(void);
+int httpd_start_proxy(int port, http_handler fn);
 int http_tunnel(http_ctx *c, int upstream);
 void http_send(http_ctx *c, int status, const char *mime, const void *data, size_t len, const char *extra_headers);
 void http_json(http_ctx *c, int status, const sbuf *body);

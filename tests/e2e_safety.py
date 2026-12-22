@@ -220,7 +220,7 @@ def main():
             time.sleep(0.5)
         GH.version = "v1.00"
         check(c.job("/api/payloads/update", {"id": "kstuff"})["state"] == "done", "kstuff downloaded")
-        check(c.job("/api/autoload/setup")["state"] == "done", "autoload written")
+        check(c.job("/api/autoload/setup", {"confirm": True})["state"] == "done", "autoload written")
         al = os.path.join(root, "data", "ps5_autoloader", "kstuff.elf")
         v1 = read(al)
         check(v1 == elf_blob("v1.00"), "autoload copy is v1.00")
@@ -235,11 +235,15 @@ def main():
         check(rec["sent"] == ["kstuff"] and rec["boot"] > 0, "load recorded with boot time %s" % rec)
         GH.version = "v1.01"
         j = c.job("/api/payloads/update", {"id": "kstuff"})
-        check(j["state"] == "done" and j["result"]["autoload_ready"] and not j["result"]["autoload_synced"], "update ready %s" % j)
-        check(read(al) == v1, "autoload keeps last known good kernel payload")
-        check(c.source("kstuff")["autoload_ready"], "source marked update ready")
-        check(c.job("/api/autoload/setup")["state"] == "done" and read(al) == elf_blob("v1.01"), "explicit apply replaces copy")
-        check(not c.source("kstuff")["autoload_ready"], "ready flag cleared")
+        check(j["state"] == "done" and j["result"]["autoload_held"] and not j["result"]["autoload_synced"] and not j["result"]["reboot"],
+              "a kernel update that never ran here stays off the autoload list %s" % j)
+        check(read(al) == v1 and c.get("/api/payloads")["autoload_held"] == ["kstuff"], "autoload keeps the previous version and says so")
+        j = c.job("/api/payloads/rollback", {"id": "kstuff"})
+        check(j["state"] == "done" and j["result"]["autoload_synced"] and j["result"]["reboot"] and not j["result"]["autoload_held"] and not j["result"]["reloaded"],
+              "going back to the listed version asks for a console restart %s" % j)
+        check(read(al) == v1 and c.get("/api/payloads")["autoload_held"] == [], "nothing held any more")
+        check(c.get("/api/payloads")["restart"]["console"] is True, "console restart notice shown")
+        check(json.load(open(os.path.join(cfgdir, "restart-pending.json")))["boot"] > 0, "console restart notice saved for this boot")
 
         code, r = c.post("/api/cloud/link")
         for _ in range(50):

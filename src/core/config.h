@@ -34,6 +34,7 @@ typedef struct {
     int auto_update;
     int autoload_sync;
     int keep_awake;
+    int keep_awake_chosen;
     int update_interval_h;
     int remote_enabled;
     char remote_hostname[64];

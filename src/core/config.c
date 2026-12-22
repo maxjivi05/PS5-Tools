@@ -48,7 +48,7 @@ void config_defaults(ps5t_config *c)
     str_copy(c->remote_hostname, sizeof(c->remote_hostname), "ps5-tools");
     str_copy(c->remote_control_url, sizeof(c->remote_control_url), "https://controlplane.tailscale.com");
     c->autoload_sync = 1;
-    c->keep_awake = 2;
+    c->keep_awake = 1;
     c->autoload_count = 2;
     str_copy(c->autoload[0].id, sizeof(c->autoload[0].id), "kstuff");
     c->autoload[0].delay_ms = 3000;
@@ -194,6 +194,7 @@ static void to_file_json(const ps5t_config *c, sbuf *b)
 {
     config_to_json(c, b);
     b->len--;
+    sb_puts(b, c->keep_awake_chosen ? ",\"keep_awake_chosen\":true" : "");
     sb_puts(b, ",\"gdrive_client_secret\":");
     sb_json_str(b, c->gdrive_client_secret);
     sb_putc(b, '}');
@@ -212,6 +213,9 @@ int config_load(void)
         char err[64];
         if (!o || apply(&c, o, err, sizeof(err)) != 0)
             log_msg("config: invalid file, using defaults");
+        c.keep_awake_chosen = o && json_bool(o, "keep_awake_chosen", 0);
+        if (!c.keep_awake_chosen && c.keep_awake == 2)
+            c.keep_awake = 1;
         json_free(o);
         free(text);
     }
@@ -249,6 +253,8 @@ int config_apply_json(const jval *obj, char *err, size_t cap)
     pthread_mutex_lock(&g_lock);
     ps5t_config c = g_cfg;
     int rc = apply(&c, obj, err, cap);
+    if (rc == 0 && json_get(obj, "keep_awake"))
+        c.keep_awake_chosen = 1;
     if (rc == 0)
         g_cfg = c;
     pthread_mutex_unlock(&g_lock);
