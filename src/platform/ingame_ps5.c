@@ -28,6 +28,7 @@
 #define SYSCALL_AT 0xa
 #define MODULE_IS_GAME 0u
 #define PROCS_MAX 4096
+#define PROCESS_BYTES_MAX 4096
 #define THREADS_MAX 3072
 #define CORES 8
 #define USAGE_PAUSE_MS 5000
@@ -51,12 +52,16 @@ uint64_t sceKernelGetTscFrequency(void);
 static int process(int pid, struct kinfo_proc *out)
 {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, pid};
-    size_t len = sizeof(*out);
-    memset(out, 0, sizeof(*out));
-    if (sysctl(mib, 4, out, &len, NULL, 0) != 0 || len < offsetof(struct kinfo_proc, ki_comm) + sizeof(out->ki_comm) || out->ki_pid != pid ||
-        out->ki_stat == SZOMB || out->ki_flag & P_WEXIT)
+    union {
+        struct kinfo_proc p;
+        uint8_t bytes[PROCESS_BYTES_MAX];
+    } record;
+    size_t len = sizeof(record);
+    memset(&record, 0, sizeof(record));
+    if (sysctl(mib, 4, &record, &len, NULL, 0) != 0 || len < offsetof(struct kinfo_proc, ki_comm) + sizeof(out->ki_comm))
         return -1;
-    return 0;
+    *out = record.p;
+    return out->ki_pid != pid || out->ki_stat == SZOMB || out->ki_flag & P_WEXIT ? -1 : 0;
 }
 
 static int64_t started_ms(const struct kinfo_proc *p)
