@@ -378,9 +378,9 @@
     "role": "credit.role.ingame"
   },
   {
-    "name": "etaHEN 11.00-13.60",
-    "author": "GronedWaffel",
-    "url": "https://github.com/GronedWaffel/etahen-11.00-13.60",
+    "name": "ps5-fgng loader",
+    "author": "Swordpdf",
+    "url": "https://github.com/Swordpdf/ps5-fgng",
     "license": "GPL-3.0",
     "role": "credit.role.ingame_attach"
   },

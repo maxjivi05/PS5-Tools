@@ -5,48 +5,113 @@ offsets. It is off by default: there is one global switch and one switch per gam
 
 It is for offline play. It changes a running game, has nothing that hides it, and must not be used online.
 
-Everything here is checked on a PC only. The part marked "unproven" below has not run on a console yet.
+The loading part below is new and has not run on a console yet. What was measured on one is marked as such.
 
 ## How it is loaded
 
-The daemon waits for an enabled game to start and loads the module with the system's debugger calls, the way etaHEN's
-11.00-13.60 port does it on running games. A game that has run for more than 20 seconds is left alone, because its picture
-buffers are registered at the start.
+The way in follows ps5-fgng: a small piece of code in unused space of the game's program, called by the game itself through an
+import that is changed while the game is stopped by a signal. No debugger call, no remote system call, no thread of the game is
+moved. ps5-fgng has fixed addresses for one game. Here they come from the system's record of the game, for any game.
 
-1. Find one `eboot.bin` whose app record holds the title id. Remember its process number and start time. Both switches and
-   the 20 seconds are checked again on every try. A sleep of the console in between ends the try for good.
-2. Look up ten system functions in the game's own module list.
-3. Read the data part of `eboot.bin` and look for 8-byte values equal to four of these functions: the import slots.
-   One to four slots per function are accepted. None means that the game does it another way, or that another mod was
-   there first.
-4. Stop the game and pick a thread that was running the game's own code, not one inside a system call. If there is none,
-   let the game go and try again half a second later, at most ten times. Suspend every other thread.
-5. Have that thread call `getpid` once. Only a right answer leads to a write.
-6. Map new memory with a page to spare on both sides of the code and unmap those pages. The protection of the code changes
-   only when both gaps are really there, so it cannot reach memory of the game next to it. Run one instruction as a test.
-7. Point the slots at the module, read them back and let the game go. The module starts switched off.
-8. Save the session, then switch the module on. If saving fails, it stays off and saving is tried again every second.
+**1. Look, without touching the game**
 
-Any failure restores the slots, unmaps the memory and gives a reason in the web interface. No code page of the game is
-written. Nothing is put on the boot list. System processes are never opened. kstuff is not needed for any step.
+- Find one `eboot.bin` whose app record holds the title id. Remember its process number and start time. A game that has run for
+  more than 20 seconds is left alone.
+- Look up the system functions in the game's own module list, and the four sections of `eboot.bin` in its module record: code,
+  constants, imports, data.
+- Look for 8-byte values equal to the hooked functions: the import slots. The import section is searched first, the data
+  section only when something is missing there, on every tenth try. One to four slots per function are accepted, and one of the
+  two controller functions is enough. More than four slots, or none, is a reason to leave the game alone.
 
-### While the game is stopped
+**2. First stop: change one import**
 
-Registers are read, changed and put back on one thread, by its own number. Signals that arrive meanwhile are kept with the
-thread they were for and sent again before the game goes on. The debugger's own trap never reaches the game. A step that
-takes longer than a second is stopped, and its trace flag is cleared on that same thread before anything else happens.
+- Send `SIGSTOP` and wait until the process record says stopped three times in a row, 1 ms apart. A game that was stopped
+  already is not touched. The system gives no records of single threads on 13.20 (`ENOENT`), so the state of the process is all
+  there is. Nothing depends on more: the code goes to a place where no thread can be, and an import changes in one 8-byte
+  write from one valid function to another.
+- Read the last 16 KB page of the code section and take the longest run of zeros in it. The code goes to the end of that run,
+  64 bytes away from anything that is not zero. No room, or a page that cannot be read, is a reason to leave the game alone.
+- Look for an address range where the game has nothing.
+- Write the code (`ig_stub.c`, about 700 bytes, addresses filled in), read it back, then point the slots of
+  `sceVideoOutRegisterBuffers2` at it. Let the game go.
 
-Everything is bounded: one second per step, three seconds for the whole stop, ten seconds of tries to let the game go. If the
-game dies, it is collected so that nothing is left behind. The log has the time of each stop and the longest one so far.
-PS5-Tools waits for the game to be let go before it exits. It cannot do that if it crashes itself in that moment: the system
-then ends the game.
+**3. The game calls the import**
+
+This runs on the game's own thread, when it registers its picture buffers:
+
+- Take memory for the module from the system and map it at the chosen address. The address is a wish, not a demand: if the
+  system gives another one, the memory goes back and the call goes on.
+- Clear it, write a number that only this try knows, and wait in 1 ms steps: at most 300 steps for PS5-Tools to answer, at most
+  700 in all.
+- PS5-Tools finds the number, answers, and writes the module, its first settings and the addresses it needs. The game runs
+  meanwhile.
+
+**4. Second stop: let the module in**
+
+- Check that the call is still waiting and that the system's map entry covers the module's code and nothing else. Only then make
+  it executable. It stays readable and writable as well: the module's constants are in it, and this is what ps5-fgng does.
+- Point all slots at the module, read them back, give the word, and let the game go. The waiting call goes on in the module.
+
+The module starts switched off. The session is saved, then it is switched on. If saving fails, it stays off and saving is tried
+again every second.
+
+### When something goes wrong
+
+| What | Result |
+| --- | --- |
+| A write or a check fails | All slots get their old value, the memory goes back, the reason is shown |
+| PS5-Tools is gone while the game waits | The game waits 0.3 s, or 0.7 s if PS5-Tools had answered, then goes on without the module |
+| PS5-Tools crashes while the game is stopped | A handler lets the game go first. After a kill, the next start of PS5-Tools does it |
+| Several threads register at once | One gets the address, the others pass their call on |
+| No buffers are registered within 30 seconds | The import is put back |
+| The console sleeps | The game counts steps, not time. PS5-Tools puts the import back and leaves this start alone |
+| Switched off, or PS5-Tools ends | The import is put back |
+
+Two things can stay behind until the game closes: the 700 bytes of code, which nothing calls any more, because a thread could
+still be in them; and the module's memory, if PS5-Tools went away or was too slow after it had answered.
+
+The code passes every register on as it came, also those that are not arguments, and jumps to the real function. It cannot read
+itself, so it holds no data: every address is part of an instruction. The build fails if that is not so.
+
+A stop that has lasted 150 ms leads to no further change. The log has every stop with its time.
+
+### Reading and writing
+
+The system's debugger copy (`mdbg`) comes first. If it refuses, the SDK's way through the page tables is used in pieces of at
+most 4 KB: for reads only while the game is stopped, for writes also into the running game, which ps5-fgng found necessary on
+firmware 11.60. Before that, the game must be alive and the kernel's process record must be the current one. Every write is read
+back. The log counts the pieces that took this way. PS5-Tools no longer takes a debugger's rights for itself; the SDK still does
+for the time of one `mdbg` call.
 
 ### One lock for kernel access
 
 The SDK reads and writes kernel memory through one pair of sockets without a lock, and swaps the rights of the whole
 process for debugger calls. Every such call in PS5-Tools takes the same lock, for that call only and never while waiting. A
-test reads the source and fails on a call without it. During a debugger call, other threads of PS5-Tools have the debugger's
+test reads the source and fails on a call without it. During such a call, other threads of PS5-Tools have the debugger's
 rights too for some microseconds; that cannot be avoided from user space.
+
+### Measured on a console
+
+PS5 Slim, firmware 13.20, 2026-12-21, with Split Fiction (Unreal) unless another game is named:
+
+- Attaching and detaching a debugger within 1 ms during the first seconds freezes the game for good, every time. Its threads stay
+  in `apr wait` or `req msg`: 18 instead of 59. `SIGSTOP`, 7 ms, `SIGCONT` at the same moment does no harm.
+- At the title screen ten attaches do no harm, but the picture buffers are registered long before that.
+- 1 thread at the start, 2 after 110 ms, 15 to 18 after 500 ms, 26 to 38 after 1.5 s, 52 after 2.7 s, 59 after 6.5 s. The splash
+  screen goes away after about 4 s. All imports are found within the first second.
+- The debugger's own copy call (`PT_IO`) cannot read program code.
+- GTA VI has 74,736 KB from its import section to the end of its data and one slot per import. It has none for `scePadRead`.
+- ps5-fgng got into GTA VI on this console without a debugger attach.
+
+### The end of the code
+
+The number at `+0xa8` of the module record looked like the length of the code, and is not. In GTA VI it is `0x8f664f6`, but the
+code segment is `0x8f692dc` bytes long according to ps5-mvfg: 11,750 bytes of code come after it. In all three modules seen it is
+6 more than a multiple of 16, as the first entry of the import jump table would be. It is not used.
+
+What holds: a code section is its segment rounded up to 16 KB. So the end of the code is always in the last page, and the rest
+of that page is zeros. Five decrypted system files, two of them programs, and the length known for GTA VI agree. The free space is measured
+on the console each time, not derived. A game whose last page is almost full is left alone; by chance that is one in twenty.
 
 ## What is hooked
 
@@ -125,11 +190,14 @@ offered.
 
 ## Unproven until it runs on a console
 
-- The whole loading chain without kstuff on firmware 13.20, and how many games keep their slots in `eboot.bin`
+- Whether the last code page can be read and written with the game stopped, and how often a game has no room there
+- Whether the system follows the wish for an address when it maps the module's memory
+- Whether a game has memory left for the module at that moment (it needs its size and 16 KB)
+- Whether the import section of every engine can be written, and how many games keep their slots in `eboot.bin`
+- That no thread is left running in the system during a stop. Only the change of the map entry, one byte, depends on it
 - The module's own shader, and whether an engine relies on compute state across a flip
 - Free command buffer space and memory in a given game
-- Whether the console's debugger calls take a thread number the way FreeBSD 11 does, and how long a game is stopped
-- What a game with garbage collection does when its threads are stopped and it uses signals for that itself
+- What a game with garbage collection does when it is stopped
 - Whether the clock goes on, jumps or goes back over rest mode
 
 ## Test builds
@@ -138,12 +206,15 @@ For the first runs there are builds that stop early. They are for tests only; `m
 
 | Build | What it does |
 | --- | --- |
-| `make homebrew INGAME_STAGE=attach` | Stops the game once, picks a thread, lets it go, logs the time |
-| `make homebrew INGAME_STAGE=step` | The same, and one `getpid` in between; nothing is written to the game |
+| `make homebrew INGAME_STAGE=stop` | Finds the imports, stops the game once, lets it go; nothing is written |
+| `make homebrew INGAME_STAGE=space` | The same, and looks at the free code space and addresses; nothing is written |
+| `make homebrew INGAME_STAGE=pass` | The import points at the small code for ten seconds, which only passes calls on |
+| `make homebrew INGAME_STAGE=meet` | The small code takes the memory at the game's call and gives it back |
 | `make homebrew INGAME_STAGE=hooks` | Loads the module with its hooks but never switches it on |
 | `make homebrew` | Everything |
 
-The first two then show "test build, passed" as the reason why the game was left alone.
+The first four then show "test build, passed" as the reason why the game was left alone. Every test build also writes the game's
+number of threads, state and memory to the log once a second for 40 seconds.
 
 ## First test on a console
 
@@ -153,8 +224,9 @@ log.
 1. Back up the saves. No other payload or mod is running. The console is offline, automatic rest mode is off, and the log is
    kept somewhere else than on the console.
 2. Everything off, five minutes of play. Then only the global switch on, five minutes.
-3. `attach` build, ten game starts. Look at the time of each stop, at the sound and at online or trophy messages.
-4. `step` build, ten game starts.
+3. `stop` build, three game starts, then `space`, `pass` and `meet`, three each. Look at the time of each stop, and whether the
+   number of threads goes on growing as without PS5-Tools.
+4. The same four with a second game.
 5. `hooks` build, five minutes of play. Then close the game and watch that closing does not hang.
 6. Full build with the strip only. Then the menu in a paused game. Then the settings from a phone.
 7. Switch off while the menu is open. Restart PS5-Tools while the module is loaded. Stop PS5-Tools for a minute with the menu

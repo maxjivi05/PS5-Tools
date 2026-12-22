@@ -14,7 +14,6 @@ About.
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | DroidDeck HUD | Droid-Deck | HUD strip design | GPL-3.0 | <https://github.com/Droid-Deck/DroidDeck> |
-| etaHEN 11.00-13.60 | GronedWaffel | Loading into a running game | GPL-3.0 | <https://github.com/GronedWaffel/etahen-11.00-13.60> |
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
@@ -44,6 +43,7 @@ About.
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
 | ps5-fgng | Swordpdf | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
+| ps5-fgng loader | Swordpdf | Loading into a running game | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |
 | ps5-opengl | darkxex | Shader compiler in the LSFG converter | GPL-3.0 | <https://github.com/darkxex/ps5-opengl> |
 | ps5-payload-sdk | ps5-payload-dev | Payload toolchain | GPL-3.0 | <https://github.com/ps5-payload-dev/sdk> |
