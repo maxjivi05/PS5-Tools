@@ -85,47 +85,61 @@ static void push(rp_history *h, const uint8_t *ev, int len)
     memcpy(h->ev[0], ev, (size_t)len);
     h->len[0] = (uint8_t)len;
     h->n = keep + 1;
-    h->pushes++;
 }
 
-static void buttons(rp_history *h, uint32_t prev, uint32_t now, int pressed)
+static int next_button(uint32_t *shown, uint32_t now, int pressed, uint8_t ev[RP_EVENT_MAX])
 {
-    for (int i = 0; i < RP_BTN_COUNT; i++) {
-        uint32_t bit = 1u << i;
-        int was = (prev & bit) != 0, is = (now & bit) != 0;
-        if (was != is && is == pressed) {
-            uint8_t ev[RP_EVENT_MAX];
-            int len = button_event(bit, is, ev);
-            if (len)
-                push(h, ev, len);
+    uint32_t changed = pressed ? now & ~*shown : *shown & ~now;
+    for (uint32_t bit = 1; bit < 1u << RP_BTN_COUNT; bit <<= 1)
+        if (changed & bit) {
+            *shown ^= bit;
+            return button_event(bit, pressed, ev);
         }
-    }
+    return 0;
 }
 
-int rp_history_change(rp_history *h, const rp_pad *prev, const rp_pad *now, uint8_t *out, size_t cap, size_t *len, uint8_t *count)
+static int next_touch(rp_history *h, rp_pad *shown, const rp_pad *now, uint8_t ev[RP_EVENT_MAX])
 {
-    unsigned before = h->pushes;
-    buttons(h, prev->buttons, now->buttons, 0);
-    uint8_t ev[RP_EVENT_MAX];
-    if (prev->touch && !now->touch) {
-        push(h, ev, touch_event(0, h->touch_id, prev->touch_x, prev->touch_y, ev));
-    } else if (!prev->touch && now->touch) {
-        h->touch_id = (uint8_t)((h->touch_id + 1) & 0x7f);
-        push(h, ev, touch_event(1, h->touch_id, now->touch_x, now->touch_y, ev));
-    } else if (now->touch && (prev->touch_x != now->touch_x || prev->touch_y != now->touch_y)) {
-        push(h, ev, touch_event(1, h->touch_id, now->touch_x, now->touch_y, ev));
-    }
-    buttons(h, prev->buttons, now->buttons, 1);
-    if (prev->l2 != now->l2) {
-        uint8_t t[3] = {0x80, 0x86, now->l2};
-        push(h, t, 3);
-    }
-    if (prev->r2 != now->r2) {
-        uint8_t t[3] = {0x80, 0x87, now->r2};
-        push(h, t, 3);
-    }
-    if (h->pushes == before)
+    if (!shown->touch && !now->touch)
         return 0;
+    if (shown->touch && now->touch && shown->touch_x == now->touch_x && shown->touch_y == now->touch_y)
+        return 0;
+    if (!shown->touch)
+        h->touch_id = (uint8_t)((h->touch_id + 1) & 0x7f);
+    if (now->touch) {
+        shown->touch_x = now->touch_x;
+        shown->touch_y = now->touch_y;
+    }
+    shown->touch = now->touch;
+    return touch_event(now->touch, h->touch_id, shown->touch_x, shown->touch_y, ev);
+}
+
+static int next_trigger(uint8_t *shown, uint8_t now, uint8_t code, uint8_t ev[RP_EVENT_MAX])
+{
+    if (*shown == now)
+        return 0;
+    *shown = now;
+    ev[0] = 0x80;
+    ev[1] = code;
+    ev[2] = now;
+    return 3;
+}
+
+int rp_history_next(rp_history *h, rp_pad *shown, const rp_pad *now, uint8_t *out, size_t cap, size_t *len, uint8_t *count)
+{
+    uint8_t ev[RP_EVENT_MAX];
+    int n = next_button(&shown->buttons, now->buttons, 0, ev);
+    if (!n)
+        n = next_touch(h, shown, now, ev);
+    if (!n)
+        n = next_button(&shown->buttons, now->buttons, 1, ev);
+    if (!n)
+        n = next_trigger(&shown->l2, now->l2, 0x86, ev);
+    if (!n)
+        n = next_trigger(&shown->r2, now->r2, 0x87, ev);
+    if (!n)
+        return 0;
+    push(h, ev, n);
     size_t o = 0;
     for (int i = 0; i < h->n; i++) {
         if (o + h->len[i] > cap)
