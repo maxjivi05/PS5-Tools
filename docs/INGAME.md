@@ -7,8 +7,10 @@ It is for offline play. It changes a running game, has nothing that hides it, an
 
 The module has run on one console: a PS5 Slim on firmware 13.20, with a 60 Hz TV. The HUD showed in six games: Split Fiction,
 Borderlands 4, GTA VI, Super Monkey Ball, Peppa Pig and Dragon Ball: Sparking! ZERO. The menu was opened in Split Fiction and
-Super Monkey Ball. Frame generation went from 30 to 60 pictures in one of them, Peppa Pig at 1080p, with LSFG 3.1 Fast and LSFG 4.
-The changes to frame generation made after that have only been tested on a PC. On firmware 14.00 and later the module stays off.
+Super Monkey Ball, and in Peppa Pig with frame generation running. Frame generation went from 30 to 60 pictures in one of them,
+Peppa Pig at 1080p, with LSFG 3.1 Fast, 3.1 and 4. With 3.1 Fast it ran for 30 minutes without a drop and came back after each of
+ten switches from the menu. In the games that already run at 60 on a 60 Hz TV it waits, as it should. Frame generation at 4K, at
+120 Hz and with VRR has not run on a console. On firmware 14.00 and later the module stays off.
 
 **Known problem:** GTA VI crashes with this frame generation. Leave it off there and use the FGNG mod on the Games page instead.
 

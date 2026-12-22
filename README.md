@@ -39,6 +39,14 @@
   and an autoload list set up for you.
 - 🏠 **Home screen app**: a PS5-Tools tile that jailbreaks offline after a restart, then starts PS5-Tools and your
   autoload list.
+- 🎯 **Guided setup**: choose what you want to run and get the right kstuff and game mounter for your firmware, in the
+  right order.
+- 🚀 **Frame generation in games**: LSFG shows a 30 FPS game at 60 on a 60 Hz TV. It needs a file from your own copy of
+  Lossless Scaling. [How it works and its limits](docs/INGAME.md).
+- 📊 **HUD and in-game menu**: FPS, CPU load and temperatures while you play. Hold **L3 + R3** in a game to change
+  everything. For offline play, on firmware below 14.00.
+- 🔓 **One-tap jailbreak**: the Android and Linux apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
+  firmware 3.00 to 13.60.
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
@@ -97,8 +105,7 @@ the PS5 browser. The console's IP address is under **Settings → Network → Co
 The app sends PS5-Tools to the console, keeps a copy in `/data/homebrew/PS5-Tools/` and adds it to your autoload list,
 so it starts after every jailbreak. When the console runs an older version, the button says **Update**.
 
-**One-tap jailbreak** (new, not yet tested from start to finish): on firmware 3.00 to 13.60, a console that isn't
-jailbroken shows **Jailbreak** in the app. It needs a paired console (hold the console in the list, then **Set up wake &
+**One-tap jailbreak**: on firmware 3.00 to 13.60, a console that isn't jailbroken shows **Jailbreak** in the app. It needs a paired console (hold the console in the list, then **Set up wake &
 Remote Play**) and the PS5-Tools tile, so run the jailbreak yourself the first time.
 
 From then on, the app opens PS5-Tools, Orbit Store and payload web pages as tabs, and does Remote Play, at home or away
@@ -122,7 +129,7 @@ over Tailscale.
 
 3. The app scans your network and lists the console. Choose **Install**. PS5-Tools then opens in your browser.
 
-**One-tap jailbreak** (new, not yet tested on a console from the Linux app) works as in the Android app: while PS5-Tools
+**One-tap jailbreak** works as in the Android app: while PS5-Tools
 runs, open the console's menu (⋮) and choose **Set up wake & jailbreak** once. After that, the app shows **Jailbreak** when
 the console isn't jailbroken.
 
@@ -263,20 +270,7 @@ one user reported that it worked there after days of failures.
 
 ## 🧪 Experimental builds
 
-Test builds of the next version. They can crash a game or the console, so back up your saves first.
-
-**What's new in them**
-
-- **HUD and in-game menu** for PS5 games, switched on per game under **Games**. Hold **L3 + R3** to open the menu. For
-  offline play only, and not on firmware 14.00 or later.
-- **Frame generation in games** (LSFG), for games that run below 60 FPS. Proven in one game so far, from 30 to 60 FPS at
-  1080p. It crashes GTA VI; use the FGNG mod on the Games page there. [How it works](docs/INGAME.md).
-- **Frame generation for Remote Play** in the Android app, on phones with Vulkan 1.3. Not proven on a real
-  phone yet.
-- **Guided setup** that picks the right kstuff and game mounter for your firmware.
-- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.23.
-
-Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools never includes or downloads it.
+Test builds of the next version, made between releases. They can crash a game or the console, so back up your saves first.
 
 **Get them on the PS5**
 
@@ -293,6 +287,17 @@ Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools 
 ---
 
 ## 📸 Screenshots
+
+<p align="center">
+  <img src="docs/media/1.2.0/hud.png" alt="HUD with frame generation from 30 to 60 FPS" width="49%">
+  <img src="docs/media/1.2.0/menu.png" alt="In-game menu" width="49%">
+  <br><b>In a game</b>: frame generation from 30 to 60 FPS, the HUD and the menu
+</p>
+
+<p align="center">
+  <img src="docs/media/1.2.0/jailbreak.png" alt="One-tap jailbreak in the Android app" width="98%">
+  <br><b>One-tap jailbreak</b> in the Android app
+</p>
 
 <p align="center">
   <img src="docs/media/1.1.0/home.png" alt="Home" width="49%">

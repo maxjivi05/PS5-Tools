@@ -39,7 +39,7 @@ The node pauses when the phone has no network and resumes (new control session, 
 3. Hold PS for the home screen, open the Media tab and move along the row until the selected tile looks like `art/icon0.png`.
 4. Press Cross on it, wait for the launcher page with its icon and blue button, press Cross again and wait for port 8090 or 9021.
 
-Cross is only pressed after `ScreenMatch` recognises the tile or the launcher page. The stream is closed at the end, on errors and on cancel. The steps and the picture check have unit tests; the whole run is not yet tested on a console.
+Cross is only pressed after `ScreenMatch` recognises the tile or the launcher page. The stream is closed at the end, on errors and on cancel. The steps and the picture check have unit tests. The whole run was tested from a cold start on a PS5 Slim with firmware 13.20.
 
 ## Frame generation
 
