@@ -597,12 +597,15 @@ static ig_inject_state meet(work *w, const ig_inbox *inbox)
     note(w, "buffers are being registered %lld ms later, module memory is at %#llx, waited %u", (long long)passed_ms(w), (unsigned long long)l->base, waited);
     if (l->stage == IG_STAGE_MEET) {
         claim(w, IG_CLAIM_LEAVE);
-        ig_gate g;
-        int gone = 0;
+        ig_gate g = {0};
+        int gone = 0, read = 0;
         for (int i = 0; i < 20 && !gone; i++) {
             o->nap(o->ctx, HOLD_PAUSE_US);
-            gone = o->read(o->ctx, l->gate, &g, sizeof(g)) != 0;
+            memset(&g, 0, sizeof(g));
+            read = o->read(o->ctx, l->gate, &g, sizeof(g));
+            gone = read != 0 || g.token != l->token;
         }
+        note(w, "; read %d, its state %u, claim %u, token %s", read, g.state, g.claim, g.token == l->token ? "ours" : "not ours");
         note(w, "; memory %s", gone ? "given back" : "NOT given back");
         return give_up(w, refuse(w, IG_INJECT_TRIED, IG_WHY_ACCESS, "test build, passed"));
     }
