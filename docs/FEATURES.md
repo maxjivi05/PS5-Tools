@@ -140,8 +140,8 @@
   SSH. For the same reason the folder `/data/ps5-fg-ng` can't be copied, archived or deleted as a whole.
 - An optional HUD strip and in-game menu for PS5 games (hold **L3 + R3**), off by default and switched on per game. For
   offline play only. The HUD has run in six games on one PS5 Slim (13.20). The menu can also switch on frame generation
-  (LSFG) for games below 60 frames per second, proven in one game so far. It needs your own Lossless Scaling file and
-  crashes GTA VI. It stays off on firmware 14.00 and later. See [INGAME.md](INGAME.md).
+  (LSFG) for games below 60 frames per second, proven in Peppa Pig and GTA VI (01.002.001). It needs your own Lossless Scaling
+  file. It stays off on firmware 14.00 and later. See [INGAME.md](INGAME.md).
 
 ## Toolbox
 

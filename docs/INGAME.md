@@ -12,7 +12,10 @@ Peppa Pig at 1080p, with LSFG 3.1 Fast, 3.1 and 4. With 3.1 Fast it ran for 30 m
 ten switches from the menu. In the games that already run at 60 on a 60 Hz TV it waits, as it should. Frame generation at 4K, at
 120 Hz and with VRR has not run on a console. On firmware 14.00 and later the module stays off.
 
-**Known problem:** GTA VI crashes with this frame generation. Leave it off there and use the FGNG mod on the Games page instead.
+**GTA VI:** the game plans its graphics memory down to the last megabyte, so frame generation used to crash it. When frame
+generation is on for it, PS5-Tools lowers the limit the game sets itself from 6236 to 5212 MiB before the game reads it. The ten
+places come from [FGNG](https://github.com/Swordpdf/ps5-fgng) (GPL-3.0) and ps5-mvfg. All ten must hold the known value, or
+nothing is changed. This is for version 01.002.001. On another version leave frame generation off. Turn it on before you start the game.
 
 **Closing fix:** GTA VI can hang on "Closing..." and end with CE-108255-1 when it is closed from the PS menu after a save, also
 without any mod. The fix by Eizovoid, taken from ps5-fgng, changes one byte of the game in memory. It goes in with the module when
