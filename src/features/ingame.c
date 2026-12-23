@@ -1,4 +1,5 @@
 #include "ingame.h"
+#include "gamefix.h"
 #include "lossless_convert.h"
 #include "../core/changes.h"
 #include "../core/config.h"
@@ -56,6 +57,7 @@ typedef struct {
     int on;
     int own;
     int closed;
+    int unfixed;
     ig_settings settings;
 } game_choice;
 
@@ -218,6 +220,8 @@ static void choices_json(sbuf *b)
         sb_printf(b, "%s\"%s\":{\"on\":%s", i ? "," : "", g_games[i].title, g_games[i].on ? "true" : "false");
         if (g_games[i].closed)
             sb_printf(b, ",\"closed\":\"%s\"", g_closed[g_games[i].closed]);
+        if (g_games[i].unfixed)
+            sb_puts(b, ",\"close_fix\":false");
         if (g_games[i].own) {
             sb_puts(b, ",\"settings\":");
             settings_json(b, &g_games[i].settings);
@@ -273,6 +277,7 @@ static void load(void)
         const jval *own = json_get(v, "settings");
         g->on = json_bool(v, "on", 0);
         g->closed = index_of(g_closed, CLOSED_COUNT, json_str(v, "closed", NULL), 0);
+        g->unfixed = !json_bool(v, "close_fix", 1);
         g->own = own && own->t == J_OBJ;
         if (g->own)
             settings_read(&g->settings, own);
@@ -301,6 +306,7 @@ int ingame_apply(const jval *o)
     if (g) {
         g->closed = 0;
         g->on = json_bool(o, "on", g->on);
+        g->unfixed = !json_bool(o, "close_fix", !g->unfixed);
         if (own && own->t == J_OBJ) {
             if (!g->own)
                 g->settings = g_defaults;
@@ -342,6 +348,11 @@ void ingame_json(sbuf *b)
     const session *s = &g_now;
     sb_putc(b, '{');
     choices_json(b);
+    const gamefix *fix;
+    sb_puts(b, ",\"close_fixes\":[");
+    for (size_t i = 0; (fix = gamefix_at(i)); i++)
+        sb_printf(b, "%s\"%s\"", i ? "," : "", fix->title);
+    sb_putc(b, ']');
     if (g_firmware[0])
         sb_printf(b, ",\"blocked\":\"%s\",\"firmware\":\"%s\"", g_whys[IG_WHY_FIRMWARE], g_firmware);
     if (s->state != SESSION_NONE) {
@@ -698,6 +709,27 @@ static void disarm(session *s)
     log_msg("ingame: import of %s %s", s->title, ig_inject_undo(&g_load, &ops) == 0 ? "put back" : "NOT put back, it passes every call on");
 }
 
+static void fix_closing(const session *s, const ig_ops *ops)
+{
+    static const char *const said[] = {
+        [GAMEFIX_DONE] = "is in", [GAMEFIX_THERE] = "was in already", [GAMEFIX_OTHER_CODE] = "does not fit this version", [GAMEFIX_FAILED] = "could not be written"};
+    const gamefix *f = MAY_ENABLE ? gamefix_find(s->title) : NULL;
+    uint8_t seen[GAMEFIX_WINDOW];
+    char hex[GAMEFIX_WINDOW * 2 + 1];
+    if (!f)
+        return;
+    pthread_mutex_lock(&g_lock);
+    const game_choice *g = choice(s->title, 0);
+    int off = g && g->unfixed;
+    pthread_mutex_unlock(&g_lock);
+    if (off)
+        return;
+    gamefix_result r = gamefix_apply(f, &g_load.target, ops, seen);
+    for (size_t i = 0; i < sizeof(seen); i++)
+        snprintf(hex + i * 2, 3, "%02x", seen[i]);
+    log_msg("ingame: the closing fix for %s %s (%s)", s->title, said[r], hex);
+}
+
 static void try_load(session *s)
 {
     if (now_mono_ms() < s->next_try)
@@ -737,6 +769,7 @@ static void try_load(session *s)
         s->sent_at = s->loaded_at = now_mono_ms();
         s->saved = remember(s) == 0;
         log_msg("ingame: module loaded into %s (pid %d)", s->title, s->game.pid);
+        fix_closing(s, &ops);
     } else if (state != IG_INJECT_LATER || now_mono_ms() > s->since + LOAD_WAIT_MS || (r.held && ++s->holds == HOLDS_MAX) || slept(a.mono, a.wall)) {
         disarm(s);
         refuse(s, r.why, r.detail);
@@ -903,6 +936,8 @@ static void *ingame_thread(void *arg)
             memset(&s, 0, sizeof(s));
             memset(&g_load, 0, sizeof(g_load));
         }
+        if (s.state != SESSION_NONE && plat_game_halted(&s.game))
+            continue;
         if (s.state == SESSION_NONE)
             look(&s);
         else if (s.state == SESSION_LOADING)
