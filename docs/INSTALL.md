@@ -100,6 +100,6 @@ The launcher page is only served to the console itself, on `127.0.0.1:18190`. **
 1. **Settings**: paste your Google client ID and secret. [How to get them](GOOGLE_DRIVE.md).
 2. **Saves → Sign in with Google**: scan the QR code, enter the code and approve.
 3. Turn on **Automatic backup** and pick how often and how many versions to keep.
-4. **Payloads → Check for updates**, then download kstuff. **Add source** adds anything else.
+4. **Payloads → Check for updates**, then download kstuff. **Add source** adds anything else: paste its GitHub link.
 5. **Payloads → Relapse setup** makes kstuff and PS5-Tools load after every jailbreak. If you already have an
    autoload list, **Add PS5-Tools** only adds PS5-Tools to it.

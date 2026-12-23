@@ -923,5 +923,12 @@
   "time.in_min": "Dans {n} min",
   "time.in_h": "Dans {n} h",
   "time.in_d": "Dans {n} j",
-  "lossless.no_converter": "Le convertisseur n'a pas pu être téléchargé."
+  "lossless.no_converter": "Le convertisseur n'a pas pu être téléchargé.",
+  "payloads.link": "Lien GitHub ou de téléchargement",
+  "payloads.which_file": "Quel fichier ?",
+  "error.no_payload_file": "Aucun fichier de payload trouvé à ce lien.",
+  "error.already_listed": "Ce payload est déjà dans la liste.",
+  "error.sources_full": "La liste est pleine. Supprimez d'abord une source.",
+  "payloads.advanced": "Avancé",
+  "payloads.added": "{name} ajouté."
 }

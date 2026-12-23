@@ -18,6 +18,7 @@
 #include "../platform/platform.h"
 #include "github.h"
 #include "pldmgr.h"
+#include "source_link.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -2286,6 +2287,226 @@ int payloads_fetch(job *j, const char *url, const char *sha, const char *dst, ch
     return -1;
 }
 
+typedef struct {
+    char link[1024];
+    char file[128];
+} add_arg;
+
+#define ADD_FILES_MAX 40
+
+static const char *listed_name(const jval *rel, const char **names, int *n)
+{
+    *n = 0;
+    const jval *assets = json_get(rel, "assets");
+    for (const jval *a = assets ? assets->child : NULL; a && *n < ADD_FILES_MAX; a = a->next) {
+        const char *name = json_str(a, "name", "");
+        if (!is_sidecar(name) && source_file_rank(name) > 0)
+            names[(*n)++] = name;
+    }
+    return *n > 0 ? names[0] : NULL;
+}
+
+static const jval *usable_release(const jval *o, int *pre)
+{
+    const char *names[ADD_FILES_MAX];
+    int n;
+    *pre = 0;
+    if (o->t != J_ARR) {
+        *pre = json_bool(o, "prerelease", 0);
+        return listed_name(o, names, &n) ? o : NULL;
+    }
+    for (const jval *r = o->child; r; r = r->next) {
+        if (json_bool(r, "draft", 0) || json_bool(r, "prerelease", 0))
+            continue;
+        if (listed_name(r, names, &n))
+            return r;
+        break;
+    }
+    *pre = 1;
+    for (const jval *r = o->child; r; r = r->next)
+        if (!json_bool(r, "draft", 0) && listed_name(r, names, &n))
+            return r;
+    return NULL;
+}
+
+static void choices_json(sbuf *res, const char *const *names, int n)
+{
+    int top = 0;
+    for (int i = 0; i < n; i++)
+        if (source_file_rank(names[i]) > top)
+            top = source_file_rank(names[i]);
+    sb_puts(res, "{\"choose\":[");
+    for (int i = 0, k = 0; i < n; i++) {
+        if (source_file_rank(names[i]) != top)
+            continue;
+        if (k++)
+            sb_putc(res, ',');
+        sb_json_str(res, names[i]);
+    }
+    sb_puts(res, "]}");
+}
+
+static int find_file(pl_source *s, const source_link *l, const char *file, job *j, sbuf *res, char *err, size_t cap)
+{
+    sbuf url;
+    sb_init(&url);
+    if (l->tag[0]) {
+        sb_printf(&url, "%s/repos/%s/releases/tags/", github_api_base(), l->repo);
+        url_encode(&url, l->tag);
+    } else {
+        sb_printf(&url, "%s/repos/%s/releases?per_page=10", github_api_base(), l->repo);
+    }
+    int status;
+    jval *o = gh_get(url.p, j, &status, err, cap);
+    sb_free(&url);
+    if (!o)
+        return -1;
+    const char *names[ADD_FILES_MAX];
+    int n = 0, at = -1;
+    const jval *rel = usable_release(o, &s->prerelease);
+    if (rel)
+        listed_name(rel, names, &n);
+    if (file[0]) {
+        for (int i = 0; i < n; i++)
+            if (strcmp(names[i], file) == 0)
+                at = i;
+    } else if (n > 0) {
+        at = source_file_pick(names, n, l->repo);
+    }
+    int rc = -1;
+    if (at >= 0) {
+        source_file_pattern(names[at], json_str(rel, "tag_name", ""), s->asset, sizeof(s->asset));
+        if (pick_asset(s, rel) != 0 || strcmp(s->latest_name, names[at]) != 0) {
+            str_copy(s->asset, sizeof(s->asset), names[at]);
+            pick_asset(s, rel);
+        }
+        rc = 0;
+    } else if (at == -2) {
+        choices_json(res, names, n);
+        rc = 1;
+    } else {
+        str_copy(err, cap, "error.no_payload_file");
+    }
+    json_free(o);
+    return rc;
+}
+
+static int same_link(const pl_source *a, const pl_source *b)
+{
+    if (strcmp(a->type, "url") == 0 || strcmp(b->type, "url") == 0)
+        return strcmp(a->type, b->type) == 0 && strcmp(a->url, b->url) == 0;
+    return strcasecmp(a->repo, b->repo) == 0 && strcmp(a->type, b->type) == 0 && glob_match(a->asset, b->latest_name);
+}
+
+static int add_locked(pl_source *s, const pl_source *defs, int nd, char *err, size_t cap)
+{
+    for (int i = 0; i < g_nsrc; i++)
+        if (same_link(&g_src[i], s)) {
+            str_copy(err, cap, "error.already_listed");
+            return -1;
+        }
+    if (g_nsrc >= MAX_SOURCES) {
+        str_copy(err, cap, "error.sources_full");
+        return -1;
+    }
+    int known = 0, twice = 0;
+    for (int i = 0; i < nd && !known; i++) {
+        int taken = !same_link(&defs[i], s);
+        for (int k = 0; k < g_nsrc && !taken; k++)
+            taken = strcmp(g_src[k].id, defs[i].id) == 0;
+        if (taken)
+            continue;
+        pl_source d = defs[i];
+        str_copy(d.latest, sizeof(d.latest), s->latest);
+        str_copy(d.latest_url, sizeof(d.latest_url), s->latest_url);
+        str_copy(d.latest_digest, sizeof(d.latest_digest), s->latest_digest);
+        str_copy(d.latest_name, sizeof(d.latest_name), s->latest_name);
+        str_copy(d.latest_date, sizeof(d.latest_date), s->latest_date);
+        d.latest_size = s->latest_size;
+        *s = d;
+        known = 1;
+    }
+    for (int i = 0; i < g_nsrc; i++)
+        twice |= strcasecmp(g_src[i].name, s->name) == 0;
+    if (!known && twice && s->latest_name[0]) {
+        str_copy_utf8(s->name, sizeof(s->name), s->latest_name);
+        char *dot = strrchr(s->name, '.');
+        if (dot && dot != s->name)
+            *dot = 0;
+    }
+    for (int nth = 1; !known; nth++) {
+        char dir[PS5T_PATH_MAX];
+        source_link_id(s->name, nth, s->id, sizeof(s->id));
+        dir_for(s->id, dir, sizeof(dir));
+        int used = fs_is_dir(dir);
+        for (int i = 0; i < g_nsrc && !used; i++)
+            used = strcmp(g_src[i].id, s->id) == 0;
+        for (int i = 0; i < nd && !used; i++)
+            used = strcmp(defs[i].id, s->id) == 0;
+        if (!used)
+            break;
+        if (nth == 999) {
+            str_copy(err, cap, "error.duplicate_payload_id");
+            return -1;
+        }
+    }
+    settle_role(s);
+    load_meta_locked(s);
+    s->checked = now_unix();
+    g_src[g_nsrc++] = *s;
+    if (save_sources_locked() != 0) {
+        g_nsrc--;
+        str_copy(err, cap, "error.save_failed");
+        return -1;
+    }
+    return 0;
+}
+
+static int add_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
+{
+    const add_arg *a = arg;
+    source_link l;
+    int rc = source_link_parse(a->link, &l);
+    if (rc != 0) {
+        str_copy(err, cap, rc == -2 ? "error.no_payload_file" : "error.invalid_source");
+        return -1;
+    }
+    job_progress(j, 20, "job.checking", l.name);
+    pl_source *s = calloc(1 + MAX_SOURCES, sizeof(*s));
+    if (!s) {
+        str_copy(err, cap, "error.out_of_memory");
+        return -1;
+    }
+    str_copy(s->type, sizeof(s->type), l.repo[0] ? "github" : "url");
+    str_copy(s->kind, sizeof(s->kind), "payload");
+    str_copy(s->name, sizeof(s->name), l.name);
+    str_copy(s->repo, sizeof(s->repo), l.repo);
+    str_copy(s->artifact, sizeof(s->artifact), "Payload");
+    str_copy(s->asset, sizeof(s->asset), "*.elf");
+    str_copy(s->url, sizeof(s->url), l.url);
+    str_copy(s->web_path, sizeof(s->web_path), "/");
+    rc = l.repo[0] ? find_file(s, &l, a->file[0] ? a->file : l.file, j, res, err, cap) : resolve_latest(s, NULL, j, err, cap);
+    if (rc == 0 && job_cancelled(j)) {
+        str_copy(err, cap, "error.cancelled");
+        rc = -1;
+    }
+    if (rc == 0) {
+        int nd = build_defaults(s + 1);
+        pthread_mutex_lock(&g_lock);
+        rc = add_locked(s, s + 1, nd, err, cap);
+        pthread_mutex_unlock(&g_lock);
+        if (rc == 0) {
+            sb_puts(res, "{\"id\":");
+            sb_json_str(res, s->id);
+            sb_puts(res, ",\"name\":");
+            sb_json_str(res, s->name);
+            sb_putc(res, '}');
+        }
+    }
+    free(s);
+    return rc < 0 ? -1 : 0;
+}
+
 static int is_elf(const char *path)
 {
     unsigned char m[4] = {0};
@@ -3736,6 +3957,20 @@ static char *dup_id(const char *id)
 int payloads_check_submit(void)
 {
     return jobs_submit("payloads.check", LANE_LOCAL, check_job, NULL, NULL);
+}
+
+int payloads_add_submit(const char *link, const char *file)
+{
+    add_arg *a = calloc(1, sizeof(*a));
+    if (!a)
+        return -1;
+    if (!link || !link[0] || strlen(link) >= sizeof(a->link) || (file && strlen(file) >= sizeof(a->file))) {
+        free(a);
+        return -2;
+    }
+    str_copy(a->link, sizeof(a->link), link);
+    str_copy(a->file, sizeof(a->file), file ? file : "");
+    return jobs_submit("payloads.add", LANE_LOCAL, add_job, a, free);
 }
 
 int payloads_update_submit(const char *id, const char *version)

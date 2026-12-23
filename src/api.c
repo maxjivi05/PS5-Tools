@@ -568,6 +568,16 @@ static void h_payloads_check(http_ctx *c)
     reply_job(c, payloads_check_submit());
 }
 
+static void h_payloads_add(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = payloads_add_submit(json_str(o, "link", ""), json_str(o, "file", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
 typedef int (*id_submit)(const char *);
 
 static void with_id(http_ctx *c, id_submit fn)
@@ -1047,6 +1057,7 @@ static const http_route g_routes[] = {
     {"GET", "/api/payloads", h_payloads},
     {"POST", "/api/payloads/sources", h_payloads_sources},
     {"POST", "/api/payloads/source", h_payloads_source},
+    {"POST", "/api/payloads/add", h_payloads_add},
     {"POST", "/api/payloads/check", h_payloads_check},
     {"POST", "/api/payloads/update", h_payloads_update},
     {"POST", "/api/payloads/versions", h_payloads_versions},

@@ -58,7 +58,7 @@ App.register({
     root.appendChild(UI.menu([
       { key: "payloads.update_all", args: { n: updates.length }, icon: "download", variant: "primary", when: () => updates.length > 0, action: () => updateAll(updates).then(rerender) },
       { key: "payloads.check", icon: "refresh", action: () => API.runJob("/api/payloads/check").then(rerender) },
-      { key: "payloads.add", icon: "plus", action: () => editSource(data.sources, null).then(rerender) }
+      { key: "payloads.add", icon: "plus", action: () => addSource().then(ok => ok && rerender()) }
     ], ctx, { small: true }));
     if (setup) root.appendChild(el("div", { class: "grid setup-entry", "data-key": "list-setup" }, UI.fold(Setup.card(setup, ctx, rerender), { id: "setup" })));
     const shown = sortSources(data.sources.filter(s => !s.group || s.active));
@@ -529,11 +529,52 @@ function shaDialog(s) {
   });
 }
 
-async function editSource(all, s) {
+async function addSource() {
+  const link = UI.input("", { type: "url", autocapitalize: "off", autocomplete: "off", spellcheck: "false", placeholder: "https://github.com/…", "aria-label": t("payloads.link") });
+  const submit = async () => {
+    const value = link.value.trim();
+    if (!value) return false;
+    let res = await API.runJob("/api/payloads/add", { link: value });
+    if (res && res.choose) {
+      const file = await pickFile(res.choose);
+      if (!file) return false;
+      res = await API.runJob("/api/payloads/add", { link: value, file });
+    }
+    UI.toast(t("payloads.added", { name: res.name }), "ok");
+    return true;
+  };
+  return UI.dialog({
+    title: t("payloads.add"),
+    body: close => {
+      let busy = false;
+      link.addEventListener("keydown", async ev => {
+        if (ev.key !== "Enter" || ev.isComposing || busy) return;
+        ev.preventDefault();
+        busy = true;
+        try {
+          if (await submit()) close(true);
+        } catch (e) {
+          UI.toast(UI.errorText(e), "error");
+        }
+        busy = false;
+      });
+      return UI.field(t("payloads.link"), link);
+    },
+    actions: [{ key: "common.cancel", value: false }, { key: "payloads.add", variant: "primary", icon: "plus", run: submit }]
+  });
+}
+
+function pickFile(names) {
+  return UI.dialog({
+    title: t("payloads.which_file"),
+    body: close => UI.el("div", { class: "stack file-picks" }, names.map(n => UI.button(n, () => close(n)))),
+    actions: [{ key: "common.cancel", value: null }]
+  });
+}
+
+async function editSource(all, src) {
   const el = UI.el;
-  const isNew = !s;
-  const src = s || { id: "", name: "", type: "github", kind: "payload", role: "oneshot", repo: "", branch: "", artifact: "Payload", asset: "*.elf", member: "", dest: "", url: "", prerelease: false, auto_update: false, procs: [], ports: [], config: "" };
-  const id = UI.input(src.id, { disabled: !isNew, autocapitalize: "off", spellcheck: "false" });
+  const id = UI.input(src.id, { disabled: true });
   const name = UI.input(src.name);
   const type = UI.select(Object.keys(TYPE_KEYS).map(k => ({ value: k, label: t(TYPE_KEYS[k]) })), src.type);
   const kind = UI.select([{ value: "payload", label: t("payloads.kind_payload") }, { value: "files", label: t("payloads.kind_files") }], src.kind || "payload");
@@ -553,7 +594,8 @@ async function editSource(all, s) {
   const auto = UI.toggle(src.auto_update, { "aria-label": t("payloads.auto_this") });
   const inline = (key, node) => el("label", { class: "field field-inline" }, [el("span", { text: t(key) }), node]);
   const repoField = UI.field(t("payloads.repo"), repo);
-  const ghFields = el("div", {}, [UI.field(t("payloads.asset"), asset), inline("payloads.prerelease", pre)]);
+  const preField = inline("payloads.prerelease", pre);
+  const ghFields = el("div", {}, [UI.field(t("payloads.asset"), asset)]);
   const ciFields = el("div", {}, [UI.field(t("payloads.branch"), branch), UI.field(t("payloads.artifact"), artifact)]);
   const urlFields = el("div", {}, [UI.field(t("payloads.url"), url)]);
   const destField = UI.field(t("payloads.dest"), dest);
@@ -561,6 +603,7 @@ async function editSource(all, s) {
   const sync = () => {
     repoField.hidden = type.value === "url";
     ghFields.hidden = type.value !== "github";
+    preField.hidden = type.value !== "github";
     ciFields.hidden = type.value !== "actions";
     urlFields.hidden = type.value !== "url";
     destField.hidden = kind.value !== "files";
@@ -570,7 +613,7 @@ async function editSource(all, s) {
   kind.addEventListener("change", sync);
   sync();
   const collect = () => ({
-    id: id.value.trim(), name: name.value.trim() || id.value.trim(), type: type.value, kind: kind.value,
+    id: src.id, name: name.value.trim() || src.id, type: type.value, kind: kind.value,
     repo: repo.value.trim(), branch: branch.value.trim(), artifact: artifact.value.trim() || "Payload",
     asset: asset.value.trim() || "*.elf", member: member.value.trim(), dest: dest.value.trim(), url: url.value.trim(),
     prerelease: pre.checked, auto_update: auto.checked,
@@ -583,28 +626,29 @@ async function editSource(all, s) {
     UI.toast(t("common.saved"), "ok");
   };
   const latest = () => (PAYLOAD_SOURCES.length ? PAYLOAD_SOURCES : all);
-  const actions = [{ key: "common.cancel", value: false }];
-  if (!isNew) {
-    actions.push({
+  const actions = [
+    { key: "common.cancel", value: false },
+    {
       key: "common.delete", variant: "danger", icon: "trash", run: async () => {
         if (!(await UI.confirm(t("payloads.remove_title"), t("payloads.remove_message", { name: src.name }), "common.delete", "danger"))) return false;
         await save(latest().filter(x => x.id !== src.id));
         return true;
       }
-    });
-  }
-  actions.push({
-    key: "common.save", variant: "primary", run: async () => {
-      const next = collect();
-      const list = isNew ? latest().concat([next]) : latest().map(x => (x.id === src.id ? Object.assign({}, x, next, { picked: x.picked, experimental: x.experimental }) : x));
-      await save(list);
-      return true;
+    },
+    {
+      key: "common.save", variant: "primary", run: async () => {
+        const next = collect();
+        await save(latest().map(x => (x.id === src.id ? Object.assign({}, x, next, { picked: x.picked, experimental: x.experimental }) : x)));
+        return true;
+      }
     }
-  });
+  ];
+  const advanced = el("details", { class: "notes" }, [el("summary", { text: t("payloads.advanced") }),
+    UI.field(t("payloads.id"), id), UI.field(t("payloads.type"), type), UI.field(t("payloads.kind"), kind),
+    repoField, ghFields, ciFields, urlFields, UI.field(t("payloads.member"), member), destField, runFields]);
   return UI.dialog({
-    title: isNew ? t("payloads.add") : t("payloads.edit_title", { name: src.name }),
-    body: [UI.field(t("payloads.id"), id), UI.field(t("payloads.name"), name), UI.field(t("payloads.type"), type), UI.field(t("payloads.kind"), kind),
-      repoField, ghFields, ciFields, urlFields, UI.field(t("payloads.member"), member), destField, runFields, inline("payloads.auto_this", auto)],
+    title: t("payloads.edit_title", { name: src.name }),
+    body: [UI.field(t("payloads.name"), name), inline("payloads.auto_this", auto), preField, advanced],
     actions
   });
 }

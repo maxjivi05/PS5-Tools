@@ -11,6 +11,7 @@
 #include "../src/features/kraken.h"
 #include "../src/features/setup_rules.h"
 #include "../src/features/smp_ini.h"
+#include "../src/features/source_link.h"
 
 #include <errno.h>
 #include <math.h>
@@ -794,6 +795,64 @@ static void test_smp_ini(void)
     bind_is("[config]\nversion = 2\n[api]", "[config]\nversion = 2\n[api]\nbind_address = 127.0.0.1\n");
 }
 
+static void link_is(const char *text, const char *repo, const char *tag, const char *file, const char *url)
+{
+    source_link l;
+    int rc = source_link_parse(text, &l);
+    int ok = rc == 0 && strcmp(l.repo, repo) == 0 && strcmp(l.tag, tag) == 0 && strcmp(l.file, file) == 0 && strcmp(l.url, url) == 0;
+    if (!ok)
+        fprintf(stderr, "link %s: %d repo=%s tag=%s file=%s url=%s\n", text, rc, l.repo, l.tag, l.file, l.url);
+    CHECK(ok);
+}
+
+static void test_source_link(void)
+{
+    static const char *const plain[] = {"https://github.com/own/my.repo", " github.com/own/my.repo/ \n", "http://www.github.com/own/my.repo", "own/my.repo",
+                                        "https://github.com/own/my.repo.git", "https://github.com/own/my.repo/releases", "https://github.com/own/my.repo?tab=readme#top",
+                                        "https://github.com/own/my.repo/tree/main/src", "https://github.com/own/my.repo/blob/main/README.md", "HTTPS://GitHub.com/own/my.repo"};
+    for (size_t i = 0; i < sizeof(plain) / sizeof(plain[0]); i++)
+        link_is(plain[i], "own/my.repo", "", "", "");
+    link_is("https://github.com/a/b/releases/tag/v1.0%2Bx", "a/b", "v1.0+x", "", "");
+    link_is("https://github.com/a/b/releases/tag/v1.0+x", "a/b", "v1.0+x", "", "");
+    link_is("https://github.com/a/b/releases/download/v2/x-v2.elf", "a/b", "v2", "x-v2.elf", "");
+    link_is("https://github.com/a/b/releases/latest/download/x.elf", "a/b", "", "x.elf", "");
+    link_is("https://github.com/a/b/blob/main/bin/x.elf", "", "", "", "https://raw.githubusercontent.com/a/b/main/bin/x.elf");
+    link_is("https://host.example/d/x.elf?k=1#f", "", "", "", "https://host.example/d/x.elf?k=1");
+    static const char *const bad[] = {"", "own", "own/", "https://github.com/own", "https://github.com/../x", "http://host.example/x.elf", "a/b/c", "a b/c",
+                                      "https://github.com/own/a\"b", "ftp://host/x.elf"};
+    source_link l;
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+        CHECK(source_link_parse(bad[i], &l) == -1);
+    CHECK(source_link_parse("https://host.example/page", &l) == -2);
+
+    const char *one[] = {"README.txt", "tool.elf", "tool.zip"};
+    CHECK(source_file_pick(one, 3, "a/b") == 1);
+    const char *named[] = {"helper.elf", "ftpsrv-ps5-v1.2.elf", "extra.elf"};
+    CHECK(source_file_pick(named, 3, "a/ftpsrv") == 1);
+    const char *side[] = {"x-ps4.elf", "x-ps5.elf", "x-uninstall.elf"};
+    CHECK(source_file_pick(side, 3, "a/other") == 1);
+    const char *games[] = {"PPSA1-fix.elf", "PPSA2-fix.elf", "PPSA1-fix-restore.elf"};
+    CHECK(source_file_pick(games, 3, "a/fix") == -2);
+    const char *none[] = {"notes.md", "app.apk"};
+    CHECK(source_file_pick(none, 2, "a/b") == -1);
+
+    char p[96];
+    static const char *const pat[][3] = {{"x-v1.05.elf", "v1.05", "x-v*.elf"}, {"x_1.7beta13.zip", "1.7beta13", "x_*.zip"}, {"x-ps5.elf", "v0.28", "x-ps5.elf"},
+                                         {"x-2.0.1.tar.gz", "nightly", "x-*.tar.gz"}, {"x.elf", "5", "x.elf"}, {"kit7.elf", "v7", "kit7.elf"},
+                                         {"mod-20261223.elf", "v2026.12.23", "mod-*.elf"}, {"PPSA01547-fix.elf", "v1", "PPSA01547-fix.elf"}};
+    for (size_t i = 0; i < sizeof(pat) / sizeof(pat[0]); i++) {
+        source_file_pattern(pat[i][0], pat[i][1], p, sizeof(p));
+        CHECK(strcmp(p, pat[i][2]) == 0 && glob_match(p, pat[i][0]));
+    }
+    char id[32];
+    source_link_id("My.Tool__PS5", 1, id, sizeof(id));
+    CHECK(strcmp(id, "my-tool-ps5") == 0);
+    source_link_id("a-very-long-repository-name-for-a-payload", 12, id, sizeof(id));
+    CHECK(strlen(id) <= 31 && str_ends_with(id, "-12"));
+    source_link_id("...", 2, id, sizeof(id));
+    CHECK(strcmp(id, "payload-2") == 0);
+}
+
 int main(void)
 {
     char tmpl[] = "build/test-tmp-XXXXXX";
@@ -825,6 +884,7 @@ int main(void)
     test_setup_order();
     test_kraken();
     test_smp_ini();
+    test_source_link();
     fs_remove_tree(tmp);
     printf("core tests: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

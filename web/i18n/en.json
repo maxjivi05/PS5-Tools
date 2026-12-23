@@ -923,5 +923,12 @@
   "time.in_min": "In {n} min",
   "time.in_h": "In {n} h",
   "time.in_d": "In {n} d",
-  "lossless.no_converter": "The converter could not be downloaded."
+  "lossless.no_converter": "The converter could not be downloaded.",
+  "payloads.link": "GitHub or download link",
+  "payloads.which_file": "Which file?",
+  "error.no_payload_file": "No payload file found at this link.",
+  "error.already_listed": "This payload is already in the list.",
+  "error.sources_full": "The list is full. Remove a source first.",
+  "payloads.advanced": "Advanced",
+  "payloads.added": "{name} added."
 }
