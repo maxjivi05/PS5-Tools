@@ -65,6 +65,7 @@ const Ingame = (() => {
     const line = (key, node) => el("label", { class: "row" }, [el("div", { class: "row-main" }, el("div", { class: "row-title", text: t(key) })), node]);
     const on = UI.toggle(false);
     const defaults = UI.toggle(false);
+    const closeFix = UI.toggle(false);
     const hud = UI.toggle(false);
     const fg = UI.toggle(false);
     const note = el("p", { class: "muted" });
@@ -84,6 +85,7 @@ const Ingame = (() => {
     ];
     on.addEventListener("change", () => change({ title, on: on.checked }));
     defaults.addEventListener("change", () => change({ title, settings: defaults.checked ? null : {} }));
+    closeFix.addEventListener("change", () => change({ title, close_fix: closeFix.checked }));
     hud.addEventListener("change", () => set({ hud: hud.checked }));
     fg.addEventListener("change", () => set({ fg: fg.checked }));
     readings.forEach(r => r.node.addEventListener("change", () => set({ readings: readings.filter(x => x.node.checked).map(x => x.id) })));
@@ -94,6 +96,7 @@ const Ingame = (() => {
       on.checked = !!mine().on;
       on.disabled = !!state.blocked && !on.checked;
       defaults.checked = !mine().settings;
+      closeFix.checked = mine().close_fix !== false;
       hud.checked = s.hud;
       fg.checked = s.fg;
       readings.forEach(r => { r.node.checked = s.readings.includes(r.id); });
@@ -112,6 +115,7 @@ const Ingame = (() => {
       closed,
       title ? line("ingame.enable", on) : null,
       title ? line("ingame.use_defaults", defaults) : null,
+      state.close_fixes.includes(title) ? line("ingame.close_fix", closeFix) : null,
       line("ingame.fg", fg),
       fgNote,
       fgPicks.map(p => p.field),

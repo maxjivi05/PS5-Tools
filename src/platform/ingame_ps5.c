@@ -94,6 +94,12 @@ int plat_game_alive(const plat_game *g)
     return process(g->pid, &p) == 0 && started_ms(&p) == g->started && strcmp(p.ki_comm, GAME_PROCESS) == 0;
 }
 
+int plat_game_halted(const plat_game *g)
+{
+    struct kinfo_proc p;
+    return process(g->pid, &p) != 0 || started_ms(&p) != g->started || p.ki_stat == SSTOP || p.ki_stat == SZOMB || (p.ki_flag & P_WEXIT);
+}
+
 int64_t plat_game_age_ms(const plat_game *g)
 {
     struct timespec now;
