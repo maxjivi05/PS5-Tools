@@ -280,8 +280,9 @@ int dests_from_json(const jval *o, cloud_dest *out, char *err, size_t cap)
         str_copy(out->password, sizeof(out->password), pw->s);
     else if (valid_id(out->id))
         load_password(out);
-    if (!valid_id(out->id))
-        str_copy(out->id, sizeof(out->id), "probe");
+    cloud_dest saved;
+    if (!valid_id(out->id) || dests_get(out->id, &saved, 0) != 0 || strcmp(saved.host, out->host) != 0 || saved.port != out->port)
+        str_copy(out->id, sizeof(out->id), DEST_PROBE);
     return 0;
 }
 

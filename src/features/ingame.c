@@ -419,7 +419,7 @@ static void readopt(session *s)
         s->pack_token = seen.inbox.pack_token;
         s->pack_bytes = seen.inbox.pack_bytes;
         memcpy(s->offers, seen.inbox.offers, sizeof(s->offers));
-        s->offers_model = s->sent.fg_model;
+        s->offers_model = s->sent.fg ? s->sent.fg_model : IG_MODEL_COUNT;
         log_msg("ingame: found the module again in %s", s->title);
     } else {
         if (s->game.pid > 1 && plat_game_wake(&s->game) != 0)
@@ -494,7 +494,7 @@ static void find_offers(session *s)
     char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX];
     int n = 0;
     memset(s->offers, 0, sizeof(s->offers));
-    s->offers_model = s->sent.fg_model;
+    s->offers_model = s->sent.fg ? s->sent.fg_model : IG_MODEL_COUNT;
     config_path(dir, sizeof(dir), "lossless");
     DIR *d = s->sent.fg ? opendir(dir) : NULL;
     for (struct dirent *e = d ? readdir(d) : NULL; e; e = readdir(d))

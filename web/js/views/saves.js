@@ -131,20 +131,23 @@ async function cloudTitlesDialog(u) {
   const el = UI.el;
   const host = el("div", { class: "stack" }, UI.empty(t("common.loading")));
   let load = null;
+  let turn = 0;
   const pick = Dests.picker(App.ctx, () => load());
   const p = UI.dialog({ title: t("saves.cloud_titles", { user: userName(u) }), body: el("div", { class: "stack" }, [pick.node, host]), wide: true });
   load = async () => {
     const dest = pick.value();
+    const mine = ++turn;
     UI.clear(host).appendChild(UI.empty(t("common.loading")));
     try {
       const res = await API.runJob("/api/cloud/list", { user: u.id, dest });
+      if (mine !== turn || !host.isConnected) return;
       UI.clear(host);
       const folders = res.items.filter(i => i.folder);
       if (!folders.length) host.appendChild(UI.empty(t("saves.no_cloud")));
       folders.forEach(f => host.appendChild(UI.row(f.name, null, UI.button(t("saves.versions"), () => versionsDialog(u, f.name, f.name, res.dest || dest), { small: true, icon: "list" }), { media: UI.thumb(f.name, f.name), key: f.name })));
       Nav.focusFirst(UI.topDialog());
     } catch (e) {
-      UI.clear(host).appendChild(UI.empty(UI.errorText(e)));
+      if (mine === turn) UI.clear(host).appendChild(UI.empty(UI.errorText(e)));
     }
   };
   await load();
@@ -157,10 +160,15 @@ async function versionsDialog(u, title, label, fixed) {
   let run = null;
   const pick = fixed ? { node: null, value: () => fixed } : Dests.picker(App.ctx, () => run());
   const p = UI.dialog({ title: t("saves.versions_of", { title: label }), body: el("div", { class: "stack" }, [pick.node, host]), wide: true });
-  let dest = pick.value();
+  let turn = 0;
   const load = async () => {
-    dest = pick.value();
-    const res = await API.runJob("/api/cloud/list", { user: u.id, title, dest: dest || "" });
+    const dest = pick.value();
+    const mine = ++turn;
+    const res = await API.runJob("/api/cloud/list", { user: u.id, title, dest: dest || "" }).catch(e => {
+      if (mine === turn) throw e;
+      return null;
+    });
+    if (mine !== turn || !host.isConnected) return;
     UI.clear(host);
     const files = res.items.filter(i => !i.folder);
     if (!files.length) host.appendChild(UI.empty(t("saves.no_versions")));

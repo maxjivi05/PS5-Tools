@@ -251,6 +251,8 @@ const Flows = (() => {
     const ok = await UI.confirm(t(self ? "restart.self_title" : "restart.console_title"), t(self ? "restart.self_message" : "restart.console_message"),
       self ? "restart.self" : "restart.console", self ? "primary" : "danger");
     if (!ok) return false;
+    const boot = () => fetch("/api/changes?wait=0", { cache: "no-store" }).then(r => (r.ok ? r.json() : { boot: r.status === 401 ? "" : null })).then(r => r.boot, () => null);
+    const before = self ? await boot() : null;
     await API.post(self ? "/api/system/restart" : "/api/system/reboot");
     if (!self) {
       UI.toast(t("restart.console_done"), "ok");
@@ -259,8 +261,8 @@ const Flows = (() => {
     UI.toast(t("restart.self_wait"), "info");
     await new Promise(r => setTimeout(r, 2500));
     for (let i = 0; i < 60; i++) {
-      const up = await fetch("/api/auth", { cache: "no-store" }).then(r => r.ok, () => false);
-      if (up) break;
+      const now = await boot();
+      if (now !== null && now !== before) break;
       await new Promise(r => setTimeout(r, 500));
     }
     location.reload();
@@ -270,6 +272,7 @@ const Flows = (() => {
   async function remoteSignIn() {
     const box = el("div", { class: "signin" }, el("p", { class: "muted", text: t("remote.waiting_link") }));
     let timer = null;
+    let closed = false;
     let shown = "";
     let resolveDone;
     const done = new Promise(r => { resolveDone = r; });
@@ -281,6 +284,7 @@ const Flows = (() => {
       } catch (e) {
         st = null;
       }
+      if (closed) return;
       if (st && st.state === "running") {
         resolveDone(true);
         return;
@@ -304,6 +308,7 @@ const Flows = (() => {
       wide: true,
       actions: [{ key: "common.cancel", value: false, icon: "x" }],
       onClose: () => {
+        closed = true;
         if (timer) clearTimeout(timer);
         timer = null;
       }

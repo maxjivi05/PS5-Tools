@@ -163,8 +163,9 @@ const API = (() => {
       watched.set(id, w);
       w.timer = setInterval(() => {
         get("/api/jobs?id=" + id).then(j => {
-          if (j && DONE.includes(j.state)) finish(id, w, j);
-          else if (j && w.onProgress && !feed.started) w.onProgress(j);
+          if (!j) finish(id, w, { state: "failed", error: "error.unknown", result: null });
+          else if (DONE.includes(j.state)) finish(id, w, j);
+          else if (w.onProgress && !feed.started) w.onProgress(j);
         }, () => null);
       }, feed.started ? FALLBACK_MS : 800);
     });

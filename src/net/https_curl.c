@@ -99,7 +99,7 @@ static int on_xfer(void *u, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ult
     ctx_t *c = u;
     if (c->rq->cancel && *c->rq->cancel)
         return 1;
-    if (dltotal > 0)
+    if (dltotal > 0 && c->rq->progress)
         c->rq->progress(c->rq->progress_ctx, (int64_t)dlnow, (int64_t)dltotal);
     return 0;
 }
@@ -151,7 +151,7 @@ static CURLcode perform(const https_req *rq, https_resp *rs, ctx_t *c, struct cu
     curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, rq->follow ? 1L : 0L);
     curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, on_body);
     curl_easy_setopt(h, CURLOPT_WRITEDATA, c);
-    if (rq->progress) {
+    if (rq->progress || rq->cancel) {
         curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, on_xfer);
         curl_easy_setopt(h, CURLOPT_XFERINFODATA, c);

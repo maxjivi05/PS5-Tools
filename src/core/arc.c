@@ -153,9 +153,15 @@ static int copy_data(struct archive *a, int fd, const arc_opts *o, uint64_t *don
     for (;;) {
         if (o && o->cancel && *o->cancel)
             return -2;
+        off = pos;
         int r = archive_read_data_block(a, &buf, &len, &off);
-        if (r == ARCHIVE_EOF)
-            return 0;
+        if (r == ARCHIVE_EOF) {
+            if (off <= pos)
+                return 0;
+            if (o && o->max_bytes && (uint64_t)off > o->max_bytes)
+                return -3;
+            return ftruncate(fd, off) == 0 ? 0 : -1;
+        }
         if (r != ARCHIVE_OK && r != ARCHIVE_WARN)
             return -1;
         if (off != pos) {

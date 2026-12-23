@@ -344,7 +344,7 @@ static void h_dests_put(http_ctx *c)
     if (!o)
         return;
     char err[64] = "";
-    int rc = dests_replace(json_get(o, "destinations"), err, sizeof(err));
+    int rc = dests_save(json_get(o, "destinations"), err, sizeof(err));
     json_free(o);
     if (rc != 0) {
         http_error(c, strcmp(err, "error.io") == 0 ? 500 : 400, err);

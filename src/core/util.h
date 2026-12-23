@@ -69,6 +69,7 @@ int cond_wait_ms(pthread_cond_t *c, pthread_mutex_t *m, int64_t ms);
 
 int is_title_id(const char *s);
 int is_safe_name(const char *s);
+int is_file_name(const char *s);
 int str_ends_with(const char *s, const char *suffix);
 void str_copy(char *dst, size_t cap, const char *src);
 void str_copy_utf8(char *dst, size_t cap, const char *src);

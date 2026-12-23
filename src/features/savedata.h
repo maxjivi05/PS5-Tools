@@ -5,7 +5,7 @@
 #include "../platform/platform.h"
 #include "../core/util.h"
 
-#define SAVE_MAX_TITLES 256
+#define SAVE_MAX_TITLES 1024
 #define SAVE_MAX_RELS 6
 #define SAVE_ERR_SPACE (-2)
 #define SAVE_TITLE_MAX 64
@@ -44,6 +44,7 @@ int titles_icon_path(const char *title, char *out, size_t cap);
 int saves_content_digest(const plat_user *u, const save_title *t, char *out, size_t cap);
 int saves_state_check(const plat_user *u, const char *key, const save_title *t, int64_t *when);
 void saves_state_set(const plat_user *u, const char *key, const save_title *t);
+void saves_state_forget(const char *dest);
 void saves_title_json(sbuf *b, const save_title *t);
 
 #endif

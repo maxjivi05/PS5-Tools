@@ -5,6 +5,7 @@
 #include "../platform/platform.h"
 
 void remote_reload(void);
+void remote_refresh(void);
 void remote_stop(void);
 int remote_woke(void);
 int remote_logout(void);

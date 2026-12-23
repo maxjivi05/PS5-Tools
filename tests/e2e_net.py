@@ -309,7 +309,7 @@ def parser_tests(port, root):
     with open(os.path.join(root, "data", "up.bin.long"), "wb") as f:
         f.write(b"LONG")
     tail = "&path=" + q("/data/up.bin.long")
-    pad = "pad=" + "x" * (1023 - len("pad=") - len("&path=" + q("/data/up.bin")))
+    pad = "pad=" + "x" * (4095 - len("pad=") - len("&path=" + q("/data/up.bin")))
     r = request(port, "GET", "/api/fs/download?" + pad + tail)
     check(r.status == 400 and b"0123" not in r.body, "overlong query rejected, not truncated to another file (%d)" % r.status)
     r = request(port, "GET", "/api/fs/download?path=" + q("/data/up.bin.long"))

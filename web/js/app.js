@@ -34,6 +34,8 @@ const App = (() => {
     "payloads.setup": "setup.title",
     "payloads.boot_autoload": "jobtype.payloads_boot_autoload",
     "payloads.send": "jobtype.payloads_load",
+    "payloads.apply": "jobtype.autoload_setup",
+    "cloud.test": "job.testing",
     "payloads.stop": "jobtype.payloads_stop",
     "payloads.config": "jobtype.payloads_config",
     "github.link": "jobtype.github_link",
@@ -462,6 +464,7 @@ const App = (() => {
   }
 
   function step(delta) {
+    if (UI.topDialog()) return;
     const list = visibleViews();
     const i = Math.max(0, list.findIndex(v => v.id === currentId));
     const next = list[(i + delta + list.length) % list.length];
@@ -629,10 +632,12 @@ const App = (() => {
       Nav.init({ back: () => null, prevTab: () => null, nextTab: () => null });
       await login();
     }
+    let loaded = true;
     try {
       await refresh();
       pref = ctx.config.language;
     } catch (e) {
+      loaded = false;
       pref = "auto";
     }
     if (pref !== "auto") await loadText(pref);
@@ -643,6 +648,7 @@ const App = (() => {
     const hash = location.hash.replace("#", "");
     await show(hash || "home");
     startLive();
+    if (!loaded) want(["*"]);
     window.addEventListener("hashchange", () => show(location.hash.replace("#", "")));
     window.__ps5tBack = () => back();
   }

@@ -337,6 +337,7 @@ static struct {
     int releases;
     int refuse_more;
     int registered;
+    int register_in_flip;
     uint64_t shown[IG_BUFFERS];
     uint32_t log[16];
     int logged;
@@ -475,11 +476,17 @@ static int32_t fake_sleep(uint32_t us)
     return us ? 0 : -1;
 }
 
+static uint64_t game_register(void);
+
 static uint64_t fake_flip(uint64_t dcb, uint64_t handle, uint64_t index, uint64_t mode, uint64_t arg, uint64_t rest)
 {
     game.flips++;
     if (game.logged < 16)
         game.log[game.logged++] = (uint32_t)index;
+    if (game.register_in_flip) {
+        game.register_in_flip = 0;
+        game_register();
+    }
     return dcb == (uint64_t)(uintptr_t)&game.cb && handle == 3 && mode == 1 ? index + arg + rest : 99;
 }
 
@@ -993,6 +1000,18 @@ static void case_bad_layout(void)
     game.extra = 3;
     frames(30);
     CHECK(outbox().why == IG_WHY_COMMANDS);
+}
+
+static void case_missed(void)
+{
+    game_start();
+    game_register();
+    CHECK(frames(30) == 1 && outbox().state == IG_READY);
+    game.register_in_flip = 1;
+    frames(30);
+    CHECK(outbox().state == IG_REFUSED && outbox().why == IG_WHY_LAYOUT);
+    game_register();
+    CHECK(frames(30) == 1 && outbox().state == IG_READY);
 }
 
 static void case_format(void)
@@ -2010,6 +2029,7 @@ int main(void)
     in_child(case_clock_back);
     in_child(case_off);
     in_child(case_bad_layout);
+    in_child(case_missed);
     in_child(case_format);
     in_child(case_memory);
     in_child(case_flexible);
