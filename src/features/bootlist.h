@@ -14,6 +14,7 @@ typedef struct {
 
 int bootlist_entries(bootlist_entry *out, int max);
 int bootlist_has_sha(const char *sha);
+void bootlist_file(const bootlist_entry *e, char *out, size_t cap);
 void bootlist_path(const char *dir, char *out, size_t cap);
 int bootlist_read(const char *dir, char **text, size_t *len);
 int bootlist_write(const char *dir, const char *text, size_t len, int ours);

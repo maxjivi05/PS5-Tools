@@ -336,6 +336,13 @@
     "role": "credit.role.payload_source"
   },
   {
+    "name": "ShadowMountPlus",
+    "author": "drakmor",
+    "url": "https://github.com/drakmor/ShadowMountPlus",
+    "license": "GPL-3.0",
+    "role": "credit.role.payload_source"
+  },
+  {
     "name": "Kraken Mount",
     "author": "quer3q",
     "url": "https://github.com/quer3q/kraken-mount",

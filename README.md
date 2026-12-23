@@ -259,12 +259,16 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
 
-PS5-Tools itself starts on firmware up to 14.23 from an ELF loader you already have running. 14.20, 14.22 and 14.23 are
+PS5-Tools itself starts on firmware up to 14.42 from an ELF loader you already have running. 14.20 and later are
 untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
 has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
+
+For 14.20, 14.22 and 14.23 there is [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend, GK1899), a separate
+jailbreak page that starts an ELF loader. It also lists 14.00 and 14.10. Some owners report success, others that it fails again and again and needs a restart each
+time. It has no license, so PS5-Tools can't include it, and we haven't tested it.
 
 ---
 
@@ -281,6 +285,37 @@ Test builds of the next version, made between releases. They can crash a game or
 **Or download them**: sign in to GitHub, open the newest green run of the
 [Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
 **Artifacts**. It has the payload, the websrv package, the Android app and the Linux app.
+
+**Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
+
+---
+
+## 🧪 Experimental builds
+
+Test builds of the next version. They can crash a game or the console, so back up your saves first.
+
+**What's new in them**
+
+- **HUD and in-game menu** for PS5 games, switched on per game under **Games**. Hold **L3 + R3** to open the menu. For
+  offline play only, and not on firmware 14.00 or later.
+- **Frame generation in games** (LSFG), for games that run below 60 FPS. Proven in one game so far, from 30 to 60 FPS at
+  1080p. It crashes GTA VI; use the FGNG mod on the Games page there. [How it works](https://github.com/maxjivi05/PS5-Tools/blob/integration/ingame/docs/INGAME.md).
+- **Frame generation for Remote Play** in the Android app, on phones with Vulkan 1.3. Not proven on a real
+  phone yet.
+- **Guided setup** that picks the right kstuff and game mounter for your firmware.
+- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.42.
+
+Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools never includes or downloads it.
+
+**Get them on the PS5**
+
+1. In PS5-Tools, sign in to GitHub under **Settings**.
+2. Open **Payloads**, open the **PS5-Tools** card and turn on **Experimental builds**.
+3. Choose **Update**, then restart PS5-Tools.
+
+**Or download them**: sign in to GitHub, open the newest green run of the
+[Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
+**Artifacts**. It has the payload, the websrv package and the Android app.
 
 **Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 

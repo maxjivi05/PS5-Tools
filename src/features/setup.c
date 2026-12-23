@@ -8,6 +8,7 @@
 #include "../core/config.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
+#include "../core/sha256.h"
 #include "../platform/platform.h"
 
 #include <signal.h>
@@ -46,6 +47,7 @@ typedef struct {
     int backpork_pid;
     int other_listed;
     int other_pid;
+    int other_old;
     char goal[16];
     int chosen;
 } setup_view;
@@ -114,6 +116,17 @@ static int goal_write(const char *goal)
     return fs_write_atomic(path, text, (size_t)n, 0644);
 }
 
+static int listed_smp_fits(const setup_view *v, const bootlist_entry *e)
+{
+    char path[PS5T_PATH_MAX], sha[65];
+    payload_ident who;
+    bootlist_file(e, path, sizeof(path));
+    if (sha256_file_hex(path, sha) != 0)
+        return 0;
+    payloads_ident(e->line, sha, &who);
+    return setup_smp_fits(v->firmware, who.version);
+}
+
 static void view_lists(setup_view *v)
 {
     v->list = calloc(LISTED_MAX, sizeof(*v->list));
@@ -123,7 +136,10 @@ static void view_lists(setup_view *v)
         payload_ident who;
         payloads_ident(e->line, e->sha, &who);
         v->smp_listed |= strcmp(who.id, v->mounter->id) == 0;
-        v->other_listed |= is_other(v, base_of(e->line));
+        if (is_other(v, base_of(e->line))) {
+            v->other_listed = 1;
+            v->other_old |= !listed_smp_fits(v, e);
+        }
         v->backpork_listed |= is_backpork(base_of(e->line));
         if (!e->kernel || !e->sha[0] || strcmp(who.family, g_setup_order.then) != 0)
             continue;
@@ -192,6 +208,16 @@ static void view_pick(setup_view *v)
         memset(&v->pick, 0, sizeof(v->pick));
 }
 
+static int prefers_smp(const setup_view *v)
+{
+    payload_info smp, now;
+    if (is_smp(v) || v->other_old || payloads_info(v->other->id, &smp) != 0 || !smp.installed || !setup_smp_fits(v->firmware, smp.version))
+        return 0;
+    if (payloads_info(v->mounter->id, &now) == 0 && now.running)
+        return 0;
+    return !v->smp_listed && (v->other_listed || v->other_pid || !now.installed);
+}
+
 static void view_load(setup_view *v)
 {
     memset(v, 0, sizeof(*v));
@@ -201,6 +227,14 @@ static void view_load(setup_view *v)
     v->other = setup_mounter_other(v->mounter);
     view_lists(v);
     view_procs(v);
+    if (prefers_smp(v)) {
+        const mount_rule *smp = v->other;
+        v->other = v->mounter;
+        v->mounter = smp;
+        v->smp_listed = v->other_listed;
+        v->other_listed = 0;
+        v->other_pid = 0;
+    }
     view_pick(v);
     v->kstuff_loaded = payloads_kernel_loaded(g_setup_order.then);
     if (payloads_info(v->mounter->id, &v->smp) != 0) {
@@ -331,7 +365,7 @@ void setup_json(sbuf *b)
     sb_json_str(b, fw);
     put_text(b, "goal", v.goal);
     put_flag(b, "chosen", v.chosen);
-    put_flag(b, "early", !is_smp(&v));
+    put_flag(b, "early", setup_is_early(v.firmware));
     put_goals(b);
     sb_puts(b, ",\"kstuff\":");
     if (v.pick.name[0]) {

@@ -690,6 +690,13 @@ static void test_setup_rules(void)
         CHECK(strcmp(setup_mounter(newer[i])->id, KRAKEN_ID) == 0);
     CHECK(setup_mounter_other(setup_mounter(0x1400)) == setup_mounter(0x1360));
     CHECK(setup_mounter_other(setup_mounter(0x1360)) == setup_mounter(0x1400));
+    static const char *const fits[] = {"1.7beta13", "v1.7beta13", "1.7-beta14", "1.7beta20", "1.7", "1.7.1", "1.8beta1", "2.0"};
+    static const char *const old[] = {"", "x", "1", "1.7beta12", "1.7beta", "1.7beta2", "1.7alpha13", "1.7rc", "1.6", "1.6beta13", "0.9"};
+    for (size_t i = 0; i < sizeof(fits) / sizeof(fits[0]); i++)
+        CHECK(setup_smp_fits(0x1400, fits[i]) && setup_smp_fits(0x1442, fits[i]) && !setup_smp_fits(0x1443, fits[i]));
+    for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++)
+        CHECK(!setup_smp_fits(0x1400, old[i]) && setup_smp_fits(0x1360, old[i]));
+    CHECK(setup_is_early(0x1400) && !setup_is_early(0x1360) && !setup_is_early(0));
     const setup_goal *g = setup_goal_find("games");
     CHECK(g && g->kstuff && g->smp);
     g = setup_goal_find("apps");

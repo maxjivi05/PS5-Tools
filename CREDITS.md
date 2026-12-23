@@ -66,6 +66,7 @@ About.
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
 | QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
+| ShadowMountPlus | drakmor | Default download source | GPL-3.0 | <https://github.com/drakmor/ShadowMountPlus> |
 | Skia | Google | Linux app | BSD-3-Clause | <https://skia.org> |
 | Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
 | TLG's Jailbreak | thelogicalgate | Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled) | MIT | <https://github.com/thelogicalgate/PS5-TLG-Jailbreak> |
