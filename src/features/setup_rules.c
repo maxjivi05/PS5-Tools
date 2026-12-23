@@ -1,11 +1,13 @@
 #include "setup_rules.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #define LINES_MAX 1024
 #define APPEND_WAIT_MS 30000
+#define SMP_HIGHEST 0x1442
 
 static const kstuff_rule g_kstuff[] = {
     {0x0100, 0x1160, "kstuff", KSTUFF_TRUSTED, {"kstuff-ng", "kstuff-dr"}},
@@ -34,9 +36,14 @@ const kstuff_rule *setup_kstuff(int firmware)
     return NULL;
 }
 
+int setup_is_early(int firmware)
+{
+    return firmware >= g_mounters[1].lowest;
+}
+
 const mount_rule *setup_mounter(int firmware)
 {
-    return &g_mounters[firmware >= g_mounters[1].lowest];
+    return &g_mounters[setup_is_early(firmware)];
 }
 
 const mount_rule *setup_mounter_other(const mount_rule *r)
@@ -54,6 +61,39 @@ int setup_kstuff_fits(const kstuff_rule *r, const char *id)
         if (r->also[i] && strcmp(r->also[i], id) == 0)
             return 1;
     return 0;
+}
+
+static long next_number(const char **p)
+{
+    char *end;
+    if (!isdigit((unsigned char)**p))
+        return -1;
+    long v = strtol(*p, &end, 10);
+    *p = end;
+    return v;
+}
+
+int setup_smp_fits(int firmware, const char *version)
+{
+    static const long least[] = {1, 7, 13};
+    if (!setup_is_early(firmware))
+        return 1;
+    if (firmware > SMP_HIGHEST)
+        return 0;
+    const char *p = version + (*version == 'v' || *version == 'V');
+    long major = next_number(&p);
+    if (major < 0 || *p++ != '.')
+        return 0;
+    long minor = next_number(&p);
+    if (minor < 0)
+        return 0;
+    if (major != least[0] || minor != least[1])
+        return major > least[0] || (major == least[0] && minor > least[1]);
+    p += *p == '-';
+    if (strncasecmp(p, "beta", 4) != 0)
+        return !*p || *p == '.';
+    p += 4;
+    return next_number(&p) >= least[2];
 }
 
 const setup_goal *setup_goals(int *n)

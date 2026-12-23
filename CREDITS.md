@@ -66,6 +66,7 @@ About.
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
 | QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
+| ShadowMountPlus | drakmor | Default download source | GPL-3.0 | <https://github.com/drakmor/ShadowMountPlus> |
 | Skia | Google | Linux app | BSD-3-Clause | <https://skia.org> |
 | Tailscale | Tailscale Inc & contributors | Remote access protocol | BSD-3-Clause | <https://github.com/tailscale/tailscale> |
 | TLG's Jailbreak | thelogicalgate | Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled) | MIT | <https://github.com/thelogicalgate/PS5-TLG-Jailbreak> |
@@ -80,8 +81,8 @@ About.
 | Y2JB Autoloader | itsPLK | autoload.txt format | GPL-3.0 / MIT | <https://github.com/itsPLK/ps5-y2jb-autoloader> |
 | zlib | Jean-loup Gailly and Mark Adler | Archive support (zip, 7z, rar, tar, xz) | Zlib | <https://github.com/madler/zlib> |
 
-The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.26 so it can jailbreak
-without a network. On firmware 14.00 and 14.10 it uses the Kraken Jailbreak chain and its stock elfldr v0.28 instead,
+The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.28 so it can jailbreak
+without a network. On firmware 14.00 and 14.10 it uses the Kraken Jailbreak chain instead,
 and on 14.10 it also offers TLG's Jailbreak as a second chain.
 Every other payload is downloaded on the console from the sources you choose. See
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.

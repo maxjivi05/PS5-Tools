@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,65 @@ class State:
 
 
 S = State()
+
+
+ADD = {
+    "add/tool": [("v2.0", False, ["notes.txt", "tool-v2.0.elf", "tool-v2.0.elf.sha256", "tool-src.zip"]), ("v1.0", False, ["tool-v1.0.elf"])],
+    "add/beta": [("2.0b1", True, ["beta.elf"])],
+    "add/many": [("v1", False, ["one.elf", "two.elf", "pack.zip"])],
+    "add/empty": [("v1", False, ["app.apk"])],
+    "add/none": [],
+    "ps5-payload-dev/websrv": [("v0.34", False, ["websrv-ps5.elf", "websrv-ps4.elf"])],
+    "other/websrv": [("v9", False, ["websrv.elf"])],
+}
+
+
+def link_checks(c):
+    before = c.get("/api/payloads")["sources"]
+
+    def add(link, **more):
+        return c.job("/api/payloads/add", dict(link=link, **more))
+
+    def src(i):
+        return next((x for x in c.get("/api/payloads")["sources"] if x["id"] == i), None)
+
+    j = add("https://github.com/add/tool")
+    s = src("tool")
+    check(j["state"] == "done" and j["result"] == {"id": "tool", "name": "tool"}, "a repository link adds a source %s" % j)
+    check(s["repo"] == "add/tool" and s["asset"] == "tool-v*.elf" and s["latest"] == "v2.0" and s["role"] == "oneshot" and not s["prerelease"], "link filled in the source %s" % s)
+    j = c.job("/api/payloads/update", {"id": "tool"})
+    check(j["state"] == "done" and src("tool")["current"]["version"] == "v2.0", "source added by link downloads %s" % j.get("error"))
+    for again in ("add/tool", "https://github.com/ADD/tool/releases/tag/v1.0"):
+        check(add(again).get("error") == "error.already_listed", "same source is not added twice (%s)" % again)
+    check(add("https://github.com/add/beta/releases")["state"] == "done" and src("beta")["prerelease"] and src("beta")["latest"] == "2.0b1", "only pre-releases: switched on")
+    j = add("https://github.com/add/many")
+    check(j["state"] == "done" and j["result"] == {"choose": ["one.elf", "two.elf"]} and not src("many"), "several files: asks which one %s" % j)
+    j = add("https://github.com/add/many", file="two.elf")
+    check(j["state"] == "done" and src("many")["asset"] == "two.elf", "chosen file is used %s" % j)
+    j = add("https://github.com/add/many/releases/download/v1/one.elf")
+    check(j["state"] == "done" and src(j["result"]["id"])["asset"] == "one.elf" and j["result"] == {"id": "one", "name": "one"}, "file link picks the file and its own name %s" % j)
+    check(add("https://github.com/add/many", file="gone.elf").get("error") == "error.no_payload_file", "unknown file refused")
+    for repo in ("empty", "none"):
+        check(add("add/" + repo).get("error") == "error.no_payload_file", "no payload in %s" % repo)
+    check(add("https://github.com/add/missing").get("error") in ("error.no_payload_file", "error.release_not_found"), "unknown repository")
+    for bad in ("nonsense", "http://host.example/x.elf"):
+        check(add(bad).get("error") == "error.invalid_source", "bad link refused: %s" % bad)
+    check(c.post("/api/payloads/add", {"link": ""})[0] == 400, "empty link refused")
+    j = add("https://host.example/files/direct.elf")
+    check(j["state"] == "done" and src("direct")["type"] == "url" and src("direct")["url"] == "https://host.example/files/direct.elf", "direct link added %s" % j)
+    keep = [x for x in c.get("/api/payloads")["sources"] if x["id"] != "websrv"]
+    check(c.post("/api/payloads/sources", keep)[0] == 200, "built-in source removed")
+    j = add("https://github.com/other/websrv")
+    check(j["state"] == "done" and j["result"]["id"] == "websrv-2" and src("websrv-2")["role"] == "oneshot", "a fork does not take a built-in ID %s" % j)
+    j = add("https://github.com/ps5-payload-dev/websrv")
+    was = next(x for x in before if x["id"] == "websrv")
+    now = src("websrv")
+    check(j["state"] == "done" and now and all(now[k] == was[k] for k in ("role", "procs", "ports", "asset", "web_port")), "a built-in source comes back with its own settings %s" % j)
+    room = c.get("/api/payloads")["sources"]
+    fill = [dict(src("direct"), id="fill%d" % i, name="fill%d" % i, url="https://host.example/%d.elf" % i) for i in range(32 - len(room))]
+    check(c.post("/api/payloads/sources", room + fill)[0] == 200, "list filled")
+    check(add("https://host.example/last.elf").get("error") == "error.sources_full", "full list says so")
+    check(c.post("/api/payloads/sources", before)[0] == 200, "sources restored")
 
 
 class Mock(BaseHTTPRequestHandler):
@@ -143,6 +203,17 @@ class Mock(BaseHTTPRequestHandler):
             return self.send(200, [{"tag_name": t, "draft": False, "prerelease": False, "published_at": "2026-11-01T00:00:00Z",
                                     "assets": [{"name": "y2jb-autoloader.zip", "browser_download_url": self.host() + "/y2jb/" + t}]}
                                    for t in ("v3", "v2")])
+        m = re.match(r"/repos/(add/[\w-]+|[\w-]+/websrv)/releases(?:/latest|/tags/([^/]+))?$", u.path, re.I)
+        if m:
+            rels = ADD.get(m.group(1).lower(), [])
+            full = [{"tag_name": tag, "draft": False, "prerelease": pre, "published_at": "2026-12-01T10:00:00Z",
+                     "assets": [{"name": n, "browser_download_url": self.host() + "/rel/kstuff.elf", "size": 21} for n in names]}
+                    for tag, pre, names in rels]
+            if u.path.endswith("/releases"):
+                return self.send(200, full)
+            want = urllib.parse.unquote(m.group(2) or "")
+            hit = [r for r in full if (r["tag_name"] == want if want else not r["prerelease"])]
+            return self.send(200, hit[0]) if hit else self.send(404, {})
         if u.path.startswith("/y2jb/"):
             return self.send(200, S.y2jb, ctype="application/zip")
         return self.send(404, {})
@@ -519,6 +590,7 @@ def main():
         ids = {x["id"]: x for x in c.get("/api/discover")["services"]}
         check(ids.get("webtest", {}).get("port") == 8099 and ids["webtest"]["path"] == "/ui/" and ids["webtest"]["available"] is False, "custom web page is discovered")
         check(c.post("/api/payloads/sources", srcs)[0] == 200, "custom web page removed")
+        link_checks(c)
         code, r = c.post("/api/remoteplay/pin", {})
         check(code == 503 and r["error"] == "error.rp_no_account", "pairing needs a PSN account %s" % r)
         with open(os.path.join(root, "rp.account"), "w") as f:

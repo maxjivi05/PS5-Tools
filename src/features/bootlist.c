@@ -45,6 +45,14 @@ int bootlist_drop(const char *dir, const char *line, char *err, size_t cap)
     return rc;
 }
 
+void bootlist_file(const bootlist_entry *e, char *out, size_t cap)
+{
+    if (e->line[0] == '/')
+        ps5t_path(out, cap, "%s", e->line);
+    else
+        ps5t_path(out, cap, "%s/%s", e->dir, e->line);
+}
+
 static int read_line(const char *dir, const char *p, size_t len, bootlist_entry *e)
 {
     while (len && (*p == ' ' || *p == '\t')) {
@@ -61,10 +69,7 @@ static int read_line(const char *dir, const char *p, size_t len, bootlist_entry 
     const char *base = strrchr(e->line, '/');
     e->kernel = payloads_kernel_file(base ? base + 1 : e->line);
     char path[PS5T_PATH_MAX];
-    if (e->line[0] == '/')
-        ps5t_path(path, sizeof(path), "%s", e->line);
-    else
-        ps5t_path(path, sizeof(path), "%s/%s", dir, e->line);
+    bootlist_file(e, path, sizeof(path));
     if (e->kernel && fs_is_file(path) && sha256_file_hex(path, e->sha) != 0)
         e->sha[0] = 0;
     return 1;

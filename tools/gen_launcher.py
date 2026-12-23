@@ -33,7 +33,7 @@ GALBERIK_REWRITES = {
         (r"\?v=' \+ Date\.now\(\)\)", "')", 8),
         (r"\?v=\$\{Date\.now\(\)\}`\)", "`)", 2),
         (r"/hen/status\?t=' \+ Date\.now\(\)", "/hen/status'", 1),
-        (r"/inkjet/status\?t=' \+ Date\.now\(\)", "/inkjet/status'", 1),
+        (r"/inkjet/status\?t=' \+ Date\.now\(\)", "/inkjet/status'", 2),
         (r"if \(inkjet\.running\) \{ resolve\(\); return; \}", "resolve(); return;", 1),
         (r"\n  inkjet\.stateTimer = setInterval\(inkjetRefreshState, 4000\);", "", 1),
     ],
@@ -41,6 +41,7 @@ GALBERIK_REWRITES = {
     "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
     "src/poc/payload.probe1410.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
 }
+ELFLDR_SHA256 = "66968bae6159d8fb06125fcd43fb99cf64d6bfdf730c70f37a6f5d056ff63458"
 WOBKOT_FILES = ("LICENSE.txt", "src/misc.js", "src/userland.js", "src/kernel.js", "src/ps5/impl.js", "src/ps5/relapse.js")
 RETIRED = ("firmware.js", "rop.js", "webkit.js", "socket_test.js", "lua-vm.js", "utils/mem.js", "utils/syscalls.js")
 METHODS = [
@@ -190,14 +191,17 @@ def main():
             os.unlink(p)
     copy_tree(os.path.join(LOADER, "offsets"), os.path.join(ver_dir, "offsets"))
     shared = os.path.join(ver_dir, "shared")
-    elfldr = None
     for name in sorted(os.listdir(os.path.join(LOADER, "shared"))):
-        if name.endswith((".elf", ".bin")):
+        if name.endswith((".elf", ".bin")) and not name.startswith("elfldr"):
             copy(os.path.join(LOADER, "shared", name), os.path.join(shared, name))
-            if name.startswith("elfldr"):
-                elfldr = name
-    if not elfldr:
-        raise SystemExit("gen_launcher: no elfldr in remote-loader shared/")
+    elfldr = "elfldr-ps5-v0.28.elf"
+    source = os.path.join(GALBERIK, "src", "poc", "probe757_payload.elf")
+    if not os.path.isfile(source):
+        raise SystemExit("gen_launcher: run git submodule update --init third_party/ps5-galberik")
+    with open(source, "rb") as fh:
+        if hashlib.sha256(fh.read()).hexdigest() != ELFLDR_SHA256:
+            raise SystemExit("gen_launcher: probe757_payload.elf is not elfldr v0.28 any more")
+    copy(source, os.path.join(shared, elfldr))
     for rel in WOBKOT_FILES:
         copy(os.path.join(LOADER, "vendor", "wobkot", rel), os.path.join(ver_dir, "vendor", "wobkot", rel))
     for m in METHODS:

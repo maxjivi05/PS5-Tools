@@ -925,5 +925,12 @@
   "time.in_min": "{n} 分後",
   "time.in_h": "{n} 時間後",
   "time.in_d": "{n}日後",
-  "lossless.no_converter": "変換ツールをダウンロードできませんでした。"
+  "lossless.no_converter": "変換ツールをダウンロードできませんでした。",
+  "payloads.link": "GitHubまたはダウンロードのリンク",
+  "payloads.which_file": "どのファイルですか？",
+  "error.no_payload_file": "このリンクにペイロードのファイルが見つかりません。",
+  "error.already_listed": "このペイロードはすでにリストにあります。",
+  "error.sources_full": "リストがいっぱいです。先にソースを削除してください。",
+  "payloads.advanced": "詳細設定",
+  "payloads.added": "{name}を追加しました。"
 }
