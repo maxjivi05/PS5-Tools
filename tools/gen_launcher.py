@@ -33,7 +33,7 @@ GALBERIK_REWRITES = {
         (r"\?v=' \+ Date\.now\(\)\)", "')", 8),
         (r"\?v=\$\{Date\.now\(\)\}`\)", "`)", 2),
         (r"/hen/status\?t=' \+ Date\.now\(\)", "/hen/status'", 1),
-        (r"/inkjet/status\?t=' \+ Date\.now\(\)", "/inkjet/status'", 1),
+        (r"/inkjet/status\?t=' \+ Date\.now\(\)", "/inkjet/status'", 2),
         (r"if \(inkjet\.running\) \{ resolve\(\); return; \}", "resolve(); return;", 1),
         (r"\n  inkjet\.stateTimer = setInterval\(inkjetRefreshState, 4000\);", "", 1),
     ],
