@@ -19,6 +19,7 @@ const App = (() => {
     "framegen.start": "jobtype.framegen_start",
     "lossless.convert": "jobtype.lossless_convert",
     "payloads.check": "jobtype.payloads_check",
+    "payloads.add": "payloads.add",
     "payloads.update": "jobtype.payloads_update",
     "payloads.rollback": "jobtype.payloads_rollback",
     "payloads.load": "jobtype.payloads_load",
@@ -47,7 +48,7 @@ const App = (() => {
     "fs.compress": "jobtype.fs_compress"
   };
 
-  const PASSIVE_JOBS = new Set(["games.scan", "saves.scan", "cloud.list", "payloads.versions", "payloads.check"]);
+  const PASSIVE_JOBS = new Set(["games.scan", "saves.scan", "cloud.list", "payloads.versions", "payloads.check", "payloads.add"]);
   const CTX_TOPICS = ["config", "cloud", "github", "toolbox", "auth", "saves", "payloads"];
   const LIVE_DEBOUNCE = 150;
   const LIVE_RETRY = 400;

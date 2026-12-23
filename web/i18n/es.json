@@ -925,5 +925,12 @@
   "time.in_min": "En {n} min",
   "time.in_h": "En {n} h",
   "time.in_d": "En {n} d",
-  "lossless.no_converter": "No se pudo descargar el conversor."
+  "lossless.no_converter": "No se pudo descargar el conversor.",
+  "payloads.link": "Enlace de GitHub o de descarga",
+  "payloads.which_file": "¿Qué archivo?",
+  "error.no_payload_file": "No se encontró ningún archivo de payload en este enlace.",
+  "error.already_listed": "Este payload ya está en la lista.",
+  "error.sources_full": "La lista está llena. Quita primero una fuente.",
+  "payloads.advanced": "Avanzado",
+  "payloads.added": "{name} añadido."
 }

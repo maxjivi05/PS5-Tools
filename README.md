@@ -240,7 +240,7 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 1. **Saves → Sign in with Google**: scan the QR code, enter the code and approve.
    [Setting up Google Drive](docs/GOOGLE_DRIVE.md) explains the client ID and secret.
 2. Turn on **Automatic backup** and choose how often and how many versions to keep.
-3. **Payloads → Check for updates**, then download kstuff. **Add source** adds anything else.
+3. **Payloads → Check for updates**, then download kstuff. **Add source** adds anything else: paste its GitHub link.
 4. **Payloads → Relapse setup**, or **Add PS5-Tools** if you already have an autoload list.
 5. Optional: **Servers → Web interface → Require sign-in** asks for a password before anyone on your network can open
    PS5-Tools.
