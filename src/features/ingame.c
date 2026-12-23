@@ -93,6 +93,8 @@ typedef struct {
     uint32_t pack_bytes;
     int64_t fg_logged;
     uint32_t make_w;
+    int room_tried;
+    int roomy;
     uint32_t make_h;
     uint32_t make_model;
     int64_t loaded_at;
@@ -730,11 +732,36 @@ static void fix_closing(const session *s, const ig_ops *ops)
     log_msg("ingame: the closing fix for %s %s (%s)", s->title, said[r], hex);
 }
 
+static void make_room(session *s, const ig_ops *ops)
+{
+    static const char *const said[] = {
+        [GAMEFIX_DONE] = "lowered to make room", [GAMEFIX_THERE] = "was lowered already", [GAMEFIX_OTHER_CODE] = "is not where this version keeps it", [GAMEFIX_FAILED] = "could not be changed"};
+    const gameroom *r = MAY_ENABLE && s->sent.fg ? gameroom_find(s->title) : NULL;
+    if (!r || s->room_tried)
+        return;
+    s->room_tried = 1;
+    gamefix_result got = gameroom_set(r, &g_load.target, ops, 1);
+    s->roomy = got == GAMEFIX_DONE || got == GAMEFIX_THERE;
+    log_msg("ingame: the graphics memory limit of %s %s", s->title, said[got]);
+}
+
+static void give_room_back(session *s, const ig_ops *ops)
+{
+    const gameroom *r = s->roomy ? gameroom_find(s->title) : NULL;
+    if (!r)
+        return;
+    s->roomy = 0;
+    log_msg("ingame: the graphics memory limit of %s %s", s->title, gameroom_set(r, &g_load.target, ops, 0) == GAMEFIX_DONE ? "put back" : "NOT put back");
+}
+
 static void try_load(session *s)
 {
     if (now_mono_ms() < s->next_try)
         return;
     if (!switched_on(s)) {
+        ig_ops back;
+        plat_game_ops(&s->game, &back);
+        give_room_back(s, &back);
         disarm(s);
         memset(s, 0, sizeof(*s));
         return;
@@ -761,8 +788,10 @@ static void try_load(session *s)
         remember(s);
     }
     ig_inject_state state = ig_inject(&g_load, &ops, &images, &in, &r);
-    if (state == IG_INJECT_ARMED)
+    if (state == IG_INJECT_ARMED) {
+        make_room(s, &ops);
         return;
+    }
     if (state == IG_INJECT_DONE) {
         s->state = SESSION_ACTIVE;
         s->shared = r.shared;
@@ -771,6 +800,7 @@ static void try_load(session *s)
         log_msg("ingame: module loaded into %s (pid %d)", s->title, s->game.pid);
         fix_closing(s, &ops);
     } else if (state != IG_INJECT_LATER || now_mono_ms() > s->since + LOAD_WAIT_MS || (r.held && ++s->holds == HOLDS_MAX) || slept(a.mono, a.wall)) {
+        give_room_back(s, &ops);
         disarm(s);
         refuse(s, r.why, r.detail);
     } else if (r.held) {
