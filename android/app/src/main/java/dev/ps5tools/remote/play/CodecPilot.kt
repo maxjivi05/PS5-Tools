@@ -5,6 +5,7 @@ import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.util.Log
 import dev.ps5tools.remote.data.RpKeys
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
@@ -59,7 +60,7 @@ class CodecPilot(host: String, httpPort: Int, keys: RpKeys, icon: ByteArray, ask
 
     private fun onFrame(source: ImageReader) {
         source.acquireLatestImage()?.use { image ->
-            wanted.getAndSet(null)?.complete(match.read(picture(image)))
+            wanted.getAndSet(null)?.complete(runCatching { match.read(picture(image)) }.onFailure { Log.w("pilot", it) }.getOrNull())
         }
     }
 

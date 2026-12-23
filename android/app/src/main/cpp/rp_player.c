@@ -12,6 +12,9 @@
 #include "rp.h"
 #include "rp_stream.h"
 
+#define PICTURE_FORMAT 0x23
+#define COLOR_YUV420_FLEXIBLE 0x7f420888
+
 typedef struct {
     JavaVM *vm;
     jobject listener;
@@ -197,6 +200,8 @@ static int start_video(player *p)
     AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_HEIGHT, p->height);
     AMediaFormat_setInt32(f, "low-latency", 1);
     AMediaFormat_setInt32(f, "priority", 0);
+    if (ANativeWindow_getFormat(p->window) == PICTURE_FORMAT)
+        AMediaFormat_setInt32(f, AMEDIAFORMAT_KEY_COLOR_FORMAT, COLOR_YUV420_FLEXIBLE);
     p->video = AMediaCodec_createDecoderByType(mime);
     int ok = p->video && AMediaCodec_configure(p->video, f, p->window, NULL, 0) == AMEDIA_OK && AMediaCodec_start(p->video) == AMEDIA_OK;
     AMediaFormat_delete(f);
