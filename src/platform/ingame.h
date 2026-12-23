@@ -10,6 +10,7 @@ typedef struct {
 
 int plat_game_find(const char *title_id, plat_game *out);
 int plat_game_alive(const plat_game *g);
+int plat_game_halted(const plat_game *g);
 int64_t plat_game_age_ms(const plat_game *g);
 void plat_game_ops(plat_game *g, ig_ops *out);
 int plat_game_wake(const plat_game *g);

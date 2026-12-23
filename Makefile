@@ -68,6 +68,7 @@ LDLIBS := -lSceUserService -lSceSystemService -lSceAppInstUtil -lSceRegMgr
 OUT := $(BUILD)/ps5-tools.elf
 CRT_DIR := third_party/ps5upload/payload/third_party/sdk-crt
 CRT_TABLE := upstream/ps5-payload-sdk/crt/kernel.c
+CRT_RTLD := upstream/ps5-payload-sdk/crt/rtld.c
 CRT_NAMES := crt syscall klog nid kernel rtld rtld_so rtld_sprx rtld_payload rtld_dlfcn mdbg patch kernel_procio kernel_iommu _start
 CRT_OBJ := $(addprefix $(BUILD)/crt/,$(addsuffix .o,$(CRT_NAMES)))
 CRT1 := $(BUILD)/crt/crt1.o
@@ -188,12 +189,16 @@ $(BUILD)/gen/crt/kernel.c: $(CRT_DIR)/kernel.c $(CRT_TABLE) tools/gen_crt_kernel
 	@mkdir -p $(dir $@)
 	$(PYTHON) tools/gen_crt_kernel.py $(CRT_DIR)/kernel.c $(CRT_TABLE) $@
 
-$(CRT_TABLE):
+$(CRT_TABLE) $(CRT_RTLD):
 	$(error Run git submodule update --init upstream/ps5-payload-sdk)
 
 $(BUILD)/crt/kernel.o: $(BUILD)/gen/crt/kernel.c $(wildcard $(CRT_DIR)/*.h)
 	@mkdir -p $(dir $@)
 	$(CRT_CC) -c $(CRT_CFLAGS) -I$(CRT_DIR) -o $@ $<
+
+$(BUILD)/crt/rtld.o: $(CRT_RTLD) $(wildcard $(dir $(CRT_RTLD))*.h)
+	@mkdir -p $(dir $@)
+	$(CRT_CC) -c $(CRT_CFLAGS) -o $@ $<
 
 $(BUILD)/crt/%.o: $(CRT_DIR)/%.c $(wildcard $(CRT_DIR)/*.h)
 	@mkdir -p $(dir $@)

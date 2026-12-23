@@ -10,13 +10,14 @@ LSFG := ../build/host/lsfg
 
 .PHONY: all clean lsfg
 
-all: test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel lsfg
+all: test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel test_gamefix lsfg
 	cd .. && tests/test_core
 	cd .. && tests/test_rp
 	cd .. && tests/test_rp_av
 	cd .. && tests/test_ingame
 	cd .. && tests/test_ingame_load
 	cd .. && tests/test_ingame_kernel
+	cd .. && tests/test_gamefix
 	$(LSFG)/test_lsfg
 
 INGAME := $(addprefix ../src/ingame/,ig_core.c ig_ui.c ig_draw.c ig_pad.c ig_stats.c ig_gpu.c ig_words.c ig_graph.c ig_pace.c ig_fg.c)
@@ -25,6 +26,9 @@ test_ingame_load: test_ingame_load.c ../src/ingame/ig_inject.c $(wildcard ../src
 	$(CC) $(subst address$(COMMA),,$(CFLAGS)) -o $@ $(filter %.c,$^)
 
 test_ingame_kernel: test_ingame_kernel.c ../src/ingame/ig_kernel.c $(wildcard ../src/ingame/*.h)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
+
+test_gamefix: test_gamefix.c ../src/features/gamefix.c $(wildcard ../src/ingame/*.h) ../src/features/gamefix.h
 	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
 test_ingame: test_ingame.c $(INGAME) $(wildcard ../src/ingame/*.h)
@@ -47,7 +51,7 @@ test_core: test_core.c $(CORE)
 	$(CC) $(CFLAGS) -o $@ $^
 
 clean:
-	rm -f test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel ingame_preview
+	rm -f test_core test_rp test_rp_av test_ingame test_ingame_load test_ingame_kernel test_gamefix ingame_preview
 
 include ../toolbox.mk
 

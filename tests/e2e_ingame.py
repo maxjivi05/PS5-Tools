@@ -513,6 +513,14 @@ def main():
         until(lambda: g.inbox() and g.inbox()[1] == 0, "switched off")
         post({"enabled": True})
         until(lambda: g.inbox() and g.inbox()[1] == 1, "switched on")
+        g.note("halted 1")
+        time.sleep(1)
+        still = g.inbox()
+        post({"title": "PPSA01234", "settings": {"size": 90}})
+        time.sleep(2.5)
+        check(g.inbox() == still, "a game that closes or sleeps is not written to")
+        g.note()
+        v3 = until(lambda: g.inbox() and g.inbox()[4 + 4] == 90 and g.inbox(), "the change arrives when the game goes on")
         g.say(3, 2, v3[3], list(v3[4:14]), why=2, fmt=0x8100070421000000)
         s = until(lambda: session()["state"] == "refused" and session(), "refused by the module")
         check(s["why"] == "ingame.why_format" and s["detail"] == "8100070421000000", "why: %s" % s)
@@ -543,6 +551,30 @@ def main():
         check(choice()["closed"] == "all", "kept over a restart")
         post({"title": "PPSA01234", "on": True})
         check("closed" not in choice() and choice()["on"], "switching it on tries again")
+
+        def said():
+            with open(os.path.join(data, "ps5-tools.log")) as f:
+                return f.read().count("closing fix for PPSA38500 does not fit this version")
+
+        check(get()["close_fixes"] == ["PPSA38500"], "the web interface knows which game has a closing fix")
+        r = post({"title": "PPSA38500", "on": True})
+        check("close_fix" not in r["games"]["PPSA38500"], "the closing fix is on by default")
+        for pid, on, count in ((112, True, 1), (113, False, 1), (114, True, 2)):
+            r = post({"title": "PPSA38500", "close_fix": on})
+            check(r["games"]["PPSA38500"].get("close_fix", True) is on and r["games"]["PPSA38500"]["on"], "closing fix %s: %s" % (on, r["games"]))
+            if not on:
+                proc.terminate()
+                proc.wait(timeout=20)
+                proc, c = boot()
+                check(get()["games"]["PPSA38500"]["close_fix"] is False, "kept over a restart")
+            g = Game(root, pid, "PPSA38500")
+            code = g.read(CODE_AT, CODE_USED)
+            g.start()
+            until(lambda: g.entered and g.inbox() and g.inbox()[1] == 1, "loaded")
+            time.sleep(0.5)
+            check(said() == count and g.read(CODE_AT, CODE_USED) == code, "another version of the game is left as it is, tried %d times" % said())
+            g.close()
+            until(lambda: session() is None, "session ends")
     finally:
         proc.terminate()
         proc.wait(timeout=20)
