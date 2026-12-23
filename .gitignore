@@ -7,4 +7,5 @@
 /tests/test_ingame
 /tests/test_ingame_load
 /tests/test_ingame_kernel
+/tests/test_gamefix
 /tests/ingame_preview

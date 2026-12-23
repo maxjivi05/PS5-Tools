@@ -23,6 +23,7 @@ About.
 | ftpsrv | ps5-payload-dev | Reference source | GPL-3.0 | <https://github.com/ps5-payload-dev/ftpsrv> |
 | Garlic Save Manager | earthonion | Research on shared save IDs | Not stated | <https://github.com/earthonion/garlic-savemgr> |
 | Google Play services Auth | Google | Google account picker for one-tap sign-in in the Android app | Android SDK License | <https://developers.google.com/identity/authorization/android> |
+| GTA VI PS5 patches | Eizovoid | Closing fix for GTA VI | Not stated | <https://github.com/Eizovoid/gta-vi-ps5-patches> |
 | kexp | ufm42, itsPLK | Kernel hand-off that starts the ELF loader (bundled) | MIT | <https://github.com/itsPLK/ps5-kexp> |
 | Kraken Jailbreak | MotoSquid (Andrew-dll) | Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled) | MIT | <https://github.com/MotoSquid/PS5-Kraken-Jailbreak> |
 | Kraken Mount | quer3q | Default download source | GPL-3.0 | <https://github.com/quer3q/kraken-mount> |
