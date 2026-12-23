@@ -1,7 +1,7 @@
 # In-game menu and HUD
 
 A small module that PS5-Tools loads into a PS5 game you enabled. It draws a HUD strip and a menu, can add generated pictures
-(LSFG), and needs no per-game offsets. It is off by default: there is one global switch and one switch per game, both under **Games**.
+(LSFG), and needs no per-game offsets, except for the one closing fix below. It is off by default: there is one global switch and one switch per game, both under **Games**.
 
 It is for offline play. It changes a running game, has nothing that hides it, and must not be used online.
 
@@ -13,6 +13,15 @@ ten switches from the menu. In the games that already run at 60 on a 60 Hz TV it
 120 Hz and with VRR has not run on a console. On firmware 14.00 and later the module stays off.
 
 **Known problem:** GTA VI crashes with this frame generation. Leave it off there and use the FGNG mod on the Games page instead.
+
+**Closing fix:** GTA VI can hang on "Closing..." and end with CE-108255-1 when it is closed from the PS menu after a save, also
+without any mod. The fix by Eizovoid, taken from ps5-fgng, changes one byte of the game in memory. It goes in with the module when
+the 16 bytes around it are the ones of version 01.002.001. Any other version is left as it is and the log says so. There is no
+general way around it, because the hang is in the game's own code. On a PS5 Slim with
+firmware 13.20 closing took 44 seconds and ended in the error without it, twice, and 2 to 3 seconds without an error with it, twice. The switch is in the game's settings on the Games page
+(`src/features/gamefix.c`).
+
+A game that is closing, or that the console has stopped for rest mode, is neither read nor written until it goes on.
 
 ## How it is loaded
 

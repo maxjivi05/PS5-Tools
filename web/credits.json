@@ -406,6 +406,13 @@
     "role": "credit.role.ingame_attach"
   },
   {
+    "name": "GTA VI PS5 patches",
+    "author": "Eizovoid",
+    "url": "https://github.com/Eizovoid/gta-vi-ps5-patches",
+    "license": "credit.license_unstated",
+    "role": "credit.role.close_fix"
+  },
+  {
     "name": "DroidDeck HUD",
     "author": "Droid-Deck",
     "url": "https://github.com/Droid-Deck/DroidDeck",

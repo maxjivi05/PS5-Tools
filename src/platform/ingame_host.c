@@ -69,6 +69,11 @@ int plat_game_alive(const plat_game *g)
     return 0;
 }
 
+int plat_game_halted(const plat_game *g)
+{
+    return !plat_game_alive(g) || number(g->pid, "halted");
+}
+
 int64_t plat_game_age_ms(const plat_game *g)
 {
     return now_unix() * 1000 - g->started;
