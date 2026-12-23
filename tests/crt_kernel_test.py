@@ -46,7 +46,7 @@ def main():
         base, sdk = f.read(), g.read()
     merged = gen.merge(base, sdk)
     before, after, official = groups(base), groups(merged), groups(sdk)
-    for v in (0x14000000, 0x14100000, 0x14200000, 0x14220000, 0x14230000):
+    for v in (0x14000000, 0x14100000, 0x14200000, 0x14220000, 0x14230000, 0x14400000, 0x14420000):
         check(v in after and len(after[v]) >= 6, "firmware 0x%08x can start" % v)
     check(after == official, "every address is the SDK's")
     for v, lines in before.items():

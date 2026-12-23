@@ -259,7 +259,7 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
 
-PS5-Tools itself starts on firmware up to 14.23 from an ELF loader you already have running. 14.20, 14.22 and 14.23 are
+PS5-Tools itself starts on firmware up to 14.42 from an ELF loader you already have running. 14.20 and later are
 untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
 has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
@@ -303,7 +303,7 @@ Test builds of the next version. They can crash a game or the console, so back u
 - **Frame generation for Remote Play** in the Android app, on phones with Vulkan 1.3. Not proven on a real
   phone yet.
 - **Guided setup** that picks the right kstuff and game mounter for your firmware.
-- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.23.
+- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.42.
 
 Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools never includes or downloads it.
 
