@@ -69,7 +69,7 @@ const Setup = (() => {
       if (goal.kstuff && state.order.first === state.smp.id) rows.push(el("p", { class: "muted setup-order", text: t("setup.order", { n: state.order.wait_ms / 1000 }) }));
       if (state.smp.can_bind) rows.push(switchRow(choice, "bind", t("setup.bind"), t("setup.bind_why", { port: state.smp.port })));
       else if (!state.smp.local) rows.push(el("div", { class: "notice notice-warn", text: t("setup.bind_why", { port: state.smp.port }) }));
-      if ((state.smp.can_bind || (state.smp.local && !state.early)) && !App.locked()) rows.push(noPassword(ctx, redraw));
+      if ((state.smp.can_bind || (state.smp.local && state.smp.id === state.order.first)) && !App.locked()) rows.push(noPassword(ctx, redraw));
       if (state.backpork) rows.push(switchRow(choice, "fix_backpork", t("setup.stop", { name: "BackPork" }), t("setup.backpork", { name: state.smp.label })));
     }
     if (goal.smp && state.mounter) rows.push(switchRow(choice, "fix_mounter", t("setup.stop", { name: state.mounter }), t("setup.mounter", { name: state.smp.label, other: state.mounter })));

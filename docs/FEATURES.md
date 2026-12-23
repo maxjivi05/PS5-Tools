@@ -71,8 +71,10 @@
   On 12.00 to 13.60 a kstuff-lite dr or Kstuff NG p2k that is already on your autoload list is kept. Neither is proven
   stable there yet, and neither is recommended.
 
-- On 14.00 and later it sets up Kraken Mount instead of ShadowMountPlus. ShadowMountPlus registers games through
-  ShellCore addresses it only knows up to 13.60, so on 14.x it finds games but can't add them to the home screen.
+- On 14.00 and later it sets up Kraken Mount. ShadowMountPlus registers games through ShellCore addresses, and it only
+  knows those of 14.00 to 14.42 since 1.7beta13. With that version or a newer one installed, guided setup keeps
+  ShadowMountPlus on 14.x; an older one finds games there but can't add them to the home screen. 1.7beta13 is a
+  pre-release: open the version list of ShadowMountPlus on the Payloads page to install it. We haven't tested it on 14.x.
   Game folders with Kraken Mount are not proven on 14.x yet. The two can't run together, so guided setup offers to stop
   the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
   the console. PS5-Tools never passes that page on over Tailscale.

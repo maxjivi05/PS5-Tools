@@ -9,7 +9,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e import elf_blob, free_port
+from e2e import elf_blob, free_port, zip_bytes
 from e2e_guard import Console, boot_items, read, write
 
 PASS = 0
@@ -28,6 +28,7 @@ class Repos(BaseHTTPRequestHandler):
              "maxjivi05/kstuff-ng": "kstuff-14x.elf", "quer3q/kraken-mount": "kraken-mount.elf"}
     broken = set()
     asked = []
+    zips = {}
 
     def log_message(self, *a):
         pass
@@ -44,10 +45,19 @@ class Repos(BaseHTTPRequestHandler):
         if m and m.group(1) in self.names:
             repo, data = m.group(1), elf_blob(m.group(1))
             Repos.asked.append(repo)
+            if repo in Repos.zips:
+                tag, zips = Repos.zips[repo]
+                rel = {"tag_name": tag, "draft": False, "prerelease": True, "assets": [
+                    {"name": "Release_%s_%d.zip" % (tag, i), "browser_download_url": "http://%s/zip/%s/%d" % (self.headers["Host"], repo, i),
+                     "size": len(z), "digest": "sha256:" + hashlib.sha256(z).hexdigest()} for i, z in enumerate(zips)]}
+                return self.reply(200, json.dumps([rel] if "?" in self.path else rel).encode(), "application/json")
             return self.reply(200, json.dumps({"tag_name": "v1", "draft": False, "assets": [
                 {"name": "kstuff.elf", "browser_download_url": "http://%s/wrong" % self.headers["Host"], "size": 1}] * (repo == "maxjivi05/kstuff-ng") + [
                 {"name": self.names[repo], "browser_download_url": "http://%s/dl/%s" % (self.headers["Host"], repo), "size": len(data),
                  "digest": "sha256:" + hashlib.sha256(data).hexdigest()}]}).encode(), "application/json")
+        m = re.match(r"/zip/([\w-]+/[\w-]+)/(\d)$", self.path)
+        if m:
+            return self.reply(200, Repos.zips[m.group(1)][1][int(m.group(2))], "application/octet-stream")
         repo = self.path[4:]
         if self.path.startswith("/dl/") and repo in self.names and repo not in Repos.broken:
             return self.reply(200, elf_blob(repo), "application/octet-stream")
@@ -96,6 +106,7 @@ def console(binary, fw):
         write(k.path("firmware"), fw)
     k.lists("ps5-tools.elf\n", files={"ps5-tools.elf": elf_blob("self")})
     Repos.broken.clear()
+    Repos.zips.clear()
     Repos.asked.clear()
     return k
 
@@ -261,6 +272,46 @@ def firmware_14(binary):
     k.start()
     s = setup(k)
     check(s["early"] is True and s["kstuff"] is None and s["smp"]["id"] == "kraken-mount", "later firmware is warned about too %s" % s)
+    k.close()
+
+
+def smp_zip(tag, *names):
+    return zip_bytes([("LICENSE", b"text"), ("tools/other.elf", elf_blob("other"))] + [(n, elf_blob(tag)) for n in names] + [("web/index.html", b"<html>")])
+
+
+def smp_14(binary):
+    smp, repo = "shadowmountplus", "drakmor/ShadowMountPlus"
+    k = console(binary, "14.10")
+    k.start()
+    Repos.zips[repo] = ("1.7beta13", [smp_zip("beta13", "shadowmountplus.elf")] * 2)
+    j = k.c.job("/api/payloads/update", {"id": smp, "version": "1.7beta13"})
+    check(j["state"] == "failed" and j["error"] == "error.asset_not_found", "two zips are ambiguous %s" % j)
+    Repos.zips[repo] = ("1.7beta13", [smp_zip("beta13")])
+    j = k.c.job("/api/payloads/update", {"id": smp, "version": "1.7beta13"})
+    check(j["state"] == "failed" and j["error"] == "error.member_not_found", "another program in the zip is not taken %s" % j)
+    Repos.zips[repo] = ("1.7beta12", [smp_zip("beta12", "shadowmountplus.elf")])
+    j = k.c.job("/api/payloads/update", {"id": smp, "version": "1.7beta12"})
+    check(j["state"] == "done" and setup(k)["smp"]["id"] == "kraken-mount", "beta 12 doesn't know 14.x %s" % j)
+    Repos.zips[repo] = ("1.7beta13", [smp_zip("beta13", "shadowmountplus.elf")])
+    j = k.c.job("/api/payloads/versions", {"id": smp})
+    check([v["version"] for v in j["result"]["versions"]] == ["1.7beta13"], "a release with only a zip is offered %s" % j)
+    j = k.c.job("/api/payloads/update", {"id": smp, "version": "1.7beta13"})
+    check(j["state"] == "done", "installed from the zip %s" % j)
+    s = setup(k)
+    check(s["early"] is True and s["smp"]["id"] == smp and s["smp"]["version"] == "1.7beta13" and s["smp"]["can_bind"] and s["mounter"] == "", "beta 13 is used on 14.x %s" % s)
+    j = apply(k, "games", kstuff=False, smp=True, boot_smp=True, bind=True)
+    check(j["state"] == "done" and smp in k.list() and "kraken" not in k.list() and config_text(k) == NEW_CONFIG, "set up like on older firmware %s %r" % (j, k.list()))
+    check(open(k.path("data", "ps5_autoloader", "shadowmountplus.elf"), "rb").read() == elf_blob("beta13"), "the program from the zip is on the list")
+    check(setup(k)["smp"]["version"] == "1.7beta13" and setup(k)["smp"]["listed"], "not moved back to the stable release %s" % setup(k)["smp"])
+    write(k.path("data", "ps5_autoloader", "shadowmountplus.elf"), elf_blob("old").decode("latin-1"))
+    s = setup(k)
+    check(s["smp"]["id"] == "kraken-mount" and s["mounter"] == "ShadowMountPlus", "an unknown file on the list is not trusted %s" % s)
+    write(k.path("data", "ps5_autoloader", "shadowmountplus.elf"), elf_blob("beta13").decode("latin-1"))
+    k.c.job("/api/payloads/update", {"id": "kraken-mount"})
+    check(setup(k)["smp"]["id"] == smp, "a downloaded Kraken Mount changes nothing")
+    write(k.path("proc.list"), "700 kraken-mount.elf\n")
+    s = setup(k)
+    check(s["smp"]["id"] == "kraken-mount" and s["mounter"] == "ShadowMountPlus", "both in use is still a conflict %s" % s)
     k.close()
 
 
@@ -476,7 +527,7 @@ def page(binary):
 
 def main():
     binary = os.path.abspath(sys.argv[1])
-    for part in (firmware_bands, choices, not_proven, failures, firmware_14, kraken_quits, moved_source, copy_offer, conflicts, other_variant, settings_file, page):
+    for part in (firmware_bands, choices, not_proven, failures, firmware_14, smp_14, kraken_quits, moved_source, copy_offer, conflicts, other_variant, settings_file, page):
         part(binary)
     print("setup tests: %d passed" % PASS)
 
