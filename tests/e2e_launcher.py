@@ -160,7 +160,8 @@ def main():
                      "/app/%s/payloads/relapse.js" % VERSION, "/app/%s/vendor/wobkot/src/userland.js" % VERSION):
             check(need in cache, "manifest lists %s" % need)
         for path in cache:
-            check(urllib.request.urlopen(lurl + urllib.request.quote(path)).status == 200, "cached file served %s" % path)
+            with urllib.request.urlopen(lurl + urllib.request.quote(path)) as r:
+                check(r.status == 200 and len(r.read()) == int(r.headers["Content-Length"]), "cached file served %s" % path)
         for page in ("/app/menu.js", "/app/save.js"):
             src = urllib.request.urlopen(lurl + page).read().decode()
             for target in re.findall(r'L\.base \+ "([^"]*)"', src):
