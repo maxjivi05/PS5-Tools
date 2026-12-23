@@ -16,10 +16,17 @@
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static link_state g_link = LINK_STATE_INIT;
+static pthread_mutex_t g_renewing = PTHREAD_MUTEX_INITIALIZER;
 static char g_token[160];
+static char g_refresh[256];
+static int64_t g_until;
+static int64_t g_renew_after;
 static char g_login[64];
 static int g_loaded;
 static int g_expired;
+
+#define RENEW_EARLY_S 600
+#define RENEW_AGAIN_S 60
 
 static const char *oauth_base(void)
 {
@@ -45,6 +52,8 @@ static void load_locked(void)
     jval *o = json_parse(text, len);
     str_copy(g_token, sizeof(g_token), json_str(o, "token", ""));
     str_copy(g_login, sizeof(g_login), json_str(o, "login", ""));
+    str_copy(g_refresh, sizeof(g_refresh), json_str(o, "refresh", ""));
+    g_until = (int64_t)json_num(o, "until", 0);
     json_free(o);
     free(text);
 }
@@ -65,6 +74,7 @@ void github_headers(gh_headers *h, const char *accept, int with_auth)
     h->list[n++] = "X-GitHub-Api-Version: 2022-11-28";
     h->auth[0] = 0;
     if (with_auth) {
+        github_renew(0);
         pthread_mutex_lock(&g_lock);
         load_locked();
         if (g_token[0])
@@ -106,7 +116,7 @@ static int fetch_login(const char *token, char *login, size_t lcap, char *err, s
     return 0;
 }
 
-static int store(const char *token, const char *login)
+static int store(const char *token, const char *login, const char *refresh, int64_t until)
 {
     sbuf b;
     sb_init(&b);
@@ -114,6 +124,11 @@ static int store(const char *token, const char *login)
     sb_json_str(&b, token);
     sb_puts(&b, ",\"login\":");
     sb_json_str(&b, login);
+    if (refresh[0]) {
+        sb_puts(&b, ",\"refresh\":");
+        sb_json_str(&b, refresh);
+        sb_printf(&b, ",\"until\":%lld", (long long)until);
+    }
     sb_putc(&b, '}');
     int rc = b.oom ? -1 : token_store_save("github", b.p, b.len);
     sb_free(&b);
@@ -123,20 +138,94 @@ static int store(const char *token, const char *login)
         g_expired = 0;
         str_copy(g_token, sizeof(g_token), token);
         str_copy(g_login, sizeof(g_login), login);
+        str_copy(g_refresh, sizeof(g_refresh), refresh);
+        g_until = until;
+        g_renew_after = 0;
         pthread_mutex_unlock(&g_lock);
     }
     return rc;
 }
 
-static int valid_token(const char *t)
+static int valid_token(const char *t, size_t cap)
 {
     size_t n = strlen(t);
-    if (n < 20 || n >= 150)
+    if (n < 20 || n >= cap)
         return 0;
     for (const char *p = t; *p; p++)
         if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_'))
             return 0;
     return 1;
+}
+
+static int store_reply(const jval *o, const char *login)
+{
+    const char *tok = json_str(o, "access_token", ""), *refresh = json_str(o, "refresh_token", "");
+    double lasts = json_num(o, "expires_in", 0);
+    if (!valid_token(tok, sizeof(g_token) - 10))
+        return -1;
+    if (!valid_token(refresh, sizeof(g_refresh)) || lasts <= 0)
+        refresh = "";
+    int64_t until = refresh[0] ? (int64_t)time(NULL) + (int64_t)lasts : 0;
+    if (store(tok, login, refresh, until) != 0)
+        return -2;
+    log_msg("github: signed in, %s", refresh[0] ? "renews itself" : "no end date");
+    return 0;
+}
+
+static void drop_refresh(void)
+{
+    char token[sizeof(g_token)], login[sizeof(g_login)];
+    pthread_mutex_lock(&g_lock);
+    str_copy(token, sizeof(token), g_token);
+    str_copy(login, sizeof(login), g_login);
+    pthread_mutex_unlock(&g_lock);
+    store(token, login, "", 0);
+    github_note_rejected(NULL, 0);
+}
+
+int github_renew(int rejected)
+{
+    char old[sizeof(g_refresh)], login[sizeof(g_login)];
+    int64_t now = (int64_t)time(NULL);
+    int rc = -1;
+    pthread_mutex_lock(&g_renewing);
+    pthread_mutex_lock(&g_lock);
+    load_locked();
+    int due = g_token[0] && g_refresh[0] && now >= g_renew_after && (rejected || now >= g_until - RENEW_EARLY_S);
+    str_copy(old, sizeof(old), g_refresh);
+    str_copy(login, sizeof(login), g_login);
+    if (due)
+        g_renew_after = now + RENEW_AGAIN_S;
+    pthread_mutex_unlock(&g_lock);
+    if (due) {
+        ps5t_config c;
+        config_get(&c);
+        sbuf form, url;
+        sb_init(&form);
+        sb_init(&url);
+        sb_puts(&form, "client_id=");
+        url_encode(&form, c.github_client_id);
+        sb_puts(&form, "&grant_type=refresh_token&refresh_token=");
+        url_encode(&form, old);
+        sb_printf(&url, "%s/oauth/access_token", oauth_base());
+        jval *o = NULL;
+        char err[64] = "";
+        link_result r = oauth_device_poll(url.p, form.p, &o, err, sizeof(err));
+        sb_free(&form);
+        sb_free(&url);
+        pthread_mutex_lock(&g_lock);
+        int same = strcmp(old, g_refresh) == 0;
+        pthread_mutex_unlock(&g_lock);
+        if (r == LINK_DONE) {
+            rc = same ? store_reply(o, login) : -1;
+            json_free(o);
+        } else if (same && strcmp(err, "error.relink_required") == 0) {
+            log_msg("github: renewing the sign-in was refused: %s", err);
+            drop_refresh();
+        }
+    }
+    pthread_mutex_unlock(&g_renewing);
+    return rc;
 }
 
 static int gh_begin(cloud_link_info *info, char *err, size_t cap)
@@ -178,16 +267,11 @@ static link_result gh_poll(const cloud_link_info *info, char *err, size_t cap)
     sb_free(&url);
     if (r == LINK_DONE) {
         char login[64] = "";
-        const char *tok = json_str(o, "access_token", "");
-        if (!valid_token(tok)) {
-            str_copy(err, cap, "error.oauth");
+        fetch_login(json_str(o, "access_token", ""), login, sizeof(login), err, cap);
+        int rc = store_reply(o, login);
+        if (rc != 0) {
+            str_copy(err, cap, rc == -1 ? "error.oauth" : "error.save_failed");
             r = LINK_FAILED;
-        } else {
-            fetch_login(tok, login, sizeof(login), err, cap);
-            if (store(tok, login) != 0) {
-                str_copy(err, cap, "error.save_failed");
-                r = LINK_FAILED;
-            }
         }
     }
     json_free(o);
@@ -209,7 +293,7 @@ static int token_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
     job_progress(j, -1, "job.checking", "GitHub");
     if (fetch_login(tok, login, sizeof(login), err, cap) != 0)
         return -1;
-    if (store(tok, login) != 0) {
+    if (store(tok, login, "", 0) != 0) {
         str_copy(err, cap, "error.save_failed");
         return -1;
     }
@@ -226,7 +310,7 @@ int github_link_submit(void)
 
 int github_token_submit(const char *token)
 {
-    if (!token || !valid_token(token))
+    if (!token || !valid_token(token, sizeof(g_token) - 10))
         return -2;
     char *dup = strdup(token);
     if (!dup)
@@ -266,6 +350,8 @@ int github_unlink(void)
     g_expired = 0;
     g_token[0] = 0;
     g_login[0] = 0;
+    g_refresh[0] = 0;
+    g_until = 0;
     pthread_mutex_unlock(&g_lock);
     return token_store_delete("github");
 }
