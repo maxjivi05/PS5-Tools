@@ -15,7 +15,8 @@ offers a build of that source, unchanged, as a
 
 Two builds of the same source gave the same file. `KSTUFF_FSELF_P3_NOXO=1` is the fix for games
 that freeze the console while loading. It was off by default in that commit. The next commit only turns the same five
-options on by default and changes how one part is linked, so this build is still current (checked on 22 December 2026).
+options on by default and changes how one part is linked, so it changes nothing here. Two later
+commits, of 23 December 2026, help Wine-based programs start on 14.x and are not in this build.
 
 ## What works, from public reports
 
