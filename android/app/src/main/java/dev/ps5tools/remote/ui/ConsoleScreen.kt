@@ -63,9 +63,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -333,6 +335,7 @@ private fun Pages(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit, paint
                 val near by remember { derivedStateOf { abs(index.value - position.value) < 0.999f } }
                 val active = tab == ui.tab
                 val page = ui.pages[tab]
+                var crashes by remember { mutableIntStateOf(0) }
                 DisposableEffect(Unit) { onDispose { painted.remove(tab.id) } }
                 Box(
                     Modifier
@@ -345,7 +348,7 @@ private fun Pages(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit, paint
                         },
                 ) {
                     if (page != null) {
-                        key(ui.generation) {
+                        key(ui.generation, crashes) {
                             WebViewHost(
                                 page.url,
                                 onLoadFailed = { vm.onLoadFailed(tab) },
@@ -360,6 +363,7 @@ private fun Pages(ui: ConsoleUi, vm: ConsoleViewModel, onBack: () -> Unit, paint
                                 active = active,
                                 onExit = onBack,
                                 onRemotePlay = if (tab == ConsoleTab.PS5TOOLS) vm::remotePlay else null,
+                                onGone = { crashes++ },
                             )
                         }
                     }

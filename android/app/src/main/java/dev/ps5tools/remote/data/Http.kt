@@ -143,17 +143,26 @@ object Http {
         onProgress: ((Long) -> Unit)? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         val conn = openHttps(url, timeoutMs, headers) ?: return@withContext false
-        try {
-            if (conn.responseCode !in 200..299) return@withContext false
+        pull(conn, maxBytes, onProgress) { target.outputStream() }
+    }
+
+    suspend fun save(url: String, timeoutMs: Int, headers: Map<String, String>, open: () -> OutputStream?): Boolean = withContext(Dispatchers.IO) {
+        val conn = openUrl(url, timeoutMs, headers, setOf("http", "https"), redirects = false) ?: return@withContext false
+        pull(conn, Long.MAX_VALUE, null, open)
+    }
+
+    private fun pull(conn: HttpURLConnection, maxBytes: Long, onProgress: ((Long) -> Unit)?, open: () -> OutputStream?): Boolean {
+        return try {
+            if (conn.responseCode !in 200..299) return false
             var total = 0L
             conn.inputStream.use { input ->
-                target.outputStream().use { out ->
+                (open() ?: return false).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val r = input.read(buf)
                         if (r < 0) break
                         total += r
-                        if (total > maxBytes) return@withContext false
+                        if (total > maxBytes) return false
                         out.write(buf, 0, r)
                         onProgress?.invoke(total)
                     }
@@ -167,17 +176,20 @@ object Http {
         }
     }
 
-    private fun openHttps(url: String, timeoutMs: Int, headers: Map<String, String>): HttpURLConnection? {
+    private fun openHttps(url: String, timeoutMs: Int, headers: Map<String, String>): HttpURLConnection? =
+        openUrl(url, timeoutMs, headers, setOf("https"), redirects = true)
+
+    private fun openUrl(url: String, timeoutMs: Int, headers: Map<String, String>, schemes: Set<String>, redirects: Boolean): HttpURLConnection? {
         val conn = try {
             val parsed = URL(url)
-            if (parsed.protocol != "https") return null
+            if (parsed.protocol !in schemes) return null
             parsed.openConnection() as HttpURLConnection
         } catch (_: IOException) {
             return null
         }
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
-        conn.instanceFollowRedirects = true
+        conn.instanceFollowRedirects = redirects
         conn.useCaches = false
         headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         return conn

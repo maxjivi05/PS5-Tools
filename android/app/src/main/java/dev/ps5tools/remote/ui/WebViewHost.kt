@@ -6,6 +6,8 @@ import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -61,6 +63,7 @@ fun WebViewHost(
     active: Boolean = true,
     onExit: (() -> Unit)? = null,
     onRemotePlay: (() -> Unit)? = null,
+    onGone: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -71,6 +74,9 @@ fun WebViewHost(
     var painted by remember { mutableStateOf(false) }
     var broken by remember { mutableStateOf(false) }
     val link by rememberUpdatedState(onLink)
+    val gone by rememberUpdatedState(onGone)
+    val picker = rememberWebPicker()
+    val saveFile by rememberUpdatedState(rememberWebSaver())
     val background = MaterialTheme.colorScheme.surface.toArgb()
     val signInRef = remember { arrayOfNulls<() -> Unit>(1) }
     val loaded = remember { arrayOfNulls<String>(1) }
@@ -113,6 +119,9 @@ fun WebViewHost(
                 },
                 "PS5ToolsApp",
             )
+            setDownloadListener { url, userAgent, disposition, _, _ ->
+                if (sameOrigin(Uri.parse(url), loaded[0]?.let(Uri::parse))) saveFile(url, userAgent, disposition) else openInBrowser(context, url)
+            }
         }
     }
     val startSignIn = rememberPhoneSignIn { result ->
@@ -145,7 +154,7 @@ fun WebViewHost(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url
                 val home = loaded[0]?.let(Uri::parse)
-                if (home != null && target.host == home.host && target.port == home.port) return false
+                if (sameOrigin(target, home)) return false
                 if (link(target.host, if (target.port == -1) ConsoleState.DEFAULT_PORT else target.port)) return true
                 openInBrowser(view.context, target.toString())
                 return true
@@ -175,6 +184,11 @@ fun WebViewHost(
                     failed()
                 }
             }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                gone()
+                return true
+            }
         }
     }
 
@@ -182,6 +196,11 @@ fun WebViewHost(
         object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progress = newProgress
+            }
+
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                picker.show(callback, params)
+                return true
             }
         }
     }
@@ -220,6 +239,7 @@ fun WebViewHost(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            picker.cancel()
             webView.stopLoading()
             webView.destroy()
         }
@@ -262,8 +282,6 @@ fun WebViewHost(
 
 private const val STORAGE_POLL_MS = 2_000L
 
-private fun onHome(view: WebView, home: String?): Boolean {
-    val a = home?.let(Uri::parse) ?: return false
-    val b = view.url?.let(Uri::parse) ?: return false
-    return a.host == b.host && a.port == b.port
-}
+private fun onHome(view: WebView, home: String?): Boolean = sameOrigin(view.url?.let(Uri::parse), home?.let(Uri::parse))
+
+private fun sameOrigin(a: Uri?, b: Uri?): Boolean = a != null && b != null && a.host == b.host && a.port == b.port
