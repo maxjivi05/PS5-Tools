@@ -86,11 +86,11 @@ static int discfix_tool_dir(char *out, size_t cap)
     if (env && env[0] && dir_has_tool(env, out, cap))
         return 1;
 
-    const char *self = plat_self_elf();
-    if (!self || !self[0])
-        return 0;
     char base[PS5T_PATH_MAX];
-    str_copy(base, sizeof(base), self);
+    ssize_t len = readlink("/proc/self/exe", base, sizeof(base) - 1);
+    if (len <= 0)
+        return 0;
+    base[len] = '\0';
     char *slash = strrchr(base, '/');
     if (slash)
         *slash = '\0';

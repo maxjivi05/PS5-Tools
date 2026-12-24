@@ -964,7 +964,7 @@
   "discfix.done_note": "This runs in memory and clears if the console is fully powered off; run it again whenever you need it.",
   "discfix.again": "Run again",
   "discfix.error.netinfo": "Couldn't reach the PS5 at that address. Check the IP and that the console is on.",
-  "discfix.error.unavailable": "This feature runs only in the desktop app on Windows or Linux.",
+  "discfix.error.unavailable": "This feature runs only when PS5-Tools runs on a Linux PC.",
   "discfix.error.failed": "The fix didn't complete. Power the PS5 off and on, then try again.",
   "discfix.error.spawn": "Couldn't start the fix. Check that the app has permission to run it.",
   "discfix.progress.starting": "Starting…",
