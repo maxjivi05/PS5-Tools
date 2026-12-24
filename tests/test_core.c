@@ -146,6 +146,36 @@ static void test_tar(const char *tmp)
     CHECK(tar_add_bytes(&w, "manifest.json", "{}", 2, 0) == 0);
     CHECK(tar_add_tree(&w, src, "savedata_prospero/PPSA01234") == 0);
     CHECK(tar_close(&w) == 0);
+    tar_plan plan;
+    tar_open_plan(&w, &plan);
+    CHECK(tar_add_bytes(&w, "manifest.json", "{}", 2, 0) == 0);
+    CHECK(tar_add_tree(&w, src, "savedata_prospero/PPSA01234") == 0);
+    CHECK(tar_close(&w) == 0);
+    char *whole = NULL, *part = malloc(700000);
+    size_t wl = 0;
+    CHECK(fs_read_all(arc, &whole, &wl, 1 << 22) == 0 && wl == plan.size && w.bytes == plan.size);
+    static const size_t steps[] = {1000, 4096, 65536, 699999};
+    for (size_t s = 0; s < sizeof(steps) / sizeof(steps[0]); s++) {
+        uint64_t off = 0;
+        int64_t r;
+        while ((r = tar_plan_read(&plan, off, part, steps[s])) > 0) {
+            CHECK(off + (uint64_t)r <= wl && memcmp(whole + off, part, (size_t)r) == 0);
+            off += (uint64_t)r;
+        }
+        CHECK(r == 0 && off == wl);
+    }
+    CHECK(tar_plan_read(&plan, 1024, part, 4096) == 4096 && memcmp(whole + 1024, part, 4096) == 0);
+    snprintf(path, sizeof(path), "%s/sdimg_save", longdir);
+    CHECK(write_file(path, big, 600000) == 0);
+    plan.open_seg = plan.nsegs;
+    int64_t changed = 0;
+    for (uint64_t off = 0; changed >= 0 && off < plan.size; off += 65536)
+        changed = tar_plan_read(&plan, off, part, 65536);
+    CHECK(changed < 0);
+    tar_plan_free(&plan);
+    CHECK(write_file(path, big, 700000) == 0);
+    free(whole);
+    free(part);
     int n = 0;
     CHECK(tar_list(arc, list_cb, &n) == 0 && n >= 3);
     char *m = NULL;

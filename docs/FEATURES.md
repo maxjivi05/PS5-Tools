@@ -19,11 +19,13 @@
 - **Include homebrew apps** also backs up each app folder in `/data/homebrew` the same way, to
   `PS5 Saves/Homebrew apps/<folder>/`. Retail game dumps there are skipped. Restoring an app keeps the replaced folder
   in `/data/homebrew/.ps5t-safety/`.
+- A save that doesn't fit on the console as a temporary copy is sent straight to the destination.
 - **Recent backups** shows every upload, including the ones that failed and why.
 - You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
   Add them under **Saves → Backup destinations → Add destination** (also in Settings). For SMB, the server field takes
   `192.168.1.20`, `\\NAS\Backups\PS5` or `smb://nas/Backups/PS5`, and the user name can be `DOMAIN\user`. You don't need
-  to sign in to Google to use the others. Google Drive is only used once you sign in to it, and each destination can be
+  to sign in to Google to use the others. For a USB drive, leave the folder empty or enter one such as `PS5 backups`.
+  `/mnt/usb0` or `/mnt/usb1/PS5 backups` picks a drive when several are plugged in. Google Drive is only used once you sign in to it, and each destination can be
   switched off on its own.
 
 ## Payloads

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "../platform/platform.h"
 #include "../core/util.h"
+#include "../core/tar.h"
 
 #define SAVE_MAX_TITLES 1024
 #define SAVE_MAX_RELS 6
@@ -32,6 +33,7 @@ int saves_restore_homebrew(const char *folder, const char *archive, char *safety
 int saves_scan_user(const plat_user *u, int include_ps4, save_title *out, int max);
 void saves_measure(const plat_user *u, save_title *t);
 int saves_archive(const plat_user *u, const save_title *t, const char *out_path);
+int saves_plan(const plat_user *u, const save_title *t, tar_plan *plan);
 int saves_restore(const plat_user *u, const char *title, const char *archive, int other_user, int *touched, int *relinked,
                   char *err, size_t cap);
 int saves_archive_check(const plat_user *u, const char *title, const char *archive, int other_user, char *err, size_t cap);
