@@ -362,16 +362,10 @@ static int parent_space_ok(const char *path, uint64_t need)
     return fs_space_ok(parent, need, SAVE_SPACE_MARGIN);
 }
 
-int saves_archive(const plat_user *u, const save_title *t, const char *out_path)
+static int write_archive(tar_writer *w, const plat_user *u, const save_title *t)
 {
     char home[PS5T_PATH_MAX];
     user_home(u, home, sizeof(home));
-    uint64_t need = (uint64_t)(t->size > 0 ? t->size : 0) + (uint64_t)(t->files > 0 ? t->files : 0) * 2048 + (1u << 20);
-    if (!parent_space_ok(out_path, need))
-        return SAVE_ERR_SPACE;
-    tar_writer w;
-    if (tar_open_write(&w, out_path) != 0)
-        return -1;
     sbuf m;
     sb_init(&m);
     sb_puts(&m, "{\"format\":1,\"tool\":\"PS5-Tools\",");
@@ -395,14 +389,38 @@ int saves_archive(const plat_user *u, const save_title *t, const char *out_path)
         sb_json_str(&m, t->rels[k]);
     }
     sb_puts(&m, "]}");
-    int rc = m.oom ? -1 : tar_add_bytes(&w, "ps5-tools-manifest.json", m.p, m.len, now_unix());
+    int rc = m.oom ? -1 : tar_add_bytes(w, "ps5-tools-manifest.json", m.p, m.len, now_unix());
     sb_free(&m);
     for (int k = 0; k < t->nrels && rc == 0; k++)
-        rc = tar_add_tree(&w, home, t->rels[k]);
-    if (tar_close(&w) != 0)
+        rc = tar_add_tree(w, home, t->rels[k]);
+    if (tar_close(w) != 0)
         rc = -1;
-    if (rc != 0)
+    return rc;
+}
+
+int saves_archive(const plat_user *u, const save_title *t, const char *out_path)
+{
+    uint64_t need = (uint64_t)(t->size > 0 ? t->size : 0) + (uint64_t)(t->files > 0 ? t->files : 0) * 2048 + (1u << 20);
+    if (!parent_space_ok(out_path, need))
+        return SAVE_ERR_SPACE;
+    tar_writer w;
+    if (tar_open_write(&w, out_path) != 0)
+        return errno == ENOSPC ? SAVE_ERR_SPACE : -1;
+    int rc = write_archive(&w, u, t);
+    if (rc != 0) {
         unlink(out_path);
+        return w.full ? SAVE_ERR_SPACE : rc;
+    }
+    return 0;
+}
+
+int saves_plan(const plat_user *u, const save_title *t, tar_plan *plan)
+{
+    tar_writer w;
+    tar_open_plan(&w, plan);
+    int rc = write_archive(&w, u, t);
+    if (rc != 0)
+        tar_plan_free(plan);
     return rc;
 }
 
@@ -878,7 +896,7 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
     user_home(u, home, sizeof(home));
     int64_t asize = fs_size(archive);
     if (!fs_space_ok(home, (uint64_t)(asize > 0 ? asize : 0), SAVE_SPACE_MARGIN)) {
-        str_copy(err, cap, "error.no_space");
+        str_copy(err, cap, "error.no_space_console");
         return -1;
     }
     if (recover_title(home, title) != 0) {
@@ -1246,7 +1264,7 @@ int saves_restore_homebrew(const char *folder, const char *archive, char *safety
     }
     int64_t asize = fs_size(archive);
     if (!fs_space_ok(root, (uint64_t)(asize > 0 ? asize : 0), SAVE_SPACE_MARGIN)) {
-        str_copy(err, cap, "error.no_space");
+        str_copy(err, cap, "error.no_space_console");
         return -1;
     }
     if (path_exists(stage))

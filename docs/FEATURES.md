@@ -19,11 +19,13 @@
 - **Include homebrew apps** also backs up each app folder in `/data/homebrew` the same way, to
   `PS5 Saves/Homebrew apps/<folder>/`. Retail game dumps there are skipped. Restoring an app keeps the replaced folder
   in `/data/homebrew/.ps5t-safety/`.
+- A save that doesn't fit on the console as a temporary copy is sent straight to the destination.
 - **Recent backups** shows every upload, including the ones that failed and why.
 - You can also back up to a USB drive, an SMB share, or an FTP or SFTP server, instead of or as well as Google Drive.
   Add them under **Saves → Backup destinations → Add destination** (also in Settings). For SMB, the server field takes
   `192.168.1.20`, `\\NAS\Backups\PS5` or `smb://nas/Backups/PS5`, and the user name can be `DOMAIN\user`. You don't need
-  to sign in to Google to use the others. Google Drive is only used once you sign in to it, and each destination can be
+  to sign in to Google to use the others. For a USB drive, leave the folder empty or enter one such as `PS5 backups`.
+  `/mnt/usb0` or `/mnt/usb1/PS5 backups` picks a drive when several are plugged in. Google Drive is only used once you sign in to it, and each destination can be
   switched off on its own.
 
 ## Payloads
@@ -79,7 +81,7 @@
   the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
   the console. PS5-Tools never passes that page on over Tailscale.
 - PS5-Tools stops Kraken Mount through its own shutdown request, so it can unmount first. It refuses while a game runs.
-- The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
+- The 14.x kstuff is mja00's own build of their open source branch, still a test build: some games start, some don't, and
   some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
   has to be there first to stop kstuff-lite from mounting the same folders.
@@ -158,8 +160,9 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 [Home screen app](INSTALL.md#home-screen-app).
 
 - On firmware 3.00 to 13.60 it jailbreaks with Relapse. On 14.00 and 14.10 it uses the Kraken chain, and on 14.10 you
-  can also pick TLG's chain. Both 14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe
-  Mode after a power cut, and a reset there erases all user data. Back up your saves first.
+  can also pick TLG's chain. On 14.20, 14.22, 14.23 and 14.40 it uses ElNino, which we have not run on a console. All
+  14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe Mode after a power cut, and a
+  reset there erases all user data. Back up your saves first.
 - **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Some fake packages start with it, others don't yet.
 
 ## Remote access
@@ -174,6 +177,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - Opens PS5-Tools, Orbit Store and payload web pages as tabs, at home or away over Tailscale. If the console can't be
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
+  Optional frame generation on phones with Vulkan 1.3, off by default and not proven on a real phone yet.
 - Orbit Store downloads show up as notifications with progress.
 - Puts a paired console into rest mode at home, and wakes it again.
 - **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with

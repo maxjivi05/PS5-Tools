@@ -51,12 +51,144 @@ static uint64_t parse_octal(const char *p, size_t n)
     return v;
 }
 
+static tar_seg *plan_seg(tar_plan *p)
+{
+    if (p->nsegs == p->cap) {
+        size_t nc = p->cap ? p->cap * 2 : 64;
+        tar_seg *s = realloc(p->segs, nc * sizeof(*s));
+        if (!s)
+            return NULL;
+        p->segs = s;
+        p->cap = nc;
+    }
+    tar_seg *s = &p->segs[p->nsegs];
+    memset(s, 0, sizeof(*s));
+    s->off = p->size;
+    return s;
+}
+
+static int plan_mem(tar_plan *p, const void *data, size_t n)
+{
+    if (n > p->mem_cap - p->mem_len) {
+        size_t nc = p->mem_cap ? p->mem_cap : 8192;
+        while (nc - p->mem_len < n)
+            nc *= 2;
+        char *m = realloc(p->mem, nc);
+        if (!m)
+            return -1;
+        p->mem = m;
+        p->mem_cap = nc;
+    }
+    if (p->nsegs == 0 || p->segs[p->nsegs - 1].path) {
+        tar_seg *s = plan_seg(p);
+        if (!s)
+            return -1;
+        s->mem = p->mem_len;
+        p->nsegs++;
+    }
+    memcpy(p->mem + p->mem_len, data, n);
+    p->mem_len += n;
+    p->segs[p->nsegs - 1].len += n;
+    p->size += n;
+    return 0;
+}
+
+static int plan_file(tar_plan *p, const char *full, const struct stat *st)
+{
+    if (st->st_size == 0)
+        return 0;
+    tar_seg *s = plan_seg(p);
+    if (!s || !(s->path = strdup(full)))
+        return -1;
+    s->len = (uint64_t)st->st_size;
+    s->mtime = (int64_t)st->st_mtime;
+    p->nsegs++;
+    p->size += s->len;
+    return 0;
+}
+
+void tar_open_plan(tar_writer *w, tar_plan *p)
+{
+    memset(w, 0, sizeof(*w));
+    memset(p, 0, sizeof(*p));
+    p->fd = -1;
+    w->plan = p;
+}
+
+void tar_plan_free(tar_plan *p)
+{
+    if (p->fd >= 0)
+        close(p->fd);
+    for (size_t i = 0; i < p->nsegs; i++)
+        free(p->segs[i].path);
+    free(p->segs);
+    free(p->mem);
+    memset(p, 0, sizeof(*p));
+    p->fd = -1;
+}
+
+static int plan_open(tar_plan *p, size_t i)
+{
+    if (p->fd >= 0 && p->open_seg == i)
+        return 0;
+    if (p->fd >= 0)
+        close(p->fd);
+    const tar_seg *s = &p->segs[i];
+    struct stat st;
+    p->fd = fs_open_regular(s->path, O_RDONLY | O_NOFOLLOW, 0);
+    if (p->fd < 0)
+        return -1;
+    p->open_seg = i;
+    if (fstat(p->fd, &st) == 0 && (uint64_t)st.st_size == s->len && (int64_t)st.st_mtime == s->mtime)
+        return 0;
+    close(p->fd);
+    p->fd = -1;
+    return -1;
+}
+
+int64_t tar_plan_read(tar_plan *p, uint64_t off, void *buf, size_t n)
+{
+    size_t lo = 0, hi = p->nsegs;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (p->segs[mid].off + p->segs[mid].len <= off)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    size_t got = 0;
+    for (size_t i = lo; i < p->nsegs && got < n; i++) {
+        const tar_seg *s = &p->segs[i];
+        uint64_t at = off + got - s->off;
+        size_t want = s->len - at < n - got ? (size_t)(s->len - at) : n - got;
+        if (!s->path) {
+            memcpy((char *)buf + got, p->mem + s->mem + at, want);
+            got += want;
+            continue;
+        }
+        if (plan_open(p, i) != 0)
+            return -1;
+        while (want > 0) {
+            ssize_t r = pread(p->fd, (char *)buf + got, want, (off_t)at);
+            if (r < 0 && errno == EINTR)
+                continue;
+            if (r <= 0)
+                return -1;
+            got += (size_t)r;
+            at += (uint64_t)r;
+            want -= (size_t)r;
+        }
+    }
+    return (int64_t)got;
+}
+
 static int wr(tar_writer *w, const void *p, size_t n)
 {
     if (w->err)
         return -1;
-    if (fwrite(p, 1, n, w->f) != n) {
+    if (w->plan ? plan_mem(w->plan, p, n) != 0 : fwrite(p, 1, n, w->f) != n) {
         w->err = 1;
+        w->full = !w->plan && (errno == ENOSPC || errno == EDQUOT);
         return -1;
     }
     w->bytes += n;
@@ -123,6 +255,15 @@ static int add_file(tar_writer *w, const char *full, const char *rel, const stru
     if (header(w, rel, '0', (uint64_t)st->st_size, st->st_mode, st->st_mtime) != 0) {
         close(fd);
         return -1;
+    }
+    if (w->plan) {
+        close(fd);
+        if (plan_file(w->plan, full, st) != 0) {
+            w->err = 1;
+            return -1;
+        }
+        w->bytes += (uint64_t)st->st_size;
+        return pad(w, (uint64_t)st->st_size);
     }
     uint64_t left = (uint64_t)st->st_size;
     char buf[65536];
@@ -191,8 +332,10 @@ int tar_close(tar_writer *w)
     static const char zero[BLK * 2];
     wr(w, zero, sizeof(zero));
     int rc = w->err ? -1 : 0;
-    if (w->f && fclose(w->f) != 0)
+    if (w->f && fclose(w->f) != 0) {
+        w->full = w->full || errno == ENOSPC || errno == EDQUOT;
         rc = -1;
+    }
     w->f = NULL;
     return rc;
 }

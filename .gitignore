@@ -9,3 +9,6 @@
 /tests/test_ingame_kernel
 /tests/test_gamefix
 /tests/ingame_preview
+
+__pycache__/
+*.pyc

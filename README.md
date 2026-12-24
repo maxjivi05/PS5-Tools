@@ -47,6 +47,9 @@
   everything. For offline play, on firmware below 14.00.
 - 🔓 **One-tap jailbreak**: the Android and Linux apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
   firmware 3.00 to 13.60.
+- 💿 **Fix an unpaired disc drive**: gets a detachable drive that lost its pairing working again without internet, until the
+  next full power-off. Runs from a Linux PC, built from source for now; not from Windows, Android or iOS.
+  [Guide and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
@@ -258,17 +261,19 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **3.00 – 13.60** | Relapse | Stable |
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
+| **14.20, 14.22, 14.23, 14.40** | ElNino | Experimental, not tested by us |
 
 PS5-Tools itself starts on firmware up to 14.42 from an ELF loader you already have running. 14.20 and later are
-untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
-has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
+untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, and there is no
+kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
 
-For 14.20, 14.22 and 14.23 there is [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend, GK1899), a separate
-jailbreak page that starts an ELF loader. It also lists 14.00 and 14.10. Some owners report success, others that it fails again and again and needs a restart each
-time. It has no license, so PS5-Tools can't include it, and we haven't tested it.
+On 14.20, 14.22, 14.23 and 14.40 the home screen app uses [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend,
+GK1899). **We have not run it on a console.** Some owners of the original report success, others that it fails again and
+again and needs a restart each time. PS5-Tools bundles it for offline use and starts itself afterwards instead of
+ElNino's Payload Manager.
 
 ---
 
@@ -285,37 +290,6 @@ Test builds of the next version, made between releases. They can crash a game or
 **Or download them**: sign in to GitHub, open the newest green run of the
 [Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
 **Artifacts**. It has the payload, the websrv package, the Android app and the Linux app.
-
-**Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
-
----
-
-## 🧪 Experimental builds
-
-Test builds of the next version. They can crash a game or the console, so back up your saves first.
-
-**What's new in them**
-
-- **HUD and in-game menu** for PS5 games, switched on per game under **Games**. Hold **L3 + R3** to open the menu. For
-  offline play only, and not on firmware 14.00 or later.
-- **Frame generation in games** (LSFG), for games that run below 60 FPS. Proven in one game so far, from 30 to 60 FPS at
-  1080p. It also works in GTA VI 01.002.001 at 4K. [How it works](https://github.com/maxjivi05/PS5-Tools/blob/integration/ingame/docs/INGAME.md).
-- **Frame generation for Remote Play** in the Android app, on phones with Vulkan 1.3. Not proven on a real
-  phone yet.
-- **Guided setup** that picks the right kstuff and game mounter for your firmware.
-- **Firmware 14.x**: a kstuff test build for 14.00 and 14.10, and PS5-Tools itself can start up to 14.42.
-
-Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools never includes or downloads it.
-
-**Get them on the PS5**
-
-1. In PS5-Tools, sign in to GitHub under **Settings**.
-2. Open **Payloads**, open the **PS5-Tools** card and turn on **Experimental builds**.
-3. Choose **Update**, then restart PS5-Tools.
-
-**Or download them**: sign in to GitHub, open the newest green run of the
-[Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
-**Artifacts**. It has the payload, the websrv package and the Android app.
 
 **Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 
@@ -363,6 +337,7 @@ Frame generation needs a file from your own copy of Lossless Scaling. PS5-Tools 
 ## 📚 Documentation
 
 - [Features](docs/FEATURES.md): everything PS5-Tools does
+- [Guides](guides/README.md): step-by-step walkthroughs, like fixing an unpaired disc drive offline
 - [Installing](docs/INSTALL.md): every install method in detail
 - [Google Drive](docs/GOOGLE_DRIVE.md): setting up save backups
 - [Building and testing](docs/BUILDING.md): building from source
@@ -379,7 +354,7 @@ PS5-Tools stands on the work of the PS5 homebrew community. Special thanks to:
 
 - **Jailbreaks**: [Relapse](https://github.com/ntfargo/Relapse-Exploit) (ntfargo, Sonic_Iso, ufm42),
   [Y2JB](https://github.com/Gezine/Y2JB) (Gezine), [Kraken](https://github.com/MotoSquid/PS5-Kraken-Jailbreak)
-  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
+  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q), [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate) and [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend, GK1899)
 - **Loaders and launchers**: [elfldr, websrv and the payload SDK](https://github.com/ps5-payload-dev) (ps5-payload-dev),
   [PS5 WebKit Remote Loader, Payload Manager and the autoloaders](https://github.com/itsPLK) (itsPLK), Wobkot and kexp
   (ufm42)

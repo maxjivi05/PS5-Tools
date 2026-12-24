@@ -29,7 +29,7 @@ typedef struct {
 } ftp_conn;
 
 typedef struct {
-    int fd;
+    cloud_src *file;
     const char *mem;
     size_t len;
 } ftp_src;
@@ -49,7 +49,7 @@ static int fail(ftp_conn *c, int code, int kind)
     if (code == 530)
         return set_err(c, "error.login_failed");
     if (code == 552 || code == 452)
-        return set_err(c, "error.no_space");
+        return set_err(c, "error.dest_full");
     if (code == 550)
         return set_err(c, kind == FTP_PATH_LOOKUP ? "error.not_found" : "error.permission_denied");
     if (code >= 400 && code < 500)
@@ -377,8 +377,8 @@ static int store(ftp_conn *c, const char *path, const ftp_src *src, int64_t tota
     int dfd = begin_xfer(c, FTP_PATH_OTHER, &code, "STOR", path);
     if (dfd < 0)
         return -1;
-    char *buf = src->fd >= 0 ? malloc(FTP_CHUNK) : NULL;
-    if (src->fd >= 0 && !buf) {
+    char *buf = src->file ? malloc(FTP_CHUNK) : NULL;
+    if (src->file && !buf) {
         netio_close(dfd);
         reply(c);
         quiet_cmd_dele(c, path);
@@ -395,12 +395,10 @@ static int store(ftp_conn *c, const char *path, const ftp_src *src, int64_t tota
         }
         const char *p;
         ssize_t n;
-        if (src->fd >= 0) {
-            n = read(src->fd, buf, FTP_CHUNK);
-            if (n < 0 && errno == EINTR)
-                continue;
+        if (src->file) {
+            n = (ssize_t)src->file->read(src->file, sent, buf, FTP_CHUNK);
             if (n < 0) {
-                rc = set_err(c, "error.io");
+                rc = set_err(c, cloud_src_error(src->file));
                 break;
             }
             p = buf;
@@ -427,7 +425,7 @@ static int store(ftp_conn *c, const char *path, const ftp_src *src, int64_t tota
         return set_err(c, "error.cancelled");
     }
     if (code == 552 || code == 452)
-        rc = set_err(c, "error.no_space");
+        rc = set_err(c, "error.dest_full");
     else if (rc == 0 && code != 226 && code != 250)
         rc = code < 0 ? -1 : fail(c, code, FTP_PATH_OTHER);
     else if (rc != 0)
@@ -502,7 +500,7 @@ static int ftp_check(const cloud_dest *d, char *err, size_t cap)
         rc = set_err(&c, "error.permission_denied");
     if (rc == 0) {
         static const char data[] = "ps5-tools\n";
-        ftp_src src = {-1, data, sizeof(data) - 1};
+        ftp_src src = {NULL, data, sizeof(data) - 1};
         rc = store(&c, probe, &src, (int64_t)src.len, NULL);
     }
     if (rc == 0) {
@@ -514,41 +512,30 @@ static int ftp_check(const cloud_dest *d, char *err, size_t cap)
     return rc;
 }
 
-static int ftp_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local_path, job *j,
+static int ftp_upload(const cloud_dest *d, const char *folder_id, const char *name, cloud_src *src, job *j,
                       char *err, size_t cap)
 {
     if (!valid_part(name)) {
         str_copy(err, cap, "error.permission_denied");
         return -1;
     }
-    int lfd = fs_open_regular(local_path, O_RDONLY, 0);
-    struct stat st;
-    if (lfd < 0 || fstat(lfd, &st) != 0) {
-        if (lfd >= 0)
-            close(lfd);
-        str_copy(err, cap, "error.io");
-        return -1;
-    }
     ftp_conn c;
-    if (ftp_open(&c, d, err, cap) != 0) {
-        close(lfd);
+    if (ftp_open(&c, d, err, cap) != 0)
         return -1;
-    }
     char dir[PS5T_PATH_MAX], final[PS5T_PATH_MAX], part[PS5T_PATH_MAX + 8];
     int rc = full_path(&c, d, folder_id, dir, sizeof(dir));
     if (rc == 0 && join(final, sizeof(final), dir, name) != 0)
         rc = set_err(&c, "error.permission_denied");
     if (rc == 0) {
         snprintf(part, sizeof(part), "%s.part", final);
-        ftp_src src = {lfd, NULL, 0};
-        rc = store(&c, part, &src, (int64_t)st.st_size, j);
+        ftp_src from = {src, NULL, 0};
+        rc = store(&c, part, &from, src->size, j);
     }
     if (rc == 0) {
         rc = rename_over(&c, part, final);
         if (rc != 0)
             quiet_cmd_dele(&c, part);
     }
-    close(lfd);
     ftp_close(&c);
     return rc;
 }
@@ -596,7 +583,7 @@ static int ftp_download(const cloud_dest *d, const char *file_id, const char *lo
         return -1;
     }
     if (!local_room(local_path, total)) {
-        set_err(&c, "error.no_space");
+        set_err(&c, "error.no_space_console");
         ftp_close(&c);
         return -1;
     }
@@ -636,7 +623,7 @@ static int ftp_download(const cloud_dest *d, const char *file_id, const char *lo
                 off += w;
             }
             if (off < n) {
-                rc = set_err(&c, errno == ENOSPC ? "error.no_space" : "error.io");
+                rc = set_err(&c, errno == ENOSPC ? "error.no_space_console" : "error.io");
                 break;
             }
             got += n;

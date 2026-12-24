@@ -8,6 +8,7 @@ About.
 | AppImage | AppImage contributors | Linux app | MIT | <https://github.com/AppImage/type2-runtime> |
 | ARMSX3 | jpolo1224 | Frame generation for Remote Play in the Android app | GPL-2.0-or-later | <https://github.com/jpolo1224/ARMSX3> |
 | BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
+| Blu-Point | Gl0ttis | Offline disc-drive fix exploit | MIT | <https://github.com/Gl0ttis/ps5-blu-point> |
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | Compose Multiplatform | JetBrains | Linux app | Apache-2.0 | <https://github.com/JetBrains/compose-multiplatform> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
@@ -17,6 +18,7 @@ About.
 | DXVK | Philip Rebohle and Joshua Ashton | Frame generation for Remote Play in the Android app | Zlib | <https://github.com/doitsujin/dxvk> |
 | Eden | Camille LaVey and the Eden Emulator Project | Frame generation for Remote Play in the Android app | GPL-3.0-or-later | <https://git.eden-emu.dev/eden-emu/eden> |
 | elfldr | ps5-payload-dev | ELF loader on port 9021 and install protocol | GPL-3.0 | <https://github.com/ps5-payload-dev/elfldr> |
+| ElNino | BreadJS, Ascend, GK1899 | Experimental offline jailbreak for firmware 14.20, 14.22, 14.23 and 14.40 in the home screen app (bundled) | GPL-3.0 | <https://github.com/BreadJS/elnino> |
 | etaHEN | etaHEN team | Default download source | GPL-3.0 | <https://github.com/etaHEN/etaHEN> |
 | FFmpeg | FFmpeg contributors | Picture check in the Linux app | LGPL-2.1-or-later | <https://ffmpeg.org> |
 | FGNG | Sword, bsk193 | Frame generation mod in the catalog | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
@@ -54,6 +56,7 @@ About.
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
+| ps5-ddd-bypass | Gl0ttis | Offline disc-drive pairing bypass | MIT | <https://github.com/Gl0ttis/ps5-ddd-bypass> |
 | ps5-fgng | Swordpdf | In-game menu, HUD and frame generation: LSFG graph runner (adapted), display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-fgng loader | Swordpdf | Loading into a running game | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |
@@ -83,7 +86,8 @@ About.
 
 The home screen app bundles PS5 WebKit Remote Loader, Wobkot, Relapse, kexp and elfldr v0.28 so it can jailbreak
 without a network. On firmware 14.00 and 14.10 it uses the Kraken Jailbreak chain instead,
-and on 14.10 it also offers TLG's Jailbreak as a second chain.
+and on 14.10 it also offers TLG's Jailbreak as a second chain. On 14.20, 14.22, 14.23 and 14.40 it uses ElNino
+with ElNino's own build of elfldr.
 Every other payload is downloaded on the console from the sources you choose. See
 [docs/SOURCES.md](docs/SOURCES.md) for the reference copies kept in this repository.
 

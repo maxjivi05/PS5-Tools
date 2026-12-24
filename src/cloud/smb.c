@@ -33,7 +33,7 @@ static void map_error(smb_conn *c, int rc, int connecting, char *err, size_t cap
     else if (has(msg, "BAD_NETWORK_NAME"))
         str_copy(err, cap, "error.share_not_found");
     else if (has(msg, "DISK_FULL") || has(msg, "QUOTA_EXCEEDED") || rc == -ENOSPC)
-        str_copy(err, cap, "error.no_space");
+        str_copy(err, cap, "error.dest_full");
     else if (rc == -ETIMEDOUT || has(msg, "IO_TIMEOUT") || has(msg, "Timeout"))
         str_copy(err, cap, "error.timeout");
     else if (has(msg, "ACCESS_DENIED") || (!connecting && (rc == -EACCES || rc == -EPERM)))
@@ -193,7 +193,7 @@ static int smb_find_folder(const cloud_dest *d, const char *const *parts, int np
     return walk(d, parts, nparts, 0, folder_id, cap, err, ecap);
 }
 
-static int send_file(smb_conn *c, const char *remote, int fd, int64_t total, job *j, char *err, size_t cap)
+static int send_file(smb_conn *c, const char *remote, cloud_src *src, job *j, char *err, size_t cap)
 {
     struct smb2fh *fh = smb2_open(c->ctx, remote, O_WRONLY | O_CREAT | O_TRUNC);
     if (!fh) {
@@ -216,9 +216,9 @@ static int send_file(smb_conn *c, const char *remote, int fd, int64_t total, job
             rc = -1;
             break;
         }
-        ssize_t n = read(fd, buf, chunk);
+        ssize_t n = (ssize_t)src->read(src, off, buf, chunk);
         if (n < 0) {
-            str_copy(err, cap, "error.io");
+            str_copy(err, cap, cloud_src_error(src));
             rc = -1;
             break;
         }
@@ -237,8 +237,8 @@ static int send_file(smb_conn *c, const char *remote, int fd, int64_t total, job
         if (rc)
             break;
         off += n;
-        if (j && total > 0)
-            job_progress(j, (int)(off * 100 / total), NULL, NULL);
+        if (j && src->size > 0)
+            job_progress(j, (int)(off * 100 / src->size), NULL, NULL);
     }
     free(buf);
     if (smb2_close(c->ctx, fh) < 0 && rc == 0) {
@@ -248,7 +248,7 @@ static int send_file(smb_conn *c, const char *remote, int fd, int64_t total, job
     return rc;
 }
 
-static int smb_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local, job *j, char *err,
+static int smb_upload(const cloud_dest *d, const char *folder_id, const char *name, cloud_src *src, job *j, char *err,
                       size_t cap)
 {
     char file[256];
@@ -256,17 +256,9 @@ static int smb_upload(const cloud_dest *d, const char *folder_id, const char *na
         str_copy(err, cap, "error.bad_request");
         return -1;
     }
-    int fd = open(local, O_RDONLY);
-    if (fd < 0) {
-        str_copy(err, cap, "error.io");
-        return -1;
-    }
-    int64_t total = fs_size(local);
     smb_conn c;
-    if (open_conn(d, &c, err, cap) != 0) {
-        close(fd);
+    if (open_conn(d, &c, err, cap) != 0)
         return -1;
-    }
     char rel[CLOUD_ID_MAX], dir[CLOUD_ID_MAX + 256], final_path[CLOUD_ID_MAX + 320], part[CLOUD_ID_MAX + 330];
     full_path(&c, folder_id, dir, sizeof(dir));
     join(rel, sizeof(rel), dir, file);
@@ -278,7 +270,7 @@ static int smb_upload(const cloud_dest *d, const char *folder_id, const char *na
         rc = -1;
     }
     if (rc == 0)
-        rc = send_file(&c, part, fd, total, j, err, cap);
+        rc = send_file(&c, part, src, j, err, cap);
     if (rc == 0) {
         smb2_unlink(c.ctx, final_path);
         int r = smb2_rename(c.ctx, part, final_path);
@@ -289,7 +281,6 @@ static int smb_upload(const cloud_dest *d, const char *folder_id, const char *na
     }
     if (rc != 0)
         smb2_unlink(c.ctx, part);
-    close(fd);
     close_conn(&c);
     return rc;
 }
@@ -385,7 +376,7 @@ static int smb_download(const cloud_dest *d, const char *file_id, const char *lo
         while (w < n) {
             ssize_t k = write(fd, buf + w, (size_t)(n - w));
             if (k <= 0) {
-                str_copy(err, cap, errno == ENOSPC ? "error.no_space" : "error.io");
+                str_copy(err, cap, errno == ENOSPC ? "error.no_space_console" : "error.io");
                 rc = -1;
                 break;
             }

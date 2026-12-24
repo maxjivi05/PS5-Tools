@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import e2e
 from e2e import Client, check, free_port, make_root
 
+LOW = ""
+
 
 def wait_port(port, timeout=20):
     import socket
@@ -108,6 +110,19 @@ def find_tars(top):
     return sorted(out)
 
 
+def low_space(c, u1, stored, label):
+    for tar in find_tars(stored):
+        os.remove(tar)
+    open(LOW, "w").close()
+    j = c.job("/api/cloud/backup", {"force": True}, timeout=120)
+    os.remove(LOW)
+    tars = [t for t in find_tars(stored) if "PPSA01234" in t]
+    check(j["state"] == "done" and len(tars) == 1, "%s a nearly full console still backs up %s" % (label, j))
+    with tarfile.open(tars[0]) as tf:
+        got = tf.extractfile("savedata_prospero/PPSA01234/sdimg_SAVE0").read()
+    check(got == open(os.path.join(u1, "savedata_prospero", "PPSA01234", "sdimg_SAVE0"), "rb").read(), "%s save sent directly is complete" % label)
+
+
 def run_cycle(c, root, u1, dest, stored, label):
     code, r = c.post("/api/backup/destinations", {"destinations": [dest]})
     check(code == 200, "%s destination saved %s" % (label, r))
@@ -157,12 +172,14 @@ def run_cycle(c, root, u1, dest, stored, label):
     j = c.job("/api/cloud/backup", {}, timeout=120)
     check(j["state"] == "done" and [x["title"] for x in j["result"]["uploaded"]] == ["PPSA01234"],
           "%s a same-size change in contents is still uploaded %s" % (label, j["result"]))
+    low_space(c, u1, stored, label)
     for tar in find_tars(stored):
         os.remove(tar)
     return d
 
 
 def main():
+    global LOW
     binary = os.path.abspath(sys.argv[1])
     work = tempfile.mkdtemp(prefix="ps5t-dests-", dir=os.path.abspath("build"))
     root = os.path.join(work, "root")
@@ -175,8 +192,12 @@ def main():
     shim = os.path.join(work, "busy_rename.so")
     subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", shim, os.path.join(os.path.dirname(os.path.abspath(__file__)), "busy_rename.c"), "-ldl"],
                    check=True)
+    space = os.path.join(work, "low_space.so")
+    subprocess.run(["cc", "-shared", "-fPIC", "-O1", "-o", space, os.path.join(os.path.dirname(os.path.abspath(__file__)), "low_space.c"), "-ldl"],
+                   check=True)
+    LOW = os.path.join(work, "low")
     busy_log = os.path.join(work, "busy.log")
-    env = dict(os.environ, PS5T_ROOT=root, LD_PRELOAD=shim, BUSY_RENAME_SUFFIX="/savedata_prospero/PPSA01234",
+    env = dict(os.environ, PS5T_ROOT=root, LD_PRELOAD=shim + " " + space, LOW_SPACE_FLAG=LOW, BUSY_RENAME_SUFFIX="/savedata_prospero/PPSA01234",
                BUSY_RENAME_FAILS="3", BUSY_RENAME_LOG=busy_log)
     log = open(os.path.join(work, "server.log"), "w")
     proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)

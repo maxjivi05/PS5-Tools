@@ -16,7 +16,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#define ROOT_FOLDER "PS5 Saves"
 #define MAX_PENDING 32
 #define MAX_VERSIONS 200
 #define MAX_RECENT 40
@@ -24,6 +23,7 @@
 #define CATCH_UP_RETRY_SECS 900
 #define UPLOAD_SKIPPED 1
 #define UPLOAD_LOCAL_FAILED -2
+#define SAVE_CHANGED "save_changed"
 
 typedef struct {
     char user_hex[16];
@@ -131,6 +131,23 @@ static void state_key(const cloud_dest *d, const char *title, char *out, size_t 
         str_copy(out, cap, title);
     else
         snprintf(out, cap, "%s@%s", title, d->id);
+}
+
+static int dest_current(const cloud_dest *d, const plat_user *u, const save_title *t, int64_t *when)
+{
+    char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
+    state_key(d, t->title, key, sizeof(key));
+    if (!saves_state_check(u, key, t, when))
+        return 0;
+    if (strcmp(d->type, "usb") != 0)
+        return 1;
+    const char *parts[] = {CLOUD_ROOT, u->name, t->title};
+    char folder[CLOUD_ID_MAX], err[64] = "";
+    if (cloud_get(d->type)->find_folder(d, parts, 3, folder, sizeof(folder), err, sizeof(err)) == 0 ||
+        strcmp(err, "error.not_found") != 0)
+        return 1;
+    *when = 0;
+    return 0;
 }
 
 static const char *dest_label(const cloud_dest *d)
@@ -421,23 +438,52 @@ typedef struct {
     int need;
 } dest_run;
 
-static int upload_one(dest_run *r, const plat_user *u, save_title *t, const char *name, const char *tmp, int keep, job *j,
+static int upload_one(dest_run *r, const plat_user *u, save_title *t, const char *name, cloud_src *src, int keep, job *j,
                       char *err, size_t cap)
 {
-    const char *parts[] = {ROOT_FOLDER, u->name, t->title};
+    const char *parts[] = {CLOUD_ROOT, u->name, t->title};
     char folder[CLOUD_ID_MAX];
     int rc = r->p->ensure_folder(&r->d, parts, 3, folder, sizeof(folder), err, cap);
     if (rc == 0)
-        rc = r->p->upload(&r->d, folder, name, tmp, j, err, cap);
-    if (rc != 0 && !dest_fatal(err) && strcmp(err, "error.cancelled") != 0 && !job_cancelled(j)) {
+        rc = r->p->upload(&r->d, folder, name, src, j, err, cap);
+    if (rc != 0 && !dest_fatal(err) && strcmp(err, "error.cancelled") != 0 && strcmp(err, "error.dest_full") != 0 &&
+        !src->error && !job_cancelled(j)) {
         err[0] = 0;
         rc = r->p->ensure_folder(&r->d, parts, 3, folder, sizeof(folder), err, cap);
         if (rc == 0)
-            rc = r->p->upload(&r->d, folder, name, tmp, j, err, cap);
+            rc = r->p->upload(&r->d, folder, name, src, j, err, cap);
     }
     if (rc == 0)
         prune(r->p, &r->d, folder, t->title, keep);
     return rc;
+}
+
+typedef struct {
+    const plat_user *u;
+    const save_title *t;
+    tar_plan plan;
+} direct_ctx;
+
+static int64_t direct_read(cloud_src *s, int64_t off, void *buf, size_t n)
+{
+    direct_ctx *c = s->ctx;
+    int64_t r = tar_plan_read(&c->plan, (uint64_t)off, buf, n);
+    int last = r > 0 && off + r >= s->size;
+    if (last) {
+        save_title *now = malloc(sizeof(*now));
+        if (!now) {
+            s->error = "error.out_of_memory";
+            return -1;
+        }
+        *now = *c->t;
+        saves_measure(c->u, now);
+        if (strcmp(now->fingerprint, c->t->fingerprint) != 0)
+            r = -1;
+        free(now);
+    }
+    if (r < 0)
+        s->error = SAVE_CHANGED;
+    return r;
 }
 
 static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *t, int keep, int live, job *j, char *err,
@@ -462,20 +508,35 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
     snprintf(name, sizeof(name), "%s_%s.tar", t->title, stamp);
     snprintf(tmp, sizeof(tmp), "%s/%s_%s", tmpdir, u->hex, name);
     saves_measure(u, t);
+    cloud_src src;
+    direct_ctx direct = {.u = u, .t = t};
     int arc = saves_archive(u, t, tmp);
-    if (arc != 0) {
-        str_copy(err, cap, arc == SAVE_ERR_SPACE ? "error.no_space" : "error.archive_failed");
+    if (arc == SAVE_ERR_SPACE) {
+        if (saves_plan(u, t, &direct.plan) != 0) {
+            str_copy(err, cap, "error.archive_failed");
+            return UPLOAD_LOCAL_FAILED;
+        }
+        log_msg("backup: no room on the console for a copy of %s, sending it directly", t->title);
+        src = (cloud_src){.size = (int64_t)direct.plan.size, .read = direct_read, .ctx = &direct, .fd = -1};
+    } else if (arc != 0) {
+        str_copy(err, cap, "error.archive_failed");
         return UPLOAD_LOCAL_FAILED;
+    } else {
+        save_title after = *t;
+        saves_measure(u, &after);
+        if (live ? strcmp(after.fingerprint, t->fingerprint) != 0 : after.files != t->files) {
+            unlink(tmp);
+            return UPLOAD_SKIPPED;
+        }
+        if (cloud_src_open(&src, tmp) != 0) {
+            unlink(tmp);
+            str_copy(err, cap, "error.archive_failed");
+            return UPLOAD_LOCAL_FAILED;
+        }
     }
-    save_title after = *t;
-    saves_measure(u, &after);
-    if (live ? strcmp(after.fingerprint, t->fingerprint) != 0 : after.files != t->files) {
-        unlink(tmp);
-        return UPLOAD_SKIPPED;
-    }
-    int64_t size = fs_size(tmp);
-    int failed = 0;
-    for (int i = 0; i < nr && !job_cancelled(j); i++) {
+    int64_t size = src.size;
+    int failed = 0, changed = 0;
+    for (int i = 0; i < nr && !changed && !job_cancelled(j); i++) {
         dest_run *r = &runs[i];
         if (!r->need)
             continue;
@@ -484,13 +545,16 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
             str_copy(e, sizeof(e), r->dead);
         } else {
             job_progress(j, 0, "job.uploading", t->name[0] ? t->name : t->title);
-            if (upload_one(r, u, t, name, tmp, keep, j, e, sizeof(e)) == 0) {
+            if (upload_one(r, u, t, name, &src, keep, j, e, sizeof(e)) == 0) {
                 char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 state_key(&r->d, t->title, key, sizeof(key));
                 saves_state_set(u, key, t);
                 recent_add(u, t, dest_label(&r->d), name, size, live, "");
                 continue;
             }
+            changed = src.error && strcmp(src.error, SAVE_CHANGED) == 0;
+            if (changed)
+                break;
             if (dest_fatal(e))
                 str_copy(r->dead, sizeof(r->dead), e);
         }
@@ -500,12 +564,16 @@ static int upload_title(dest_run *runs, int nr, const plat_user *u, save_title *
         if (strcmp(e, "error.cancelled") != 0)
             recent_add(u, t, dest_label(&r->d), "", 0, live, e[0] ? e : "error.unknown");
     }
-    unlink(tmp);
+    cloud_src_close(&src);
+    if (arc == SAVE_ERR_SPACE)
+        tar_plan_free(&direct.plan);
+    else
+        unlink(tmp);
     if (job_cancelled(j)) {
         str_copy(err, cap, "error.cancelled");
         return -1;
     }
-    return failed ? -1 : 0;
+    return failed ? -1 : changed ? UPLOAD_SKIPPED : 0;
 }
 
 static void list_append(sbuf *b, int *first, const char *hex, const char *title)
@@ -593,10 +661,8 @@ static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
             }
             int needed = 0;
             for (int i = 0; i < nd; i++) {
-                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 int64_t when;
-                state_key(&runs[i].d, t->title, key, sizeof(key));
-                runs[i].need = a->force || !saves_state_check(&users[ui], key, t, &when);
+                runs[i].need = a->force || !dest_current(&runs[i].d, &users[ui], t, &when);
                 needed += runs[i].need;
             }
             if (!needed) {
@@ -693,7 +759,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     char file_id[CLOUD_ID_MAX];
     str_copy(file_id, sizeof(file_id), a->file_id);
     if (!file_id[0]) {
-        const char *parts[] = {ROOT_FOLDER, u.name, a->title};
+        const char *parts[] = {CLOUD_ROOT, u.name, a->title};
         char folder[CLOUD_ID_MAX];
         if (p->find_folder(&d, parts, 3, folder, sizeof(folder), err, cap) != 0)
             return -1;
@@ -748,7 +814,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     int sc = saves_safety_copy(&u, a->title, safety, sizeof(safety));
     if (sc != 0) {
         unlink(tmp);
-        str_copy(err, cap, sc == SAVE_ERR_SPACE ? "error.no_space" : "error.safety_copy_failed");
+        str_copy(err, cap, sc == SAVE_ERR_SPACE ? "error.no_space_console" : "error.safety_copy_failed");
         return -1;
     }
     job_progress(j, 80, "job.restoring", a->title);
@@ -784,7 +850,7 @@ static int list_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.no_user");
         return -1;
     }
-    const char *parts[] = {ROOT_FOLDER, u.name, a->title};
+    const char *parts[] = {CLOUD_ROOT, u.name, a->title};
     int np = a->title[0] ? 3 : 2;
     char folder[CLOUD_ID_MAX];
     if (p->find_folder(&d, parts, np, folder, sizeof(folder), err, cap) != 0) {
@@ -953,10 +1019,8 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             int64_t newest = 0;
             int changed = nd == 0;
             for (int di = 0; di < nd; di++) {
-                char key[SAVE_TITLE_MAX + DEST_ID_MAX + 2];
                 int64_t when;
-                state_key(&ds[di], titles[ti].title, key, sizeof(key));
-                if (!saves_state_check(&users[ui], key, &titles[ti], &when))
+                if (!dest_current(&ds[di], &users[ui], &titles[ti], &when))
                     changed = 1;
                 if (when > newest)
                     newest = when;

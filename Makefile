@@ -9,7 +9,7 @@ PYTHON ?= python3
 SRC_COMMON := $(wildcard src/*.c src/core/*.c src/cloud/*.c src/features/*.c src/toolbox/*.c) src/ingame/ig_inject.c src/ingame/ig_graph.c src/ingame/ig_words.c \
               src/net/https_common.c src/net/https_curl.c src/net/dnsfb.c src/net/httpd.c src/net/oauth_device.c src/platform/platform_common.c
 WEB_FILES := $(shell find web -type f)
-LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-galberik/document/en/ps5/src -type f 2>/dev/null) $(shell find third_party/ps5-webkit-remote-loader/src third_party/ps5-webkit-remote-loader/offsets third_party/ps5-webkit-remote-loader/shared third_party/ps5-webkit-remote-loader/payloads third_party/ps5-webkit-remote-loader/vendor/wobkot/src -type f 2>/dev/null)
+LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-galberik/document/en/ps5/src -type f 2>/dev/null) $(shell find third_party/elnino/src third_party/elnino/index.html third_party/elnino/styles.css third_party/elnino/elfldr.elf -type f 2>/dev/null) $(shell find third_party/ps5-webkit-remote-loader/src third_party/ps5-webkit-remote-loader/offsets third_party/ps5-webkit-remote-loader/shared third_party/ps5-webkit-remote-loader/payloads third_party/ps5-webkit-remote-loader/vendor/wobkot/src -type f 2>/dev/null)
 GEN := $(BUILD)/gen/assets.c
 DEPS_STAMP := $(DEPS)/lib/libcurl.a
 
@@ -51,7 +51,7 @@ TP_CFLAGS :=
 ifeq ($(TARGET),host)
 CC := cc
 SRC := $(SRC_COMMON) src/platform/platform_host.c src/platform/ingame_host.c
-CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread
+CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread -DPS5T_HOST=1
 LDLIBS := -pthread
 IG_CC := $(CC) -fcf-protection=none
 IG_LD := ld -z noexecstack
@@ -237,6 +237,7 @@ test:
 	$(PYTHON) tests/e2e_net.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_safety.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_dests.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_space.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_launcher.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_services.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_changes.py build/host/ps5-tools

@@ -329,6 +329,13 @@
     "role": "credit.role.launcher1410"
   },
   {
+    "name": "ElNino",
+    "author": "BreadJS, Ascend, GK1899",
+    "url": "https://github.com/BreadJS/elnino",
+    "license": "GPL-3.0",
+    "role": "credit.role.launcher1420"
+  },
+  {
     "name": "kstuff-ng no-TF (feat/14.00-no-tf)",
     "author": "mja00, EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko",
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
@@ -523,5 +530,19 @@
     "url": "https://skia.org",
     "license": "BSD-3-Clause",
     "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Blu-Point",
+    "author": "Gl0ttis",
+    "url": "https://github.com/Gl0ttis/ps5-blu-point",
+    "license": "MIT",
+    "role": "credit.role.disc_exploit"
+  },
+  {
+    "name": "ps5-ddd-bypass",
+    "author": "Gl0ttis",
+    "url": "https://github.com/Gl0ttis/ps5-ddd-bypass",
+    "license": "MIT",
+    "role": "credit.role.disc_bypass"
   }
 ]

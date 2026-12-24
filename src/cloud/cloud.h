@@ -5,6 +5,7 @@
 #include "../core/jobs.h"
 #include "../net/oauth_device.h"
 
+#define CLOUD_ROOT "PS5 Saves"
 #define DEST_PROBE "probe"
 #define CLOUD_ID_MAX 384
 #define DEST_MAX 8
@@ -33,6 +34,14 @@ typedef struct {
     char password[128];
 } cloud_dest;
 
+typedef struct cloud_src {
+    int64_t size;
+    int64_t (*read)(struct cloud_src *s, int64_t off, void *buf, size_t n);
+    void *ctx;
+    int fd;
+    const char *error;
+} cloud_src;
+
 typedef struct cloud_provider {
     const char *id;
     const char *name_key;
@@ -51,12 +60,16 @@ typedef struct cloud_provider {
                          size_t ecap);
     int (*find_folder)(const cloud_dest *d, const char *const *parts, int nparts, char *folder_id, size_t cap, char *err,
                        size_t ecap);
-    int (*upload)(const cloud_dest *d, const char *folder_id, const char *name, const char *local_path, job *j, char *err,
+    int (*upload)(const cloud_dest *d, const char *folder_id, const char *name, cloud_src *src, job *j, char *err,
                   size_t cap);
     int (*list)(const cloud_dest *d, const char *folder_id, cloud_file *out, int max, char *err, size_t cap);
     int (*download)(const cloud_dest *d, const char *file_id, const char *local_path, job *j, char *err, size_t cap);
     int (*remove)(const cloud_dest *d, const char *file_id, char *err, size_t cap);
 } cloud_provider;
+
+int cloud_src_open(cloud_src *s, const char *path);
+void cloud_src_close(cloud_src *s);
+const char *cloud_src_error(const cloud_src *s);
 
 const cloud_provider *cloud_get(const char *id);
 int cloud_count(void);
