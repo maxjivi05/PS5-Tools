@@ -6,6 +6,7 @@ import tokenize
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIRS = {".git", "build", "dist", "node_modules", "third_party", "upstream", ".cxx", ".gradle", ".kotlin"}
+VENDOR = {os.path.join("tools", "disc-fix", "blu-point"), os.path.join("tools", "disc-fix", "ps5-ddd-bypass")}
 C_LIKE = (".c", ".h", ".js", ".css")
 HASH_LIKE = (".yml", ".yaml", ".sh", ".mk")
 HASH_NAMES = ("Makefile",)
@@ -66,7 +67,7 @@ def scan_html(text):
 def main():
     problems = []
     for base, dirs, names in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and os.path.relpath(os.path.join(base, d), ROOT) not in VENDOR]
         for name in names:
             path = os.path.join(base, name)
             rel = os.path.relpath(path, ROOT)

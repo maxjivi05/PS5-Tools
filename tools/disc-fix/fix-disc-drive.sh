@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-#
-# fix-disc-drive.sh — restore a lost PS5 detachable-disc-drive pairing, fully offline.
-#
-# When a PS5 with the detachable Blu-ray drive is reset, it can lose its drive
-# pairing. Sony's re-pair goes through PSN and forces a firmware update. This
-# tool restores drive operation without any of that, on a console you own:
-#
-#   1. A pre-authentication DHCPv6 network exploit (Blu-Point) runs at the
-#      early-boot disc-registration prompt and gives the console kernel
-#      read/write plus an ELF loader on port 9021.
-#   2. A small data-only payload (ps5-ddd-bypass) sets three ShellCore flags
-#      that stop the drive being powered off and emulate a successful pairing.
-#
-# After that the drive powers on and discs mount. The flags live in memory and
-# clear on a full power-off, so re-run this after each cold boot if needed.
-#
-# Requirements: a Linux/Windows(WSL)/macOS host with root, python3, and the
-# host on the SAME network as the PS5. The PS5 network must be set to a MANUAL
-# (static) IP first (see --help). Only ever aim this at a console you own.
-#
-# Credits: Blu-Point and ps5-ddd-bypass by Gl0ttis; relapse/kexp by ufm42;
-# elfldr by ps5-payload-dev. See blu-point/README.md and CREDITS.md.
 
 set -u
 
@@ -34,8 +12,8 @@ PS5_IP=""
 PS5_MAC=""
 FW="13.20"
 S2WAIT=120
-MODE="run"      # run | netinfo
-NOPROMPT=0      # 1 = non-interactive (the desktop app drives the power-cycle)
+MODE="run"
+NOPROMPT=0
 
 usage() {
     cat <<EOF
@@ -64,7 +42,7 @@ One-time PS5 setup (do this once, with a controller at the console):
     Default Gateway     : your router (e.g. 192.168.1.1)
     DNS                 : leave as you have them
     MTU                 : Automatic     Proxy : Do Not Use
-  The connection test may report the internet as failed — that is fine; the
+  The connection test may report the internet as failed; that is fine; the
   manual IP is still saved. A manual IP is required for the exploit to line up.
 
 What this tool does, step by step:
@@ -90,11 +68,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# Emit a machine-readable progress marker for the desktop app to parse.
-# Format: "@@PROGRESS <pct> <key>"  (stderr, so it never mixes with JSON/stdout).
 prog() { [ "$NOPROMPT" = 1 ] && echo "@@PROGRESS $1 $2" >&2 || true; }
 
-# Resolve the interface, PS5 MAC and its link-local. Shared by both modes.
 resolve_net() {
     if [ -z "$IFACE" ]; then
         IFACE=$(ip route show default 2>/dev/null | awk '/default/{print $5; exit}')
@@ -114,9 +89,6 @@ ll_from_mac() {
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-# --netinfo: print the recommended manual-IP values as JSON and exit. No root
-# needed. Lets the desktop app pre-fill the exact values for the user to type
-# on the PS5. ps5_ip/mac/ll are best-effort (only when the PS5 is reachable).
 if [ "$MODE" = "netinfo" ]; then
     resolve_net
     host_ip=""; mask=""; gw=""

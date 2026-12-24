@@ -12,8 +12,6 @@
 #ifdef PS5T_HOST
 #include <unistd.h>
 
-/* ---- input validation (these values go into a popen command line) ---- */
-
 static int valid_ipv4(const char *s)
 {
     if (!s || !*s)
@@ -72,8 +70,6 @@ static int valid_fw(const char *s)
     return 1;
 }
 
-/* ---- locate the bundled tool ---- */
-
 static int dir_has_tool(const char *dir, char *out, size_t cap)
 {
     char path[PS5T_PATH_MAX];
@@ -122,10 +118,6 @@ int discfix_available(void)
     return discfix_tool_dir(dir, sizeof(dir));
 }
 
-/* ---- command runner ---- */
-
-/* Build "[pkexec ]<dir>/fix-disc-drive.sh <args> 2>&1". Caller supplies args
- * already validated. Prefix pkexec with a GUI auth prompt when not root. */
 static int build_cmd(char *cmd, size_t cap, const char *dir, const char *args)
 {
     const char *pre = (geteuid() == 0) ? "" : "pkexec ";
@@ -151,7 +143,6 @@ int discfix_netinfo(const char *ps5_ip, sbuf *out, char *err, size_t cap)
         str_copy(err, cap, "discfix.error.unavailable");
         return -1;
     }
-    /* netinfo needs no privileges; never escalate for it. */
     char plain[PS5T_PATH_MAX + 160];
     snprintf(plain, sizeof(plain), "'%s/fix-disc-drive.sh' %s 2>/dev/null", dir, args);
     FILE *fp = popen(plain, "r");
@@ -193,6 +184,29 @@ static void trim_eol(char *s)
         s[--n] = '\0';
 }
 
+static const char *const DISCFIX_PROGRESS[] = {
+    "discfix.progress.starting",
+    "discfix.progress.ready",
+    "discfix.progress.waiting_boot",
+    "discfix.progress.stage1",
+    "discfix.progress.leak",
+    "discfix.progress.rop",
+    "discfix.progress.kaslr",
+    "discfix.progress.kernel",
+    "discfix.progress.jailbroken",
+    "discfix.progress.sending",
+    "discfix.progress.done",
+    "discfix.progress.failed",
+};
+
+static int discfix_known_key(const char *key)
+{
+    for (size_t i = 0; i < sizeof(DISCFIX_PROGRESS) / sizeof(DISCFIX_PROGRESS[0]); i++)
+        if (strcmp(key, DISCFIX_PROGRESS[i]) == 0)
+            return 1;
+    return 0;
+}
+
 static int discfix_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
 {
     discfix_arg *a = argp;
@@ -227,7 +241,7 @@ static int discfix_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         if (strncmp(line, "@@PROGRESS ", 11) == 0) {
             int pct = 0;
             char key[128] = {0};
-            if (sscanf(line + 11, "%d %127s", &pct, key) == 2)
+            if (sscanf(line + 11, "%d %127s", &pct, key) == 2 && discfix_known_key(key))
                 job_progress(j, pct, key, NULL);
         } else if (line[0]) {
             log_msg("discfix: %s", line);
@@ -268,7 +282,7 @@ int discfix_run_submit(const char *ps5_ip, const char *mac, const char *fw)
     return jobs_submit("discfix.run", LANE_LOCAL, discfix_job, a, discfix_arg_free);
 }
 
-#else /* console build: feature not available */
+#else
 
 int discfix_available(void)
 {
