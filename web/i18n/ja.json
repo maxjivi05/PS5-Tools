@@ -964,7 +964,7 @@
   "discfix.done_note": "これはメモリー上で実行され、本体の電源を完全に切るとクリアされます。必要なときに再実行してください。",
   "discfix.again": "もう一度実行",
   "discfix.error.netinfo": "そのアドレスで PS5 に接続できませんでした。IP と本体の電源が入っているか確認してください。",
-  "discfix.error.unavailable": "この機能は Windows または Linux のデスクトップアプリでのみ動作します。",
+  "discfix.error.unavailable": "この機能は、PS5-Tools を Linux PC で実行している場合にのみ動作します。",
   "discfix.error.failed": "修復が完了しませんでした。PS5 の電源を入れ直してからもう一度お試しください。",
   "discfix.error.spawn": "修復を開始できませんでした。アプリに実行の権限があるか確認してください。",
   "discfix.progress.starting": "開始しています…",

@@ -881,6 +881,7 @@ def main():
             except Exception:
                 time.sleep(0.1)
         check(st["platform"] == "host" and st["cloud"]["configured"] and not st["cloud"]["linked"], "initial status")
+        check(st["discfix"] and c.get("/api/discfix")["available"], "disc drive fix found next to the program")
         with urllib.request.urlopen(c.base + "/", timeout=10) as r:
             page = r.read().decode()
         check('rel="apple-touch-icon" href="/img/icon-180.png"' in page and 'rel="manifest" href="/manifest.webmanifest"' in page

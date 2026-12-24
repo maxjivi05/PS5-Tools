@@ -31,7 +31,8 @@ online activation). A disc that mounts but shows a content error (e.g.
 
 ## Requirements
 
-- A host on the **same network** as the PS5: Linux, macOS, or Windows via WSL.
+- A **Linux** host on the **same network** as the PS5. The script uses Linux network
+  tools (`ip`, `sysctl`, `/proc`), so it does not run on macOS or Windows.
 - **root** (the exploit needs raw IPv6/DHCPv6 sockets). On an unrooted Android
   phone this cannot run — raw sockets are not available to normal apps.
 - `python3` and `nc` (netcat) on the host.

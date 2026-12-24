@@ -47,8 +47,9 @@
   everything. For offline play, on firmware below 14.00.
 - 🔓 **One-tap jailbreak**: the Android and Linux apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
   firmware 3.00 to 13.60.
-- 💿 **Fix an unpaired disc drive**: a guided, fully offline repair that re-pairs a disc drive the console no longer
-  recognises, with no internet and no account. [Walkthrough and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
+- 💿 **Fix an unpaired disc drive**: gets a detachable drive that lost its pairing working again without internet, until the
+  next full power-off. Runs from a Linux PC, built from source for now; not from Windows, Android or iOS.
+  [Guide and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no

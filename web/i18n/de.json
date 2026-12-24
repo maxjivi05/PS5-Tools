@@ -964,7 +964,7 @@
   "discfix.done_note": "Dies läuft im Arbeitsspeicher und wird gelöscht, wenn die Konsole vollständig ausgeschaltet wird; führe es bei Bedarf erneut aus.",
   "discfix.again": "Erneut ausführen",
   "discfix.error.netinfo": "Die PS5 war unter dieser Adresse nicht erreichbar. Prüfe die IP und ob die Konsole eingeschaltet ist.",
-  "discfix.error.unavailable": "Diese Funktion läuft nur in der Desktop-App unter Windows oder Linux.",
+  "discfix.error.unavailable": "Diese Funktion läuft nur, wenn PS5-Tools auf einem Linux-PC läuft.",
   "discfix.error.failed": "Die Reparatur wurde nicht abgeschlossen. Schalte die PS5 aus und wieder ein und versuche es erneut.",
   "discfix.error.spawn": "Die Reparatur konnte nicht gestartet werden. Prüfe, ob die App die Berechtigung hat, sie auszuführen.",
   "discfix.progress.starting": "Wird gestartet…",
