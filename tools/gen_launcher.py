@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOADER = os.path.join(ROOT, "third_party", "ps5-webkit-remote-loader")
 GALBERIK = os.path.join(ROOT, "third_party", "ps5-galberik", "document", "en", "ps5")
 TLG = os.path.join(ROOT, "third_party", "tlg-jailbreak", "work", "TLG-Tile", "page", "app", "1.1.0", "m14")
+ELNINO = os.path.join(ROOT, "third_party", "elnino")
 CHAIN_LOADER = re.compile(
     r"\(function \(\) \{(\s*const script = document\.createElement\('script'\);\s*script\.src = 'src/main\.js)(?:\?v=' \+ Date\.now\(\))?'?;"
     r"(\s*script\.async = false;\s*document\.body\.appendChild\(script\);\s*)\}\)\(\);")
@@ -45,6 +46,26 @@ GALBERIK_REWRITES = {
     "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
     "src/poc/payload.probe1410.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
 }
+ELNINO_FIRMWARES = ("14.20", "14.22", "14.23", "14.40")
+ELNINO_FILES = (
+    "LICENSE", "styles.css", "elfldr.elf",
+    "src/main.js", "src/core.js", "src/userland.js", "src/firmware/supported.js", "src/firmware/impl.js",
+    "src/webkit/arw.js", "src/webkit/fontranges-entry.js",
+    "src/native/arena.js", "src/native/boot.fast.js", "src/native/call.js", "src/native/rop.js",
+) + tuple("src/firmware/%s/%s.js" % (kind, fw) for kind in ("offsets", "calibration") for fw in ELNINO_FIRMWARES)
+ELNINO_MAIN = [
+    (r"src\.includes\('\?'\) \? src : `\$\{src\}\?v=\$\{CACHE_TAG\}`", "src", 1),
+    (r"const bootScript = /[^\n]*\n \? 'src/native/boot\.original\.js'\n : 'src/native/boot\.fast\.js';", "const bootScript = 'src/native/boot.fast.js';", 1),
+    (r"(?s)\n  // Chain is done and elfldr is up on 127\.0\.0\.1:9021\..*?\n  \} catch \(e\) \{\n    logger\.error\(`pldmgr autoload: [^\n]*\n  \}\n", "\n", 1),
+]
+ELNINO_PAGE = [
+    (r'\n *<meta http-equiv="Cache-Control"[^>]*>', "", 1),
+    (r'\n *<img class="project-logo"[^>]*>', "", 1),
+    (r'<main class="page">', '<main class="page" id="elnino">', 1),
+    (r"(?s)\(function \(\) \{(?:(?!</script>).)*?const FALLBACK = (?:(?!</script>).)*?load\('src/main\.js', function \(\) \{\s*load\(FALLBACK\);\s*\}\);\s*\}\)\(\);",
+     "(function () { const script = document.createElement('script'); script.src = 'src/main.js'; script.async = false; document.body.appendChild(script); })();", 1),
+]
+ELNINO_ELFLDR_SHA256 = "64f883bd4270f5d265df0761913db550dbe9e8910169e2e637033ed954bebea5"
 ELFLDR_SHA256 = "66968bae6159d8fb06125fcd43fb99cf64d6bfdf730c70f37a6f5d056ff63458"
 WOBKOT_FILES = ("LICENSE.txt", "src/misc.js", "src/userland.js", "src/kernel.js", "src/ps5/impl.js", "src/ps5/relapse.js")
 RETIRED = ("firmware.js", "rop.js", "webkit.js", "socket_test.js", "lua-vm.js", "utils/mem.js", "utils/syscalls.js")
@@ -52,6 +73,7 @@ METHODS = [
     {"id": "relapse", "name": "Relapse", "min": 3.00, "max": 13.60, "payload": "payloads/relapse.js"},
     {"id": "galberik", "name": "Galberik", "min": 14.00, "max": 14.10, "experimental": True, "page": "m14/index.html"},
     {"id": "tlg", "name": "TLG", "min": 14.10, "max": 14.10, "experimental": True, "page": "tlg/index.html"},
+    {"id": "elnino", "name": "ElNino", "min": 14.20, "max": 14.40, "experimental": True, "page": "elnino/index.html"},
 ]
 
 
@@ -65,23 +87,14 @@ def copy_galberik(dst):
         if not rules:
             shutil.copyfile(os.path.join(GALBERIK, rel), out)
             continue
-        with open(os.path.join(GALBERIK, rel), encoding="utf-8") as fh:
-            text = fh.read()
-        for pattern, repl, want in rules:
-            text, n = re.subn(pattern, lambda m: repl, text)
-            if n != want:
-                raise SystemExit("gen_launcher: %s: expected %d of %s, found %d" % (rel, want, pattern, n))
+        text = rewrite(read(os.path.join(GALBERIK, rel)), rules, rel)
         if re.search(r"\?[vt]=['$`]", text) or "CACHE_TAG}" in text:
             raise SystemExit("gen_launcher: %s still has a cache-busting query" % rel)
         with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
     copy(os.path.join(ROOT, "third_party", "ps5-galberik", "LICENSE"), os.path.join(dst, "LICENSE"))
     copy(os.path.join(GALBERIK, "assets", "kraken-banner.jpg"), os.path.join(dst, "assets", "kraken-banner.jpg"))
-    page = read(os.path.join(GALBERIK, "index.html"))
-    for pattern, repl, want in KRAKEN_PAGE:
-        page, n = re.subn(pattern, lambda m: repl, page)
-        if n != want:
-            raise SystemExit("gen_launcher: index.html: expected %d of %s, found %d" % (want, pattern, n))
+    page = rewrite(read(os.path.join(GALBERIK, "index.html")), KRAKEN_PAGE, "Kraken index.html")
     write(os.path.join(dst, "index.html"), chain_page(page, "Kraken index.html"))
 
 
@@ -105,6 +118,31 @@ def copy_tlg(dst):
         raise SystemExit("gen_launcher: offline.js: launchHen not found")
     write(offline, text)
     write(os.path.join(dst, "index.html"), chain_page(read(os.path.join(TLG, "index.html")), "TLG index.html"))
+
+
+def rewrite(text, rules, what):
+    for pattern, repl, want in rules:
+        text, n = re.subn(pattern, lambda m: repl, text)
+        if n != want:
+            raise SystemExit("gen_launcher: %s: expected %d of %s, found %d" % (what, want, pattern, n))
+    return text
+
+
+def copy_elnino(dst):
+    if not os.path.isfile(os.path.join(ELNINO, "src", "main.js")):
+        raise SystemExit("gen_launcher: run git submodule update --init third_party/elnino")
+    for rel in ELNINO_FILES:
+        copy(os.path.join(ELNINO, rel), os.path.join(dst, rel))
+    with open(os.path.join(dst, "elfldr.elf"), "rb") as fh:
+        if hashlib.sha256(fh.read()).hexdigest() != ELNINO_ELFLDR_SHA256:
+            raise SystemExit("gen_launcher: ElNino ships a different elfldr.elf now")
+    script = rewrite(read(os.path.join(ELNINO, "src", "main.js")), ELNINO_MAIN, "ElNino main.js")
+    page = chain_page(rewrite(read(os.path.join(ELNINO, "index.html")), ELNINO_PAGE, "ElNino index.html"), "ElNino index.html")
+    for name, text in (("main.js", script), ("index.html", page)):
+        if "://" in text.replace("indexOf('://')", "") or "?v=" in text:
+            raise SystemExit("gen_launcher: ElNino %s still loads something from outside" % name)
+    write(os.path.join(dst, "src", "main.js"), script)
+    write(os.path.join(dst, "index.html"), page)
 
 
 def read(path):
@@ -215,6 +253,8 @@ def main():
     copy(os.path.join(src, "chain.js"), os.path.join(ver_dir, "m14", "chain.js"))
     copy_tlg(os.path.join(ver_dir, "tlg"))
     copy(os.path.join(src, "chain.js"), os.path.join(ver_dir, "tlg", "chain.js"))
+    copy_elnino(os.path.join(ver_dir, "elnino"))
+    copy(os.path.join(src, "chain.js"), os.path.join(ver_dir, "elnino", "chain.js"))
     copy(os.path.join(src, "launch.js"), os.path.join(ver_dir, "payloads", "launch.js"))
     copy(os.path.join(src, "jailbreak.html"), os.path.join(ver_dir, "jailbreak.html"))
     copy(os.path.join(src, "jailbreak.js"), os.path.join(ver_dir, "jailbreak.js"))

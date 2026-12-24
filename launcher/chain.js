@@ -11,7 +11,7 @@
     css.href = "/app/style.css";
     document.head.appendChild(css);
     if (done) {
-      ["tlgBar", "tlgTerm", "inkjet", "console"].forEach(function (id) {
+      ["tlgBar", "tlgTerm", "inkjet", "console", "elnino"].forEach(function (id) {
         var node = document.getElementById(id);
         if (node) node.hidden = true;
       });

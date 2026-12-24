@@ -158,8 +158,9 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 [Home screen app](INSTALL.md#home-screen-app).
 
 - On firmware 3.00 to 13.60 it jailbreaks with Relapse. On 14.00 and 14.10 it uses the Kraken chain, and on 14.10 you
-  can also pick TLG's chain. Both 14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe
-  Mode after a power cut, and a reset there erases all user data. Back up your saves first.
+  can also pick TLG's chain. On 14.20, 14.22, 14.23 and 14.40 it uses ElNino, which we have not run on a console. All
+  14.x chains are experimental: Kraken reports that some 14.x consoles end up in Safe Mode after a power cut, and a
+  reset there erases all user data. Back up your saves first.
 - **Kstuff NG no-TF** is a kstuff test build for 14.00 and 14.10. Some fake packages start with it, others don't yet.
 
 ## Remote access

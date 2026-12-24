@@ -782,6 +782,7 @@
   "credit.role.launcher": "Offline-Jailbreak in der Startbildschirm-App (enthalten)",
   "credit.role.launcher14": "Experimenteller Offline-Jailbreak für Firmware 14.00 und 14.10 in der Startbildschirm-App (enthalten)",
   "credit.role.launcher1410": "Zweiter experimenteller Offline-Jailbreak für Firmware 14.10 in der Startbildschirm-App (mitgeliefert)",
+  "credit.role.launcher1420": "Experimenteller Offline-Jailbreak für Firmware 14.20, 14.22, 14.23 und 14.40 in der Startbildschirm-App (enthalten)",
   "credit.role.webkit": "WebKit-Exploit und Relapse-Laufzeit (enthalten)",
   "credit.role.kexp": "Kernel-Übergabe, die den ELF-Loader startet (enthalten)",
   "credit.role.shared_saves": "Recherche zu geteilten Speicherdaten-IDs",
