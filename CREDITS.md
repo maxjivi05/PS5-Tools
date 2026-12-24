@@ -8,6 +8,7 @@ About.
 | AppImage | AppImage contributors | Linux app | MIT | <https://github.com/AppImage/type2-runtime> |
 | ARMSX3 | jpolo1224 | Frame generation for Remote Play in the Android app | GPL-2.0-or-later | <https://github.com/jpolo1224/ARMSX3> |
 | BearSSL | Thomas Pornin | TLS for remote access | MIT | <https://www.bearssl.org> |
+| Blu-Point | Gl0ttis | DHCPv6 pre-auth exploit for the offline disc-drive fix (tools/disc-fix) | MIT | <https://github.com/Gl0ttis/ps5-blu-point> |
 | chiaki-ng | Street Pea and chiaki contributors | Remote Play protocol research | AGPL-3.0 | <https://github.com/streetpea/chiaki-ng> |
 | Compose Multiplatform | JetBrains | Linux app | Apache-2.0 | <https://github.com/JetBrains/compose-multiplatform> |
 | curl / libcurl | Daniel Stenberg and contributors | HTTPS client | curl | <https://github.com/curl/curl> |
@@ -55,6 +56,7 @@ About.
 | PS5 Save UID Migrator | mahi-dev | Research on the user ID in save metadata | MIT | <https://github.com/mahi-dev/ps5-save-uid-migrator> |
 | PS5 WebKit Autoloader | itsPLK | Offline jailbreak home screen app in the catalog; per-launcher autoload lists | GPL-3.0 | <https://github.com/itsPLK/ps5-webkit-autoloader> |
 | PS5 WebKit Remote Loader | itsPLK | Offline jailbreak in the home screen app (bundled) | MIT | <https://github.com/itsPLK/ps5-webkit-remote-loader> |
+| ps5-ddd-bypass | Gl0ttis | Disc-drive pairing bypass payload for the offline disc-drive fix (tools/disc-fix) | MIT | <https://github.com/Gl0ttis/ps5-ddd-bypass> |
 | ps5-fgng | Swordpdf | In-game menu, HUD and frame generation: LSFG graph runner (adapted), display, controller and graphics research | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-fgng loader | Swordpdf | Loading into a running game | GPL-3.0 | <https://github.com/Swordpdf/ps5-fgng> |
 | ps5-mvfg | 2ax4 | In-game menu and HUD: display, controller and graphics research | GPL-3.0 | <https://github.com/2ax4/ps5-mvfg> |

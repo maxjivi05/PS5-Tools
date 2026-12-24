@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Offline offset verification — checks all firmware offsets against raw .sprx files.
+
+Parses SPRX ELF headers to compute file-to-VA mapping, then verifies byte
+patterns at each offset without requiring Ghidra.
+
+Usage:
+    python3 tools/verify_offsets.py                  # check all firmware versions
+    python3 tools/verify_offsets.py 12.70 13.20      # check specific versions
+"""
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from offsets import SCENET, LC_GADGETS, LK_WRAPPERS
+
+FIRMWARE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'firmware')
+
+LC_PATTERNS = {
+    'pop_rdi':     b'\x5f\xc3',
+    'pop_rsi':     b'\x5e\xc3',
+    'pop_rdx':     b'\x5a\xc3',
+    'pop_rax':     b'\x58\xc3',
+    'pop_rcx':     b'\x59\xc3',
+    'pivot':       b'\x48\x8b\x67\x38\x5f\xc3',
+    'store':       b'\x48\x89\x07\xc3',
+    'load_rdi':    b'\x48\x8b\x07\xc3',
+    'ret':         b'\xc3',
+    'pop_rbx_r14': b'\x5b\x41\x5e\xc3',
+    'add_rax_rdi': b'\x48\x01\xf8\xc3',
+    'call_rax':    b'\xff\xd0',
+    'jmp_rax':     b'\xff\xe0',
+    'memset_entry': b'\x55\x48\x89\xe5',
+}
+
+LK_GADGET_PATTERNS = {
+    'pop_rbx_r14':          b'\x5b\x41\x5e\xc3',
+    'mov_r8_rbx_call_r14':  b'\x49\x89\xd8\x41\xff\xd6',
+    'clean_syscall':        b'\x49\x89\xca\x0f\x05\xc3',
+}
+
+LK_SYSCALL_NRS = {
+    'read': 3, 'write': 4, 'close': 6, 'getpid': 20,
+    'sendmsg': 28, 'recvfrom': 30, 'fcntl': 92, 'socket': 97,
+    'connect': 98, 'setsockopt': 105, 'socketpair': 135,
+}
+
+LK_PROLOGUE_FUNCS = [
+    'sysctlbyname', 'aio_submit_read', 'aio_wait_single',
+    'aio_submit_rm', 'kernel_dlsym',
+]
+
+SCENET_PROLOGUE_FUNCS = [
+    'sendnotif', 'dispatcher', 'signal_eventloop',
+    'set_sysctl', 'get_sysctl',
+]
+
+SCENET_PLT_FUNCS = [
+    'plt_memcpy', 'plt_socketex', 'plt_bind', 'plt_listen', 'plt_accept',
+    'plt_ioctl', 'plt_read', 'plt_usleep', 'plt_pthread_create',
+    'plt_pthread_join', 'plt_pthread_mutex_unlock',
+]
+
+
+def parse_elf_text_offset(data):
+    """Parse SPRX ELF headers to find the .text segment's file-to-VA delta."""
+    if data[:4] != b'\x7fELF':
+        return 0
+
+    e_phoff = struct.unpack_from('<Q', data, 32)[0]
+    e_phentsize = struct.unpack_from('<H', data, 54)[0]
+    e_phnum = struct.unpack_from('<H', data, 56)[0]
+
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        p_type = struct.unpack_from('<I', data, off)[0]
+        if p_type == 1:  # PT_LOAD
+            p_offset = struct.unpack_from('<Q', data, off + 8)[0]
+            p_vaddr = struct.unpack_from('<Q', data, off + 16)[0]
+            p_flags = struct.unpack_from('<I', data, off + 4)[0]
+            if p_flags & 1:  # PF_X — executable
+                return p_offset - p_vaddr
+    return 0
+
+
+def read_at_va(data, va, length, text_delta):
+    """Read bytes from the file at the given virtual address."""
+    file_off = va + text_delta
+    if file_off < 0 or file_off + length > len(data):
+        return None
+    return data[file_off:file_off + length]
+
+
+def verify_firmware(fw, verbose=True):
+    fw_dir = os.path.join(FIRMWARE_DIR, fw)
+    if not os.path.isdir(fw_dir):
+        if verbose:
+            print(f'  {fw}: firmware directory not found, skipping')
+        return None
+
+    sn = SCENET.get(fw)
+    lc = LC_GADGETS.get(fw)
+    lk = LK_WRAPPERS.get(fw)
+    if not all([sn, lc, lk]):
+        if verbose:
+            print(f'  {fw}: no offsets defined, skipping')
+        return None
+
+    files = {}
+    for lib, fname in [('N', 'libSceNet.sprx'), ('LC', 'libSceLibcInternal.sprx'), ('LK', 'libkernel_sys.sprx')]:
+        path = os.path.join(fw_dir, fname)
+        if not os.path.exists(path):
+            if verbose:
+                print(f'  {fw}: {fname} not found, skipping')
+            return None
+        with open(path, 'rb') as f:
+            files[lib] = f.read()
+
+    deltas = {lib: parse_elf_text_offset(data) for lib, data in files.items()}
+
+    passed = 0
+    failed = 0
+    total = 0
+
+    def check(lib, va, expected, label):
+        nonlocal passed, failed, total
+        total += 1
+        actual = read_at_va(files[lib], va, len(expected), deltas[lib])
+        if actual == expected:
+            passed += 1
+            if verbose:
+                print(f'    PASS  {lib} 0x{va:05x} {expected.hex():20s} {label}')
+        else:
+            failed += 1
+            actual_hex = actual.hex() if actual else 'OUT_OF_RANGE'
+            print(f'    FAIL  {lib} 0x{va:05x} expected={expected.hex()} got={actual_hex} {label}')
+
+    # LC gadgets
+    for name, pattern in LC_PATTERNS.items():
+        if name in lc:
+            check('LC', lc[name], pattern, f'LC {name}')
+
+    # LK gadgets
+    for name, pattern in LK_GADGET_PATTERNS.items():
+        if name in lk:
+            check('LK', lk[name], pattern, f'LK {name}')
+
+    # LK syscall stubs: mov rax, N = 48 C7 C0 XX 00 00 00
+    for name, nr in LK_SYSCALL_NRS.items():
+        if name in lk:
+            if nr < 256:
+                expected = struct.pack('<BBBB', 0x48, 0xC7, 0xC0, nr)
+            else:
+                expected = b'\x48\xc7\xc0' + struct.pack('<I', nr)[:3]
+            check('LK', lk[name], expected, f'LK {name} (syscall {nr})')
+
+    # LK prologue functions
+    for name in LK_PROLOGUE_FUNCS:
+        if name in lk:
+            check('LK', lk[name], b'\x55\x48\x89\xe5', f'LK {name} prologue')
+
+    # SCENET function prologues
+    for name in SCENET_PROLOGUE_FUNCS:
+        if name in sn:
+            check('N', sn[name], b'\x55\x48\x89\xe5', f'N {name} prologue')
+
+    # SCENET PLT stubs
+    for name in SCENET_PLT_FUNCS:
+        if name in sn:
+            check('N', sn[name], b'\xff\x25', f'N {name} PLT stub')
+
+    # SCENET sendnotif frame check (varies by generation)
+    if 'sendnotif' in sn:
+        at5 = read_at_va(files['N'], sn['sendnotif'] + 5, 7, deltas['N'])
+        if at5 and at5[:3] == b'\x48\x81\xec':
+            check('N', sn['sendnotif'] + 5, b'\x48\x81\xec\x38\x0c\x00\x00',
+                  'N sendnotif SUB RSP,0xC38')
+        else:
+            check('N', sn['sendnotif'] + 4, b'\x41\x57\x41\x56\x53\x50\x49\x89',
+                  'N sendnotif push r15;r14;rbx;rax;mov')
+
+    if not verbose:
+        status = 'PASS' if failed == 0 else 'FAIL'
+        print(f'  {fw}: {passed}/{total} passed {f"({failed} FAILED)" if failed else ""}')
+    else:
+        print(f'  {fw}: {passed}/{total} passed, {failed} failed')
+
+    return failed == 0
+
+
+def main():
+    versions = sys.argv[1:] if len(sys.argv) > 1 else sorted(
+        SCENET.keys(), key=lambda v: [int(x) for x in v.split('.')])
+
+    verbose = len(versions) <= 2
+    print(f'Verifying {len(versions)} firmware version(s)...\n')
+
+    results = {}
+    for fw in versions:
+        result = verify_firmware(fw, verbose=verbose)
+        if result is not None:
+            results[fw] = result
+
+    print(f'\n{"=" * 50}')
+    ok = sum(1 for v in results.values() if v)
+    fail = sum(1 for v in results.values() if not v)
+    print(f'TOTAL: {ok} passed, {fail} failed out of {len(results)} verified')
+    if fail:
+        print(f'FAILED: {[fw for fw, v in results.items() if not v]}')
+    return 0 if fail == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
