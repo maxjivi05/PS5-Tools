@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.data
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import org.junit.Assert.assertEquals
@@ -40,5 +41,28 @@ class InstallerTest {
         assertEquals(false, Installer.jobOutcome(obj("""{"state":"failed"}"""), "installed", tile))
         val added = { p: kotlinx.serialization.json.JsonPrimitive -> p.booleanOrNull != null }
         assertEquals(true, Installer.jobOutcome(obj("""{"state":"done","result":{"added":false}}"""), "added", added))
+    }
+
+    @Test
+    fun updatingThroughAMappedPortStaysOnThatPort() = runBlocking {
+        var version = "1.0.0"
+        FakeConsole { _, path, _ ->
+            when {
+                path == "/api/discover" -> 200 to """{"app":"ps5-tools","version":"$version","http_port":1}"""
+                path == "/api/system/restart" -> {
+                    version = "2.0.0"
+                    200 to "{}"
+                }
+                path == "/api/autoload/self" -> 200 to """{"job":1}"""
+                path.startsWith("/api/jobs") -> 200 to """{"state":"done","result":{"added":true}}"""
+                path == Installer.TILE_PATH -> 200 to """{"supported":true,"installed":true,"current":true}"""
+                else -> 200 to "{}"
+            }
+        }.use { console ->
+            val bundle = PayloadBundle("2.0.0", listOf(PayloadBundle.EBOOT to ByteArray(4)))
+            val running = DiscoverInfo(app = "ps5-tools", version = "1.0.0", httpPort = console.port)
+            val result = Installer.install("127.0.0.1", bundle, running, viaPldmgr = false) {}
+            assertEquals(InstallResult.Done(DiscoverInfo(app = "ps5-tools", version = "2.0.0", httpPort = 1), autoload = true), result)
+        }
     }
 }

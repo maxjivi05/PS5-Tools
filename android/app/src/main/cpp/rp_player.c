@@ -12,6 +12,8 @@
 #include "rp.h"
 #include "rp_stream.h"
 
+#define OUTPUT_RETRY_US 500000
+
 typedef struct {
     JavaVM *vm;
     jobject listener;
@@ -23,6 +25,9 @@ typedef struct {
     pthread_t video_drain;
     pthread_t audio_drain;
     atomic_int running;
+    atomic_int failed;
+    int attempt;
+    int64_t out_at;
     int video_started;
     int audio_started;
     int width;
@@ -44,14 +49,57 @@ static int64_t now_us(void)
     return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
 
+static atomic_int cancelled_attempt;
+
+static void on_state(void *user, int state, const char *detail);
+
+static void codec_failed(player *p)
+{
+    if (!atomic_exchange(&p->failed, 1))
+        on_state(p, RP_STREAM_FAILED, "decoder");
+}
+
+static void open_output(player *p)
+{
+    p->out_at = now_us();
+    AAudioStreamBuilder *b = NULL;
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK)
+        return;
+    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setChannelCount(b, 2);
+    AAudioStreamBuilder_setSampleRate(b, 48000);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    if (AAudioStreamBuilder_openStream(b, &p->out) != AAUDIO_OK) {
+        p->out = NULL;
+    } else if (AAudioStream_requestStart(p->out) != AAUDIO_OK) {
+        AAudioStream_close(p->out);
+        p->out = NULL;
+    }
+    AAudioStreamBuilder_delete(b);
+}
+
+static void play(player *p, const uint8_t *pcm, int32_t frames)
+{
+    if (!p->out && now_us() - p->out_at >= OUTPUT_RETRY_US)
+        open_output(p);
+    if (p->out && AAudioStream_write(p->out, pcm, frames, 0) == AAUDIO_ERROR_DISCONNECTED) {
+        AAudioStream_close(p->out);
+        p->out = NULL;
+    }
+}
+
 static void *video_drain(void *arg)
 {
     player *p = arg;
     while (atomic_load(&p->running)) {
         AMediaCodecBufferInfo info;
         ssize_t idx = AMediaCodec_dequeueOutputBuffer(p->video, &info, 10000);
-        if (idx >= 0)
+        if (idx >= 0) {
             AMediaCodec_releaseOutputBuffer(p->video, (size_t)idx, info.size > 0);
+        } else if (idx < AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
+            codec_failed(p);
+            break;
+        }
     }
     return NULL;
 }
@@ -62,39 +110,43 @@ static void *audio_drain(void *arg)
     while (atomic_load(&p->running)) {
         AMediaCodecBufferInfo info;
         ssize_t idx = AMediaCodec_dequeueOutputBuffer(p->audio, &info, 10000);
+        if (idx < AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
+            codec_failed(p);
+            break;
+        }
         if (idx < 0)
             continue;
         size_t cap = 0;
         uint8_t *buf = AMediaCodec_getOutputBuffer(p->audio, (size_t)idx, &cap);
-        if (buf && info.size > 0 && p->out)
-            AAudioStream_write(p->out, buf + info.offset, info.size / 4, 0);
+        if (buf && info.size > 0)
+            play(p, buf + info.offset, info.size / 4);
         AMediaCodec_releaseOutputBuffer(p->audio, (size_t)idx, false);
     }
     return NULL;
 }
 
-static void feed(AMediaCodec *codec, const uint8_t *data, size_t n, int64_t pts, uint32_t flags)
+static int feed(AMediaCodec *codec, const uint8_t *data, size_t n, int64_t pts, uint32_t flags)
 {
     ssize_t idx = AMediaCodec_dequeueInputBuffer(codec, 20000);
     if (idx < 0)
-        return;
+        return -1;
     size_t cap = 0;
     uint8_t *buf = AMediaCodec_getInputBuffer(codec, (size_t)idx, &cap);
     if (!buf || n > cap) {
         AMediaCodec_queueInputBuffer(codec, (size_t)idx, 0, 0, pts, 0);
-        return;
+        return -1;
     }
     memcpy(buf, data, n);
-    AMediaCodec_queueInputBuffer(codec, (size_t)idx, 0, n, pts, flags);
+    return AMediaCodec_queueInputBuffer(codec, (size_t)idx, 0, n, pts, flags) == AMEDIA_OK ? 0 : -1;
 }
 
-static void on_video(void *user, const uint8_t *data, size_t n, int keyframe)
+static int on_video(void *user, const uint8_t *data, size_t n, int keyframe)
 {
     player *p = user;
     (void)keyframe;
-    if (!p->video_started)
-        return;
-    feed(p->video, data, n, now_us(), 0);
+    if (!p->video_started || atomic_load(&p->failed))
+        return 0;
+    return feed(p->video, data, n, now_us(), 0);
 }
 
 static void start_audio(player *p)
@@ -112,16 +164,7 @@ static void start_audio(player *p)
     AMediaFormat_setBuffer(f, "csd-2", &zero, sizeof(zero));
     p->audio = AMediaCodec_createDecoderByType("audio/opus");
     if (p->audio && AMediaCodec_configure(p->audio, f, NULL, NULL, 0) == AMEDIA_OK && AMediaCodec_start(p->audio) == AMEDIA_OK) {
-        AAudioStreamBuilder *b = NULL;
-        if (AAudio_createStreamBuilder(&b) == AAUDIO_OK) {
-            AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
-            AAudioStreamBuilder_setChannelCount(b, 2);
-            AAudioStreamBuilder_setSampleRate(b, 48000);
-            AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-            if (AAudioStreamBuilder_openStream(b, &p->out) == AAUDIO_OK)
-                AAudioStream_requestStart(p->out);
-            AAudioStreamBuilder_delete(b);
-        }
+        open_output(p);
         p->audio_started = pthread_create(&p->audio_drain, NULL, audio_drain, p) == 0;
     }
     AMediaFormat_delete(f);
@@ -188,6 +231,12 @@ static void on_state(void *user, int state, const char *detail)
         (*p->vm)->DetachCurrentThread(p->vm);
 }
 
+static int on_cancelled(void *user)
+{
+    player *p = user;
+    return p->attempt && atomic_load(&cancelled_attempt) >= p->attempt;
+}
+
 static int start_video(player *p)
 {
     const char *mime = p->hevc ? "video/hevc" : "video/avc";
@@ -247,7 +296,7 @@ static int unhex(JNIEnv *env, jstring s, uint8_t out[16])
 
 JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(JNIEnv *env, jclass cls, jstring host, jstring regist, jstring rpKey,
                                                                                   jint width, jint height, jint fps, jint kbps, jint codec, jint mtu, jboolean sound,
-                                                                                  jobject surface, jobject listener, jobjectArray reasonOut)
+                                                                                  jobject surface, jint attempt, jobject listener, jobjectArray reasonOut)
 {
     (void)cls;
     player *p = calloc(1, sizeof(*p));
@@ -259,6 +308,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(
     jclass lc = (*env)->GetObjectClass(env, listener);
     p->on_state = (*env)->GetMethodID(env, lc, "onState", "(ILjava/lang/String;)V");
     p->window = ANativeWindow_fromSurface(env, surface);
+    p->attempt = attempt;
     p->width = width;
     p->height = height;
     p->hevc = codec != RP_CODEC_H264;
@@ -268,7 +318,7 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(
     char reason[32] = "bad_key";
     if (h && p->window && p->on_state && unhex(env, regist, rk) == 0 && unhex(env, rpKey, mk) == 0 && start_video(p) == 0) {
         rp_stream_cfg cfg = {width, height, fps, kbps, codec, mtu};
-        rp_stream_cb cb = {p, on_video, sound ? on_audio : NULL, on_state, on_rumble, on_triggers, on_haptics};
+        rp_stream_cb cb = {p, on_video, sound ? on_audio : NULL, on_state, on_rumble, on_triggers, on_haptics, on_cancelled};
         reason[0] = 0;
         p->stream = rp_stream_open(h, rk, mk, &cfg, &cb, reason);
     } else if (h && p->window) {
@@ -278,7 +328,9 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(
         (*env)->ReleaseStringUTFChars(env, host, h);
     memset(rk, 0, sizeof(rk));
     memset(mk, 0, sizeof(mk));
-    if (!p->stream) {
+    if (p->stream && atomic_load(&p->failed))
+        strcpy(reason, "decoder");
+    if (!p->stream || atomic_load(&p->failed)) {
         if (reasonOut && (*env)->GetArrayLength(env, reasonOut) > 0) {
             jstring r = (*env)->NewStringUTF(env, reason);
             (*env)->SetObjectArrayElement(env, reasonOut, 0, r);
@@ -287,6 +339,13 @@ JNIEXPORT jlong JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamOpen(
         return 0;
     }
     return (jlong)(intptr_t)p;
+}
+
+JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamCancel(JNIEnv *env, jclass cls, jint attempt)
+{
+    (void)env;
+    (void)cls;
+    atomic_store(&cancelled_attempt, attempt);
 }
 
 JNIEXPORT void JNICALL Java_dev_ps5tools_remote_play_RpPlayer_nativeStreamPad(JNIEnv *env, jclass cls, jlong handle, jint buttons, jint lx, jint ly,

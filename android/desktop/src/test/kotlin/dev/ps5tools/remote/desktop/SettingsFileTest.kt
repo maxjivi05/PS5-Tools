@@ -52,6 +52,20 @@ class SettingsFileTest {
     }
 
     @Test
+    fun aFolderThatCannotBeWrittenKeepsChangesInMemory() = runBlocking {
+        val blocked = folder.newFile("blocked").toPath()
+        val store = SettingsFile(blocked.resolve("settings.json"))
+        store.saveLan("192.0.2.10", DiscoverInfo(app = "ps5-tools", name = "One"))
+        store.saveLan("192.0.2.11", DiscoverInfo(app = "ps5-tools", name = "Two"))
+        store.setOnboarded()
+        assertEquals(setOf("One", "Two"), store.consoles.first().map { it.name }.toSet())
+        assertTrue(store.onboarded.first())
+        Files.delete(blocked)
+        store.saveLan("192.0.2.12", DiscoverInfo(app = "ps5-tools", name = "Three"))
+        assertEquals(setOf("One", "Two", "Three"), SettingsFile(blocked.resolve("settings.json")).consoles.first().map { it.name }.toSet())
+    }
+
+    @Test
     fun followsTheXdgFolder() {
         assertEquals(Path.of("/x/ps5-tools-remote/settings.json"), SettingsFile.path(mapOf("XDG_CONFIG_HOME" to "/x", "HOME" to "/h")::get))
         assertEquals(Path.of("/h/.config/ps5-tools-remote/settings.json"), SettingsFile.path(mapOf("XDG_CONFIG_HOME" to "x", "HOME" to "/h")::get))

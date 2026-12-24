@@ -15,12 +15,13 @@
 
 typedef struct {
     void *user;
-    void (*video)(void *user, const uint8_t *data, size_t n, int keyframe);
+    int (*video)(void *user, const uint8_t *data, size_t n, int keyframe);
     void (*audio)(void *user, const uint8_t *data, size_t n);
     void (*state)(void *user, int state, const char *detail);
     void (*rumble)(void *user, uint8_t left, uint8_t right);
     void (*triggers)(void *user, const rp_triggers *t);
     void (*haptics)(void *user, const uint8_t *pcm, size_t n);
+    int (*cancelled)(void *user);
 } rp_stream_cb;
 
 typedef struct {

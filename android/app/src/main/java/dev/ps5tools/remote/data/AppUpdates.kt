@@ -1,5 +1,6 @@
 package dev.ps5tools.remote.data
 
+import java.io.File
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,6 +60,9 @@ object AppUpdates {
         val version = versionOfApk(name.removeSuffix(PART_SUFFIX)) ?: return true
         return name.endsWith(PART_SUFFIX) || !Versions.newer(version, installed)
     }
+
+    fun held(dir: File, name: String?): File? =
+        name?.takeIf { versionOfApk(it) != null && File(it).name == it }?.let { File(dir, it) }?.takeIf { it.isFile }
 
     const val PART_SUFFIX = ".part"
 

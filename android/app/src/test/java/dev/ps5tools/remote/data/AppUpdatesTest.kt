@@ -5,9 +5,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class AppUpdatesTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val sha = "a".repeat(64)
     private val other = "B".repeat(64)
 
@@ -92,5 +97,19 @@ class AppUpdatesTest {
         assertFalse(AppUpdates.stale("PS5-Tools-Remote-1.0.53.apk", "1.0.52"))
         assertTrue(AppUpdates.stale("PS5-Tools-Remote-1.0.53.apk.part", "1.0.52"))
         assertTrue(AppUpdates.stale("other.bin", "1.0.52"))
+    }
+
+    @Test
+    fun onlyAnApkInTheUpdateFolderIsRestored() {
+        val name = AppUpdates.apkName("1.2.3")
+        val apk = folder.newFile(name)
+        folder.newFile("other.txt")
+        val inner = folder.newFolder("inner")
+        assertEquals(apk, AppUpdates.held(folder.root, name))
+        assertNull(AppUpdates.held(folder.root, null))
+        assertNull(AppUpdates.held(folder.root, "other.txt"))
+        assertNull(AppUpdates.held(inner, name))
+        assertNull(AppUpdates.held(inner, "../$name"))
+        assertNull(AppUpdates.held(inner, apk.absolutePath))
     }
 }

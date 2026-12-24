@@ -76,6 +76,8 @@ class AppUpdater(
         later.update { it + version }
     }
 
+    fun held(name: String?): File? = AppUpdates.held(dir, name)
+
     fun download() {
         val p = plan ?: return
         if (download?.isActive == true) return

@@ -28,7 +28,7 @@ class CodecPilot(host: String, httpPort: Int, keys: RpKeys, icon: ByteArray, ask
             frames.setOnImageAvailableListener(::onFrame, Handler(worker.looper))
             val reason = arrayOfNulls<String>(1)
             handle = RpPlayer.nativeStreamOpen(
-                host, keys.registKey, keys.rpKey, WIDTH, HEIGHT, FPS, KBPS, CODEC_H264, 0, false, frames.surface, StreamListener { _, _ -> }, reason,
+                host, keys.registKey, keys.rpKey, WIDTH, HEIGHT, FPS, KBPS, CODEC_H264, 0, false, frames.surface, 0, StreamListener { _, _ -> }, reason,
             )
             if (handle == 0L) reason[0].orEmpty() else null
         }

@@ -63,7 +63,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.InstallStep
 
@@ -90,7 +93,10 @@ fun SetupScreen(home: ConsoleHome, onFinish: (String?) -> Unit) {
     }
 
     LaunchedEffect(home) { home.opens.collect { finish(it) } }
-    LaunchedEffect(page) { if (page == PAGE_FIND) home.scanIfStale() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(home, page, lifecycle) {
+        if (page == PAGE_FIND) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { home.follow() }
+    }
     LaunchedEffect(page, row == null, scan.scanning) {
         if (page == PAGE_INSTALL && row == null && !scan.scanning) page = PAGE_FIND
     }

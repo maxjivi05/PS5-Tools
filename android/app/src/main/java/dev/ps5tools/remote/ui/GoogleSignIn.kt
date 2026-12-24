@@ -8,6 +8,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -50,10 +51,16 @@ fun rememberPhoneSignIn(onResult: (PhoneSignInResult) -> Unit): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r: ActivityResult ->
         deliver(PhoneSignIn.fromIntent(context, r.resultCode, r.data))
     }
+    val shown = remember { booleanArrayOf(true) }
+    DisposableEffect(Unit) {
+        shown[0] = true
+        onDispose { shown[0] = false }
+    }
     return remember(context, launcher) {
         {
             Identity.getAuthorizationClient(context).authorize(PhoneSignIn.request())
                 .addOnSuccessListener { result ->
+                    if (!shown[0]) return@addOnSuccessListener
                     val pending = result.pendingIntent
                     if (result.hasResolution() && pending != null) {
                         launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
@@ -61,7 +68,7 @@ fun rememberPhoneSignIn(onResult: (PhoneSignInResult) -> Unit): () -> Unit {
                         deliver(PhoneSignIn.fromResult(result))
                     }
                 }
-                .addOnFailureListener { deliver(PhoneSignInResult.Failed) }
+                .addOnFailureListener { if (shown[0]) deliver(PhoneSignInResult.Failed) }
         }
     }
 }

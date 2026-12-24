@@ -19,7 +19,7 @@ class NetworkWatch(context: Context, private val tailnet: TailnetManager) {
         if (callback != null || cm == null) return
         val cb = object : ConnectivityManager.NetworkCallback() {
             private var current: Network? = null
-            private var pausedForLoss = false
+            private var pausedForLoss = cm.activeNetwork == null
 
             override fun onAvailable(network: Network) {
                 val previous = current

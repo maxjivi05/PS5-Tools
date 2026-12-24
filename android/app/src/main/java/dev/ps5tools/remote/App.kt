@@ -13,6 +13,7 @@ import dev.ps5tools.remote.data.SettingsStore
 import dev.ps5tools.remote.orbit.DownloadNotifier
 import dev.ps5tools.remote.orbit.OrbitWatcher
 import dev.ps5tools.remote.play.FrameGenTools
+import dev.ps5tools.remote.play.PlaySlot
 import dev.ps5tools.remote.tailnet.NetworkWatch
 import dev.ps5tools.remote.tailnet.TailnetManager
 import dev.ps5tools.remote.tailnet.TailnetService
@@ -58,6 +59,7 @@ class App : Application() {
         private set
     lateinit var network: NetworkWatch
         private set
+    val play = PlaySlot()
 
     private val _remote = MutableStateFlow<Boolean?>(null)
     val remote: StateFlow<Boolean?> = _remote.asStateFlow()

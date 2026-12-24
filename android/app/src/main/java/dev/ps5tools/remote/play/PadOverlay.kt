@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,13 @@ internal class StickLive {
     var downY = 0f
     var travel = 0f
     val touching get() = owner != null
+
+    fun rest() {
+        owner = null
+        click = false
+        kx = 0f
+        ky = 0f
+    }
 }
 
 internal class PadLive {
@@ -92,6 +100,13 @@ internal class PadLive {
     val owners = mutableMapOf<PointerId, PadPart>()
     val sticks = mapOf(PadPart.LS to StickLive(), PadPart.RS to StickLive())
     var gear = false
+
+    fun clear() {
+        held.clear()
+        owners.clear()
+        sticks.values.forEach { it.rest() }
+        gear = false
+    }
 
     fun dpadBits(): Int = DPAD.foldIndexed(0) { i, acc, b -> if (b in held) acc or (1 shl i) else acc }
 }
@@ -162,6 +177,12 @@ fun PadOverlay(
     val live = remember { PadLive() }
     val slop = remember(view) { ViewConfiguration.get(view.context).scaledTouchSlop.toFloat() }
     var frame by remember { mutableIntStateOf(0) }
+    DisposableEffect(live) {
+        onDispose {
+            live.clear()
+            emit(state(live))
+        }
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val geometry = rememberPadGeometry(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val rects = remember(geometry, config) { geometry.resolve(config) }
@@ -197,7 +218,10 @@ fun PadOverlay(
                                     }
                                 }
                                 else -> live.owners.remove(id)?.let { part ->
-                                    if (release(part, live, now, p, slop)) settings()
+                                    if (release(part, live, now, p, slop)) {
+                                        live.clear()
+                                        settings()
+                                    }
                                     changed = true
                                 }
                             }
@@ -313,10 +337,7 @@ private fun release(part: PadPart, live: PadLive, now: Long, p: Offset, slop: Fl
             val s = live.sticks.getValue(part)
             s.travel = maxOf(s.travel, hypot(p.x - s.downX, p.y - s.downY))
             s.lastUp = if (!s.click && now - s.downAt <= TAP_MS && s.travel <= slop) now else 0L
-            s.owner = null
-            s.click = false
-            s.kx = 0f
-            s.ky = 0f
+            s.rest()
         }
         PadPart.GEAR -> {
             live.gear = false
@@ -329,7 +350,7 @@ private fun release(part: PadPart, live: PadLive, now: Long, p: Offset, slop: Fl
     return false
 }
 
-private fun state(live: PadLive): PadState {
+internal fun state(live: PadLive): PadState {
     var bits = live.held.fold(0) { acc, b -> acc or b.bit }
     val ls = live.sticks.getValue(PadPart.LS)
     val rs = live.sticks.getValue(PadPart.RS)
