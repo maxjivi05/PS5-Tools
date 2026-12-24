@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "cloud/dests.h"
 #include "features/backup.h"
+#include "features/discfix.h"
 #include "features/files.h"
 #include "features/framegen.h"
 #include "features/lossless.h"
@@ -129,8 +130,9 @@ static void h_status(http_ctx *c)
     sb_json_str(&b, PS5T_VERSION);
     sb_puts(&b, ",\"platform\":");
     sb_json_str(&b, plat_name());
-    sb_printf(&b, ",\"console\":%s,\"elfldr\":%s,\"self_elf\":%s,\"language\":", plat_is_console() ? "true" : "false",
-              payloads_elfldr_up() ? "true" : "false", fs_is_file(plat_self_elf()) ? "true" : "false");
+    sb_printf(&b, ",\"console\":%s,\"elfldr\":%s,\"self_elf\":%s,\"discfix\":%s,\"language\":", plat_is_console() ? "true" : "false",
+              payloads_elfldr_up() ? "true" : "false", fs_is_file(plat_self_elf()) ? "true" : "false",
+              discfix_available() ? "true" : "false");
     sb_json_str(&b, cfg.language);
     sb_printf(&b, ",\"busy\":%d,\"running\":[", jobs_active(NULL));
     for (int i = 0; i < nr; i++) {
@@ -1016,6 +1018,47 @@ static void h_tile(http_ctx *c)
     send_sbuf(c, &b);
 }
 
+static void h_discfix(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    if (!discfix_available()) {
+        sb_puts(&b, "{\"available\":false}");
+        send_sbuf(c, &b);
+        return;
+    }
+    char ip[24];
+    if (http_query(c, "ps5_ip", ip, sizeof(ip)) == 0 && ip[0]) {
+        sbuf ni;
+        sb_init(&ni);
+        char err[64];
+        if (discfix_netinfo(ip, &ni, err, sizeof(err)) == 0) {
+            sb_puts(&b, "{\"available\":true,\"netinfo\":");
+            sb_putn(&b, ni.p, ni.len);
+            sb_putc(&b, '}');
+        } else {
+            sb_puts(&b, "{\"available\":true,\"error\":");
+            sb_json_str(&b, err);
+            sb_putc(&b, '}');
+        }
+        sb_free(&ni);
+    } else {
+        sb_puts(&b, "{\"available\":true}");
+    }
+    send_sbuf(c, &b);
+}
+
+static void h_discfix_run(http_ctx *c)
+{
+    jval *o = body_json(c);
+    if (!o)
+        return;
+    int id = discfix_run_submit(json_str(o, "ps5_ip", ""), json_str(o, "mac", ""),
+                                json_str(o, "firmware", ""));
+    json_free(o);
+    reply_job(c, id);
+}
+
 static void reply_tile(http_ctx *c, int id)
 {
     if (id == TILE_BUSY)
@@ -1085,6 +1128,8 @@ static const http_route g_routes[] = {
     {"GET", "/api/system/tile", h_tile},
     {"POST", "/api/system/tile", h_tile_install},
     {"DELETE", "/api/system/tile", h_tile_remove},
+    {"GET", "/api/discfix", h_discfix},
+    {"POST", "/api/discfix/run", h_discfix_run},
     {"GET", "/api/fs/places", h_fs_places},
     {"GET", "/api/fs/list", h_fs_list},
     {"GET", "/api/fs/stat", h_fs_stat},

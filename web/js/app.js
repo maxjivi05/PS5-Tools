@@ -28,6 +28,7 @@ const App = (() => {
     "boot.autoload": "jobtype.autoload_setup",
     "tile.install": "jobtype.tile_install",
     "tile.remove": "jobtype.tile_remove",
+    "discfix.run": "discfix.title",
     "payloads.versions": "jobtype.payloads_versions",
     "payloads.auto": "jobtype.payloads_auto",
     "payloads.guard": "jobtype.autoload_setup",
@@ -63,6 +64,7 @@ const App = (() => {
     ctx.config = config;
     ctx.console = !!status.console;
     ctx.elfldr = !!status.elfldr;
+    ctx.discfix = !!status.discfix;
     ctx.running = status.running || [];
     ctx.runningNames = status.running_names || ctx.running;
     ctx.linked = !!(status.cloud && status.cloud.linked);

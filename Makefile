@@ -51,7 +51,7 @@ TP_CFLAGS :=
 ifeq ($(TARGET),host)
 CC := cc
 SRC := $(SRC_COMMON) src/platform/platform_host.c src/platform/ingame_host.c
-CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread
+CFLAGS := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-format-truncation -pthread -DPS5T_HOST=1
 LDLIBS := -pthread
 IG_CC := $(CC) -fcf-protection=none
 IG_LD := ld -z noexecstack
