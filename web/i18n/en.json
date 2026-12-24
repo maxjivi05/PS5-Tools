@@ -782,6 +782,7 @@
   "credit.role.launcher": "Offline jailbreak in the home screen app (bundled)",
   "credit.role.launcher14": "Experimental offline jailbreak for firmware 14.00 and 14.10 in the home screen app (bundled)",
   "credit.role.launcher1410": "Second experimental offline jailbreak for firmware 14.10 in the home screen app (bundled)",
+  "credit.role.launcher1420": "Experimental offline jailbreak for firmware 14.20, 14.22, 14.23 and 14.40 in the home screen app (bundled)",
   "credit.role.webkit": "WebKit exploit and Relapse runtime (bundled)",
   "credit.role.kexp": "Kernel hand-off that starts the ELF loader (bundled)",
   "credit.role.shared_saves": "Research on shared save IDs",

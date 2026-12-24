@@ -65,3 +65,6 @@
 [submodule "third_party/tlg-jailbreak"]
 	path = third_party/tlg-jailbreak
 	url = https://github.com/thelogicalgate/PS5-TLG-Jailbreak
+[submodule "third_party/elnino"]
+	path = third_party/elnino
+	url = https://github.com/BreadJS/elnino.git

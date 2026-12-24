@@ -782,6 +782,7 @@
   "credit.role.launcher": "ホーム画面アプリのオフライン脱獄（同梱）",
   "credit.role.launcher14": "ホーム画面アプリの試験運用オフライン脱獄（ファームウェア 14.00・14.10、同梱）",
   "credit.role.launcher1410": "ホーム画面アプリに同梱された、ファームウェア 14.10 向けの 2 つ目の実験的なオフライン脱獄",
+  "credit.role.launcher1420": "ホーム画面アプリの試験運用オフライン脱獄（ファームウェア 14.20・14.22・14.23・14.40、同梱）",
   "credit.role.webkit": "WebKit エクスプロイトと Relapse 実行環境（同梱）",
   "credit.role.kexp": "ELF ローダーを起動するカーネル受け渡し（同梱）",
   "credit.role.shared_saves": "共有セーブデータIDの調査",

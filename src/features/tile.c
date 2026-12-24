@@ -123,6 +123,7 @@ void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out
         }
     }
     int legacy = known && atoi(fw) < 14;
+    int late = known && !legacy && strcmp(fw, "14.20") >= 0;
     int line_no = 0;
     for (size_t i = 0; i < len;) {
         const char *nl = memchr(m + i, '\n', len - i);
@@ -130,9 +131,11 @@ void tile_launcher_manifest(const char *m, size_t len, const char *fw, sbuf *out
         const char *name;
         size_t nlen;
         int keep = !known || !offsets_line(m + i, ll, &name, &nlen) || (nlen == strlen(want) && memcmp(name, want, nlen) == 0);
-        if (keep && known && legacy && line_has(m + i, ll, "/m14/"))
+        if (keep && known && (legacy || late) && line_has(m + i, ll, "/m14/"))
             keep = 0;
         if (keep && known && strcmp(fw, "14.10") != 0 && line_has(m + i, ll, "/tlg/"))
+            keep = 0;
+        if (keep && known && !late && line_has(m + i, ll, "/elnino/"))
             keep = 0;
         if (keep) {
             sb_putn(out, m + i, ll);
