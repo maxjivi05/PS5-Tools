@@ -976,5 +976,7 @@
   "discfix.progress.jailbroken": "Acceso obtenido.",
   "discfix.progress.sending": "Aplicando la reparación del lector de discos…",
   "discfix.progress.done": "Hecho.",
-  "discfix.progress.failed": "Error."
+  "discfix.progress.failed": "Error.",
+  "credit.role.disc_exploit": "Exploit de la reparación del lector de discos sin conexión",
+  "credit.role.disc_bypass": "Omisión de la vinculación del lector de discos sin conexión"
 }

@@ -530,5 +530,19 @@
     "url": "https://skia.org",
     "license": "BSD-3-Clause",
     "role": "credit.role.linux_app"
+  },
+  {
+    "name": "Blu-Point",
+    "author": "Gl0ttis",
+    "url": "https://github.com/Gl0ttis/ps5-blu-point",
+    "license": "MIT",
+    "role": "credit.role.disc_exploit"
+  },
+  {
+    "name": "ps5-ddd-bypass",
+    "author": "Gl0ttis",
+    "url": "https://github.com/Gl0ttis/ps5-ddd-bypass",
+    "license": "MIT",
+    "role": "credit.role.disc_bypass"
   }
 ]

@@ -976,5 +976,7 @@
   "discfix.progress.jailbroken": "アクセスを取得しました。",
   "discfix.progress.sending": "ディスクドライブの修復を適用しています…",
   "discfix.progress.done": "完了。",
-  "discfix.progress.failed": "失敗。"
+  "discfix.progress.failed": "失敗。",
+  "credit.role.disc_exploit": "オフラインのディスクドライブ修復エクスプロイト",
+  "credit.role.disc_bypass": "オフラインのディスクドライブ・ペアリング回避"
 }

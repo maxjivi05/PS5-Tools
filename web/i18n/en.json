@@ -976,5 +976,7 @@
   "discfix.progress.jailbroken": "Access gained.",
   "discfix.progress.sending": "Applying the disc‑drive fix…",
   "discfix.progress.done": "Done.",
-  "discfix.progress.failed": "Failed."
+  "discfix.progress.failed": "Failed.",
+  "credit.role.disc_exploit": "Offline disc-drive fix exploit",
+  "credit.role.disc_bypass": "Offline disc-drive pairing bypass"
 }

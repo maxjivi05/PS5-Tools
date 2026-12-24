@@ -976,5 +976,7 @@
   "discfix.progress.jailbroken": "Zugriff erlangt.",
   "discfix.progress.sending": "Disc-Laufwerk-Reparatur wird angewendet…",
   "discfix.progress.done": "Fertig.",
-  "discfix.progress.failed": "Fehlgeschlagen."
+  "discfix.progress.failed": "Fehlgeschlagen.",
+  "credit.role.disc_exploit": "Exploit für die Offline-Disc-Laufwerk-Reparatur",
+  "credit.role.disc_bypass": "Offline-Umgehung der Disc-Laufwerk-Kopplung"
 }

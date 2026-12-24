@@ -976,5 +976,7 @@
   "discfix.progress.jailbroken": "Accès obtenu.",
   "discfix.progress.sending": "Application de la réparation du lecteur…",
   "discfix.progress.done": "Terminé.",
-  "discfix.progress.failed": "Échec."
+  "discfix.progress.failed": "Échec.",
+  "credit.role.disc_exploit": "Exploit de la réparation du lecteur de disque hors ligne",
+  "credit.role.disc_bypass": "Contournement de l'association du lecteur de disque hors ligne"
 }
