@@ -150,7 +150,7 @@ int discfix_netinfo(const char *ps5_ip, sbuf *out, char *err, size_t cap)
         str_copy(err, cap, "discfix.error.unavailable");
         return -1;
     }
-    char buf[512];
+    char buf[4096];
     size_t got = 0;
     while (fgets(buf, sizeof(buf), fp))
         if (buf[0] == '{') {
@@ -160,7 +160,8 @@ int discfix_netinfo(const char *ps5_ip, sbuf *out, char *err, size_t cap)
     int rc = pclose(fp);
     if (got == 0 || rc != 0) {
         sb_reset(out);
-        str_copy(err, cap, "discfix.error.netinfo");
+        int missing = rc != -1 && WIFEXITED(rc) && WEXITSTATUS(rc) == 127;
+        str_copy(err, cap, missing ? "discfix.error.tools" : "discfix.error.netinfo");
         return -1;
     }
     return 0;

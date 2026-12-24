@@ -1,7 +1,9 @@
 package dev.ps5tools.remote.desktop
 
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,11 +46,16 @@ private fun window(store: SettingsFile) = application {
     val window = rememberWindowState(size = DpSize(520.dp, 760.dp), position = WindowPosition.PlatformDefault)
     Window(onCloseRequest = ::exitApplication, state = window, title = Resources.text(R.string.app_name), icon = icon) {
         var about by remember { mutableStateOf(false) }
+        var disc by remember { mutableStateOf(false) }
+        val discTool = remember { DiscTool.bundled() }
         val dark by DesktopTheme.dark.collectAsState(remember { DesktopTheme.read() })
         RemoteTheme(dark) {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 if (about) {
                     AboutScreen(DesktopCredits.all, onBack = { about = false })
+                } else if (disc && discTool != null) {
+                    val first = remember { (home.rows.value.map { it.console.ip } + home.consoles.value.mapNotNull { it.lanIp }).firstOrNull() }
+                    DiscScreen(discTool, first, onBack = { disc = false })
                 } else {
                     HomeScreen(
                         home = home,
@@ -56,6 +63,14 @@ private fun window(store: SettingsFile) = application {
                         onLink = Browser::open,
                         onAbout = { about = true },
                         optionsButton = true,
+                        menuExtra = { close ->
+                            if (discTool != null) {
+                                DropdownMenuItem(text = { Text(DiscTexts.current.text("discfix.title")) }, onClick = {
+                                    close()
+                                    disc = true
+                                })
+                            }
+                        },
                     )
                 }
             }

@@ -81,6 +81,7 @@ fun HomeScreen(
     probes: List<PeerProbe> = emptyList(),
     savePeer: (suspend (PeerProbe) -> String)? = null,
     optionsButton: Boolean = false,
+    menuExtra: @Composable (close: () -> Unit) -> Unit = {},
     footer: LazyListScope.() -> Unit = {},
 ) {
     val consoles by home.consoles.collectAsStateWithLifecycle()
@@ -141,6 +142,7 @@ fun HomeScreen(
                                 },
                             )
                         }
+                        menuExtra { menu = false }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.about)) },
                             onClick = {

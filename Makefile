@@ -245,6 +245,7 @@ test:
 	$(PYTHON) tests/e2e_setup.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_ingame.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_stability.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_discfix.py
 	$(PYTHON) tests/kernel_lock_test.py
 	$(PYTHON) tests/crt_kernel_test.py
 	node tests/ui_time_test.js
