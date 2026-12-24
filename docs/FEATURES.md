@@ -79,7 +79,7 @@
   the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
   the console. PS5-Tools never passes that page on over Tailscale.
 - PS5-Tools stops Kraken Mount through its own shutdown request, so it can unmount first. It refuses while a game runs.
-- The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
+- The 14.x kstuff is mja00's own build of their open source branch, still a test build: some games start, some don't, and
   some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
   has to be there first to stop kstuff-lite from mounting the same folders.
