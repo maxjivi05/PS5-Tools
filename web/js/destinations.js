@@ -19,7 +19,7 @@ const Dests = (() => {
 
   function detail(d) {
     if (d.type === "gdrive") return d.linked ? t("status.linked") : t("status.not_linked");
-    if (d.type === "usb") return [typeLabel(d.type), d.path || "/"].join(" · ");
+    if (d.type === "usb") return [typeLabel(d.type), "/" + (d.path || "")].join(" · ");
     const where = d.type === "smb" ? d.host + "/" + d.share : d.host + (d.port ? ":" + d.port : "");
     return [typeLabel(d.type), where + (d.path ? "/" + d.path : "")].join(" · ");
   }
@@ -147,6 +147,7 @@ const Dests = (() => {
       fields.domain.hidden = ty !== "smb";
       const def = { smb: 445, ftp: 21, sftp: 22 }[ty];
       port.placeholder = def ? String(def) : "";
+      path.placeholder = usb ? "/mnt/usb0" : "";
       result.textContent = "";
       result.className = "dest-test";
     };

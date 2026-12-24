@@ -391,6 +391,10 @@ static int gd_call(const char *method, const char *url, const char *ctype, const
                 str_copy(err, cap, "error.drive_api_disabled");
                 return -1;
             }
+            if (rs->status == 403 && rs->body.p && strstr(rs->body.p, "storageQuotaExceeded")) {
+                str_copy(err, cap, "error.dest_full");
+                return -1;
+            }
         }
         if (rs->status != 401)
             return 0;
@@ -522,13 +526,9 @@ static int gd_find_folder(const cloud_dest *d, const char *const *parts, int npa
     return walk_folders(parts, nparts, 0, folder_id, cap, err, ecap);
 }
 
-static int gd_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local, job *j, char *err, size_t cap)
+static int gd_upload(const cloud_dest *d, const char *folder_id, const char *name, cloud_src *src, job *j, char *err, size_t cap)
 {
-    int64_t total = fs_size(local);
-    if (total < 0) {
-        str_copy(err, cap, "error.io");
-        return -1;
-    }
+    int64_t total = src->size;
     sbuf meta, url;
     sb_init(&meta);
     sb_init(&url);
@@ -557,14 +557,10 @@ static int gd_upload(const cloud_dest *d, const char *folder_id, const char *nam
         https_resp_free(&rs);
         return -1;
     }
-    FILE *f = fopen(local, "rb");
     char *chunk = malloc(GD_CHUNK);
-    if (!f || !chunk) {
-        if (f)
-            fclose(f);
-        free(chunk);
+    if (!chunk) {
         https_resp_free(&rs);
-        str_copy(err, cap, f ? "error.out_of_memory" : "error.io");
+        str_copy(err, cap, "error.out_of_memory");
         return -1;
     }
     int64_t off = 0;
@@ -578,8 +574,8 @@ static int gd_upload(const cloud_dest *d, const char *folder_id, const char *nam
             break;
         }
         size_t want = (size_t)((total - off) > GD_CHUNK ? GD_CHUNK : (total - off));
-        if (fseeko(f, (off_t)off, SEEK_SET) != 0 || fread(chunk, 1, want, f) != want) {
-            str_copy(err, cap, "error.io");
+        if (src->read(src, off, chunk, want) != (int64_t)want) {
+            str_copy(err, cap, cloud_src_error(src));
             break;
         }
         char cr[96];
@@ -591,6 +587,8 @@ static int gd_upload(const cloud_dest *d, const char *folder_id, const char *nam
         const char *ex[] = {cr, NULL};
         int sent = resync ? -1 : gd_call("PUT", session, "application/x-tar", ex, chunk, want, NULL, 0, j, &rs, err, cap);
         int retried = 0;
+        if (sent != 0 && strcmp(err, "error.dest_full") == 0)
+            break;
         if (resync || sent != 0 || rs.status >= 500) {
             retried = 1;
             if (job_cancelled(j) || ++retries > 5) {
@@ -630,7 +628,6 @@ static int gd_upload(const cloud_dest *d, const char *folder_id, const char *nam
             break;
         }
     }
-    fclose(f);
     free(chunk);
     https_resp_free(&rs);
     return rc;
@@ -720,7 +717,7 @@ static int gd_fits(const char *file_id, const char *local, char *err, size_t cap
         return -1;
     }
     if (!fs_space_ok(dir, (uint64_t)size, 512ull << 20)) {
-        str_copy(err, cap, "error.no_space");
+        str_copy(err, cap, "error.no_space_console");
         return -1;
     }
     return 0;
@@ -811,7 +808,7 @@ static int gd_check(const cloud_dest *d, char *err, size_t cap)
         str_copy(err, cap, "error.not_linked");
         return -1;
     }
-    const char *parts[] = {"PS5 Saves"};
+    const char *parts[] = {CLOUD_ROOT};
     char id[CLOUD_ID_MAX];
     return walk_folders(parts, 1, 1, id, sizeof(id), err, cap);
 }

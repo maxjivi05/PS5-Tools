@@ -345,7 +345,7 @@ static int status_err(sf_conn *c, int lookup)
     if (code == FX_NO_SUCH_FILE)
         return set_err(c, lookup ? "error.not_found" : "error.permission_denied");
     if (code == FX_NO_SPACE || code == FX_QUOTA || strstr(msg, "space") || strstr(msg, "quota"))
-        return set_err(c, "error.no_space");
+        return set_err(c, "error.dest_full");
     if (code == FX_NO_CONNECTION || code == FX_CONNECTION_LOST)
         return set_err(c, "error.network");
     return set_err(c, "error.permission_denied");
@@ -778,7 +778,7 @@ static void progress(job *j, int64_t done, int64_t total, int *last)
 }
 
 typedef struct {
-    int fd;
+    cloud_src *file;
     const uint8_t *mem;
     size_t len;
 } sf_src;
@@ -810,12 +810,10 @@ static int put_file(sf_conn *c, const char *path, const sf_src *src, int64_t tot
             }
             ssize_t n;
             const uint8_t *p = buf;
-            if (src->fd >= 0) {
-                n = read(src->fd, buf, SF_CHUNK);
-                if (n < 0 && errno == EINTR)
-                    continue;
+            if (src->file) {
+                n = (ssize_t)src->file->read(src->file, (int64_t)off, buf, SF_CHUNK);
                 if (n < 0) {
-                    rc = set_err(c, "error.io");
+                    rc = set_err(c, cloud_src_error(src->file));
                     break;
                 }
             } else {
@@ -892,7 +890,7 @@ static int sftp_check(const cloud_dest *d, char *err, size_t cap)
         rc = set_err(&c, "error.permission_denied");
     if (rc == 0) {
         static const char data[] = "ps5-tools\n";
-        sf_src src = {-1, (const uint8_t *)data, sizeof(data) - 1};
+        sf_src src = {NULL, (const uint8_t *)data, sizeof(data) - 1};
         rc = put_file(&c, probe, &src, (int64_t)src.len, NULL);
     }
     if (rc == 0)
@@ -901,41 +899,30 @@ static int sftp_check(const cloud_dest *d, char *err, size_t cap)
     return rc;
 }
 
-static int sftp_upload(const cloud_dest *d, const char *folder_id, const char *name, const char *local_path, job *j,
+static int sftp_upload(const cloud_dest *d, const char *folder_id, const char *name, cloud_src *src, job *j,
                        char *err, size_t cap)
 {
     if (!valid_part(name)) {
         str_copy(err, cap, "error.permission_denied");
         return -1;
     }
-    int lfd = fs_open_regular(local_path, O_RDONLY, 0);
-    struct stat st;
-    if (lfd < 0 || fstat(lfd, &st) != 0) {
-        if (lfd >= 0)
-            close(lfd);
-        str_copy(err, cap, "error.io");
-        return -1;
-    }
     sf_conn c;
-    if (sf_open(&c, d, err, cap) != 0) {
-        close(lfd);
+    if (sf_open(&c, d, err, cap) != 0)
         return -1;
-    }
     char dir[PS5T_PATH_MAX], final[PS5T_PATH_MAX], part[PS5T_PATH_MAX + 8];
     int rc = full_path(&c, folder_id, dir, sizeof(dir));
     if (rc == 0 && join(final, sizeof(final), dir, name) != 0)
         rc = set_err(&c, "error.permission_denied");
     if (rc == 0) {
         snprintf(part, sizeof(part), "%s.part", final);
-        sf_src src = {lfd, NULL, 0};
-        rc = put_file(&c, part, &src, (int64_t)st.st_size, j);
+        sf_src from = {src, NULL, 0};
+        rc = put_file(&c, part, &from, src->size, j);
     }
     if (rc == 0) {
         rc = sf_rename(&c, part, final);
         if (rc != 0)
             quietly(&c, FXP_REMOVE, part, NULL);
     }
-    close(lfd);
     sf_close(&c);
     return rc;
 }
@@ -1033,7 +1020,7 @@ static int get_file(sf_conn *c, const sf_handle *h, int lfd, int64_t total, job 
             if (w < 0 && errno == EINTR)
                 continue;
             if (w <= 0)
-                return set_err(c, errno == ENOSPC ? "error.no_space" : "error.io");
+                return set_err(c, errno == ENOSPC ? "error.no_space_console" : "error.io");
             done += (size_t)w;
         }
         got += n;
@@ -1063,7 +1050,7 @@ static int sftp_download(const cloud_dest *d, const char *file_id, const char *l
     if (rc == 0 && is_dir(&a))
         rc = set_err(&c, "error.not_found");
     if (rc == 0 && !local_room(local_path, a.size))
-        rc = set_err(&c, "error.no_space");
+        rc = set_err(&c, "error.no_space_console");
     sf_handle h;
     if (rc == 0)
         rc = sf_open_handle(&c, FXP_OPEN, path, PF_READ, &h, 1);

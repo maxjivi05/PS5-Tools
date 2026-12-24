@@ -39,6 +39,7 @@ class Drive:
         self.chunks = 0
         self.faults = []
         self.disabled = False
+        self.quota = False
         self.probes = 0
 
     def new_id(self):
@@ -169,6 +170,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/upload/drive/v3/files":
             meta = json.loads(raw)
             total = int(self.headers["X-Upload-Content-Length"])
+            if DRIVE.quota:
+                return self.send(403, {"error": {"code": 403, "message": "The user's Drive storage quota has been exceeded.",
+                                                 "errors": [{"domain": "usageLimits", "reason": "storageQuotaExceeded"}]}})
             with DRIVE.lock:
                 if any(p != "root" and p not in DRIVE.files for p in meta.get("parents", [])):
                     return self.send(404, {"error": {"code": 404, "message": "File not found"}})
