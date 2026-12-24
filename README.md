@@ -258,17 +258,19 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **3.00 – 13.60** | Relapse | Stable |
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
+| **14.20, 14.22, 14.23, 14.40** | ElNino | Experimental, not tested by us |
 
 PS5-Tools itself starts on firmware up to 14.42 from an ELF loader you already have running. 14.20 and later are
-untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, the home screen app
-has no jailbreak for them, and there is no kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
+untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, and there is no
+kstuff for them, so FPKGs won't start. On 14.x, Kraken reports that some consoles end up in Safe
 Mode after a power cut, where a reset erases all user data. **Back up your saves before trying a 14.x jailbreak**, turn
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
 
-For 14.20, 14.22, 14.23 and 14.40 there is [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend, GK1899), a separate
-jailbreak page that starts an ELF loader. It also lists 14.00 and 14.10. Some owners report success, others that it fails again and again and needs a restart each
-time. PS5-Tools doesn't include it yet, and we haven't tested it.
+On 14.20, 14.22, 14.23 and 14.40 the home screen app uses [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend,
+GK1899). **We have not run it on a console.** Some owners of the original report success, others that it fails again and
+again and needs a restart each time. PS5-Tools bundles it for offline use and starts itself afterwards instead of
+ElNino's Payload Manager.
 
 ---
 
@@ -348,7 +350,7 @@ PS5-Tools stands on the work of the PS5 homebrew community. Special thanks to:
 
 - **Jailbreaks**: [Relapse](https://github.com/ntfargo/Relapse-Exploit) (ntfargo, Sonic_Iso, ufm42),
   [Y2JB](https://github.com/Gezine/Y2JB) (Gezine), [Kraken](https://github.com/MotoSquid/PS5-Kraken-Jailbreak)
-  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q) and [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate)
+  (MotoSquid, Andrew-dll), [Kraken Mount](https://github.com/quer3q/kraken-mount) (quer3q), [TLG's Jailbreak](https://github.com/thelogicalgate/PS5-TLG-Jailbreak) (thelogicalgate) and [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend, GK1899)
 - **Loaders and launchers**: [elfldr, websrv and the payload SDK](https://github.com/ps5-payload-dev) (ps5-payload-dev),
   [PS5 WebKit Remote Loader, Payload Manager and the autoloaders](https://github.com/itsPLK) (itsPLK), Wobkot and kexp
   (ufm42)

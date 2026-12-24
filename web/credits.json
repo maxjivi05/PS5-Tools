@@ -329,6 +329,13 @@
     "role": "credit.role.launcher1410"
   },
   {
+    "name": "ElNino",
+    "author": "BreadJS, Ascend, GK1899",
+    "url": "https://github.com/BreadJS/elnino",
+    "license": "GPL-3.0",
+    "role": "credit.role.launcher1420"
+  },
+  {
     "name": "kstuff-ng no-TF (feat/14.00-no-tf)",
     "author": "mja00, EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko",
     "url": "https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf",
