@@ -77,6 +77,8 @@ fun DiscScreen(tool: DiscTool, firstIp: String?, onBack: () -> Unit) {
                 val found = tool.network(ip.trim())
                 if (found.unsupported) {
                     error = texts.text("discfix.error.firmware", "fw" to found.firmware)
+                } else if (found.rights == DiscNetwork.MISSING) {
+                    error = texts.text("discfix.error.rights")
                 } else {
                     firmware = found.firmware.ifEmpty { DEFAULT_FIRMWARE }
                     network = found
@@ -141,6 +143,7 @@ fun DiscScreen(tool: DiscTool, firstIp: String?, onBack: () -> Unit) {
                     if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
                     network?.let { found ->
                         NetworkValues(found, firmware, onFirmware = { firmware = it })
+                        if (found.rights == DiscNetwork.ASK) Text(texts.text("discfix.rights_note"), style = MaterialTheme.typography.bodyMedium)
                         Row(
                             Modifier.fillMaxWidth().toggleable(value = confirmed, role = Role.Checkbox, onValueChange = { confirmed = it }),
                             verticalAlignment = Alignment.CenterVertically,

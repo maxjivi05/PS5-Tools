@@ -115,6 +115,7 @@ def main():
         info = json.loads(run("--netinfo", "--mac", MAC).stdout)
         check((info["iface"], info["host_ip"]) == ("lan0", HOST), "the network with the default route is used")
         check(info["recommended"] == {"ip": PS5, "subnet_mask": "255.255.255.0", "gateway": "192.0.2.1", "dns": "keep your current values"}, "recommended values")
+        check(info["rights"] == "admin", "administrator rights are seen")
         check(info["ps5_ll"] == "fe80::ff:fe00:10", "link-local address from the MAC")
         info = json.loads(run("--netinfo").stdout)
         check((info["ps5_mac"], info["firmware"]) == ("", ""), "an unknown MAC and firmware are empty")

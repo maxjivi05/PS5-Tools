@@ -18,7 +18,7 @@ class DiscToolTest {
     @get:Rule
     val temp = TemporaryFolder()
 
-    private val network = DiscNetwork("192.0.2.10", "02:00:00:00:00:10", "13.20", listOf("9.00", "13.20"), DiscAddress("192.0.2.10", "255.255.255.0", "192.0.2.1"))
+    private val network = DiscNetwork("192.0.2.10", "02:00:00:00:00:10", "13.20", listOf("9.00", "13.20"), DiscNetwork.ASK, DiscAddress("192.0.2.10", "255.255.255.0", "192.0.2.1"))
 
     private fun tool(code: String, elevate: List<String> = listOf("env")): DiscTool {
         val folder = temp.newFolder().toPath()
@@ -81,6 +81,14 @@ class DiscToolTest {
         assertEquals("discfix.error.failed", failure { tool("sys.exit(1)").fix(network, "13.20") {} })
         assertEquals("discfix.error.spawn", failure { tool("sys.exit(126)").fix(network, "13.20") {} })
         assertEquals("discfix.error.tools", failure { tool("", elevate = listOf("/nonexistent/pkexec")).fix(network, "13.20") {} })
+    }
+
+    @Test
+    fun anAdministratorIsNotAsked() = runBlocking {
+        val steps = mutableListOf<DiscStep>()
+        tool("""print("@@PROGRESS 100 discfix.progress.done")""", elevate = listOf("/nonexistent/pkexec"))
+            .fix(network.copy(rights = DiscNetwork.ADMIN), "13.20") { steps += it }
+        assertEquals(1, steps.size)
     }
 
     @Test

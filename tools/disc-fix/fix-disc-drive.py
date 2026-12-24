@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -87,6 +88,11 @@ class LinuxNetwork:
     def privileged(self):
         return os.geteuid() == 0
 
+    def rights(self):
+        if self.privileged():
+            return "admin"
+        return "ask" if shutil.which("pkexec") else "missing"
+
     def knob(self, iface, name):
         return "/proc/sys/net/ipv6/conf/%s/%s" % (iface, name)
 
@@ -162,6 +168,7 @@ def netinfo(net, iface, ps5_ip, mac):
         "ps5_mac": mac,
         "ps5_ll": link_local(mac) if mac else "",
         "firmware": detect_firmware(ps5_ip),
+        "rights": net.rights(),
         "firmwares": FIRMWARES,
         "recommended": {"ip": ps5_ip, "subnet_mask": mask, "gateway": gateway, "dns": "keep your current values"},
     }

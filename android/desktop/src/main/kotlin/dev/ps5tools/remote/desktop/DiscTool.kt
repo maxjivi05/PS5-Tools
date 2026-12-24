@@ -25,9 +25,16 @@ data class DiscNetwork(
     @SerialName("ps5_mac") val mac: String,
     val firmware: String,
     val firmwares: List<String>,
+    val rights: String = ASK,
     val recommended: DiscAddress,
 ) {
     val unsupported: Boolean get() = firmware.isNotEmpty() && firmware !in firmwares
+
+    companion object {
+        const val ADMIN = "admin"
+        const val ASK = "ask"
+        const val MISSING = "missing"
+    }
 }
 
 data class DiscStep(val percent: Int, val key: String) {
@@ -61,7 +68,7 @@ class DiscTool(private val source: Path, private val python: String = "python3",
             copy(folder)
             Files.createFile(alive)
             val process = start(
-                elevate + listOf(
+                (if (network.rights == DiscNetwork.ADMIN) emptyList() else elevate) + listOf(
                     python, "-B", folder.resolve(SCRIPT).toString(), "--no-prompt", "--while-exists", alive.toString(),
                     "--ps5-ip", network.ip, "--mac", network.mac, "--firmware", firmware,
                 ),

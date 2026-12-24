@@ -21,7 +21,8 @@ It doesn't write a new pairing to the console. It makes the running system accep
 
 ### What you need
 
-- A Linux computer on the same network as the PS5, and its administrator password.
+- A Linux computer on the same network as the PS5.
+- Administrator rights on it. The app checks this first and asks for your password when you choose **Start**.
 - `python3` and `pkexec` on the computer. Most desktop distributions include both.
 - A PS5 with the detachable disc drive on firmware 7.00 to 13.20, or 13.60. Only **13.20** has been tested on a console.
   The app detects the firmware; if it can't, choose it from the list.
