@@ -35,7 +35,7 @@ online activation). A disc that mounts but shows a content error (e.g.
   tools (`ip`, `sysctl`, `/proc`), so it does not run on macOS or Windows.
 - **root** (the exploit needs raw IPv6/DHCPv6 sockets). On an unrooted Android
   phone this cannot run — raw sockets are not available to normal apps.
-- `python3` and `nc` (netcat) on the host.
+- `python3` on the host.
 - The PS5 set to a **manual (static) IP** (the tool explains the one-time setup).
 
 ## Usage
