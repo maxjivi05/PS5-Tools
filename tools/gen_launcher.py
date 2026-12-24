@@ -38,6 +38,10 @@ GALBERIK_REWRITES = {
         (r"\n  inkjet\.stateTimer = setInterval\(inkjetRefreshState, 4000\);", "", 1),
     ],
     "src/native/boot.js": [(r"\?v=\$\{Date\.now\(\)\}_\$\{attempt\}`", "`", 1)],
+    "src/webkit/arw.js": [
+        (r"x < 0x1003000000\b", "x < 0x1004000000", 1),
+        (r"> 0x1002000000\b", "> 0x1004000000", 7),
+    ],
     "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
     "src/poc/payload.probe1410.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
 }
