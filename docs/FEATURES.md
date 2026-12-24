@@ -174,6 +174,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - Opens PS5-Tools, Orbit Store and payload web pages as tabs, at home or away over Tailscale. If the console can't be
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
+  Optional frame generation on phones with Vulkan 1.3, off by default and not proven on a real phone yet.
 - Orbit Store downloads show up as notifications with progress.
 - Puts a paired console into rest mode at home, and wakes it again.
 - **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with
