@@ -334,6 +334,7 @@ Test builds of the next version, made between releases. They can crash a game or
 ## 📚 Documentation
 
 - [Features](docs/FEATURES.md): everything PS5-Tools does
+- [Guides](guides/README.md): step-by-step walkthroughs, like fixing an unpaired disc drive offline
 - [Installing](docs/INSTALL.md): every install method in detail
 - [Google Drive](docs/GOOGLE_DRIVE.md): setting up save backups
 - [Building and testing](docs/BUILDING.md): building from source

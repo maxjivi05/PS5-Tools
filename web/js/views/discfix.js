@@ -9,7 +9,9 @@ App.register({
   skeleton: { stack: [4] },
   async render(root, ctx) {
     const el = UI.el;
-    const state = { step: 1, ip: "", net: null, fw: "13.20", confirmed: false };
+    const cfgHost = ((ctx.config && ctx.config.elfldr_host) || "").trim();
+    const prefill = /^\d{1,3}(\.\d{1,3}){3}$/.test(cfgHost) && !/^(127\.|0\.0\.0\.0$)/.test(cfgHost) ? cfgHost : "";
+    const state = { step: 1, ip: prefill, net: null, fw: "13.20", confirmed: false, autoChecked: false };
 
     const rerender = () => {
       UI.clear(root);
@@ -65,8 +67,7 @@ App.register({
         out.appendChild(el("div", { class: "menu" }, [next]));
       };
 
-      const check = UI.button(t("discfix.check"), async () => {
-        const ip = ipInput.value.trim();
+      const doCheck = async ip => {
         if (!ip) return;
         state.ip = ip;
         const r = await API.get("/api/discfix?ps5_ip=" + encodeURIComponent(ip));
@@ -76,7 +77,16 @@ App.register({
           return;
         }
         show(r.netinfo);
-      }, { variant: "primary", icon: "globe" });
+      };
+
+      const check = UI.button(t("discfix.check"), () => doCheck(ipInput.value.trim()), { variant: "primary", icon: "globe" });
+
+      if (state.net) {
+        show(state.net);
+      } else if (state.ip && !state.autoChecked) {
+        state.autoChecked = true;
+        doCheck(state.ip);
+      }
 
       return el("div", {}, [
         el("p", { text: t("discfix.net_intro") }),
