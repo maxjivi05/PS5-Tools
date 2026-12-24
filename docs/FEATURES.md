@@ -79,7 +79,7 @@
   the other one. Kraken Mount's page is on port 8097 without a login; its own setting `web_ui = "loopback"` limits it to
   the console. PS5-Tools never passes that page on over Tailscale.
 - PS5-Tools stops Kraken Mount through its own shutdown request, so it can unmount first. It refuses while a game runs.
-- The 14.x kstuff is our own build of mja00's open source branch, still a test build: some games start, some don't, and
+- The 14.x kstuff is mja00's own build of their open source branch, still a test build: some games start, some don't, and
   some freeze the console. See [KSTUFF-14X.md](KSTUFF-14X.md).
 - ShadowMountPlus loads 3 seconds before kstuff, the order its author documents. It waits for kstuff by itself, and it
   has to be there first to stop kstuff-lite from mounting the same folders.
@@ -174,6 +174,7 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
 - Opens PS5-Tools, Orbit Store and payload web pages as tabs, at home or away over Tailscale. If the console can't be
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
+  Optional frame generation on phones with Vulkan 1.3, off by default and not proven on a real phone yet.
 - Orbit Store downloads show up as notifications with progress.
 - Puts a paired console into rest mode at home, and wakes it again.
 - **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with
