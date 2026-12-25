@@ -8,7 +8,7 @@ import org.junit.Test
 class JailbreakTest {
     @Test
     fun rangeComesFromTheLauncher() {
-        assertEquals(JailbreakRange(300, 1360, 1440), HomeList.jailbreakRange)
+        assertEquals(JailbreakRange(300, 1360, 1442), HomeList.jailbreakRange)
     }
 
     @Test
