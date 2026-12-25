@@ -16,6 +16,7 @@
 #define AWAKE_TICK_MS 60000
 #define AWAKE_POLL_MS 2000
 #define AWAKE_RESUME_MS 120000
+#define AWAKE_SAME_S 15
 
 static pthread_t g_thread;
 static int g_started;
@@ -38,11 +39,16 @@ static int route_ready(void)
 static void *awake_thread(void *arg)
 {
     (void)arg;
-    int64_t mono = now_mono_ms(), wall = plat_wall_clock(), tick = 0, resume_until = 0;
+    int64_t mono = now_mono_ms(), wall = plat_wall_clock(), tick = 0, resume_until = 0, slept = 0, told = 0;
     for (;;) {
         int64_t m = now_mono_ms(), w = plat_wall_clock();
-        if (awake_woke(w - wall, m - mono)) {
-            log_msg("system: woke from rest mode after %lld s", (long long)(w - wall - (m - mono) / 1000));
+        if (awake_woke(w - wall, m - mono) && w - wall > slept)
+            slept = w - wall;
+        if (slept) {
+            if (!told || w - told > AWAKE_SAME_S)
+                log_msg("system: woke from rest mode after %lld s", (long long)slept);
+            told = w;
+            slept = 0;
             resume_until = m + AWAKE_RESUME_MS;
             tick = 0;
         }
@@ -60,7 +66,11 @@ static void *awake_thread(void *arg)
                 plat_power_tick();
             tick = m + AWAKE_TICK_MS;
         }
+        int64_t from = now_mono_ms(), at = plat_wall_clock();
         sleep_ms(AWAKE_POLL_MS);
+        int64_t ran = now_mono_ms() - from, gap = plat_wall_clock() - at;
+        if (awake_frozen(gap, ran))
+            slept = gap * 1000 > ran ? gap : ran / 1000;
     }
     return NULL;
 }

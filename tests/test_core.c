@@ -421,6 +421,11 @@ static void test_awake(void)
     CHECK(!awake_woke(15, 2000));
     CHECK(awake_woke(600, 2000));
     CHECK(awake_woke(30, 2000));
+    CHECK(!awake_frozen(2, 2000));
+    CHECK(!awake_frozen(5, 5000));
+    CHECK(awake_frozen(25, 2000));
+    CHECK(awake_frozen(2, 25000));
+    CHECK(awake_frozen(25, 25000));
 }
 
 static void test_parser_regressions(void)
