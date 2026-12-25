@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/readme/showcase.png" alt="PS5-Tools on a computer and on a phone" width="880">
+  <img src="docs/media/1.3.0/hero.png" alt="PS5-Tools 1.3.0: disc drive repair, Windows app and frame generation in GTA VI" width="880">
 </p>
 
 ---
@@ -314,6 +314,21 @@ is in the artifacts of the **Windows app** workflow.
 ---
 
 ## 📸 Screenshots
+
+<p align="center">
+  <img src="docs/media/1.3.0/gta-framegen.gif" alt="GTA VI with frame generation from 30 to 60 FPS" width="720">
+  <br><b>Frame generation</b>: GTA VI runs at 30 FPS and is shown at 60
+</p>
+
+<p align="center">
+  <img src="docs/media/1.3.0/disc-fix.gif" alt="Fix Disc Drive, step by step" width="720">
+  <br><b>Fix Disc Drive</b> in the Linux and Windows apps
+</p>
+
+<p align="center">
+  <img src="docs/media/readme/showcase.png" alt="PS5-Tools on a computer and on a phone" width="98%">
+  <br><b>Everywhere</b>: the PS5 browser, your computer and your phone
+</p>
 
 <p align="center">
   <img src="docs/media/1.2.0/hud.png" alt="HUD with frame generation from 30 to 60 FPS" width="49%">

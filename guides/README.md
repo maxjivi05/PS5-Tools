@@ -14,8 +14,8 @@ It doesn't write a new pairing to the console. It makes the running system accep
 
 | Device | Fix Disc Drive |
 | --- | --- |
-| Linux desktop or laptop | Yes, in the PS5-Tools Remote AppImage newer than 1.2.0 |
-| Windows desktop or laptop | Yes, in PS5-Tools Remote for Windows newer than 1.2.0 |
+| Linux desktop or laptop | Yes, in the PS5-Tools Remote AppImage, 1.3.0 or newer |
+| Windows desktop or laptop | Yes, in PS5-Tools Remote for Windows, 1.3.0 or newer |
 | Android, iPhone, iPad | No. Phone apps can't send the raw network packets the fix needs |
 | PS5 | No. The fix has to run from another device while the console starts |
 
@@ -38,6 +38,8 @@ In the PS5-Tools Remote app, open the menu (⋮) and choose **Fix Disc Drive**. 
 [command line tool](../tools/disc-fix/README.md).
 
 ### Steps
+
+![Fix Disc Drive, step by step](../docs/media/1.3.0/disc-fix.gif)
 
 1. **Network.** With the PS5 on, enter its IP address and choose **Check**. On the PS5, set the connection to a manual IP
    with the values shown and leave DNS as it is. Tick the box and choose **Continue**.
