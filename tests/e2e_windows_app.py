@@ -108,7 +108,7 @@ def advert(tool, iface):
     source = poc.get_interface_ipv6().split("%")[0]
     check(sock.getsockname()[1] == 547 and source.startswith("fe80"), "the DHCPv6 port opens on the link-local address")
     ears = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
-    ears.bind(("::", 0, 0, scope))
+    ears.bind((source, 0, 0, scope))
     ears.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, socket.inet_pton(socket.AF_INET6, "ff02::1") + struct.pack("@I", scope))
     ears.settimeout(1)
     assert poc.send_ra(), "the router advert was not sent"
@@ -177,7 +177,6 @@ def main():
     check((info["iface"], info["firmware"], info["rights"]) == (iface, "13.20", "admin"), "the bundled Python reads the network and firmware")
     check(info["host_ip"] == here and info["gateway"] and info["subnet_mask"].startswith("255."), "recommended values")
     check(subprocess.run([python, "-X", "utf8", "-B", os.path.join(files, "disc-fix", "blu-point", "exploit.py"), "--help"], capture_output=True, timeout=60).returncode == 0, "the exploit starts with the bundled Python")
-    advert(os.path.join(files, "disc-fix"), iface)
 
     work = tempfile.mkdtemp(prefix="ps5t disc ")
     tool = os.path.join(work, "disc-fix")
@@ -192,6 +191,7 @@ def main():
     check(json.load(open(os.path.join(tool, "blu-point", "seen.json")))["rule"] and not has_rule(), "the firewall is open only during the repair")
 
     window(app, ip, shots)
+    advert(os.path.join(files, "disc-fix"), iface)
     print("e2e_windows_app: passed")
 
 
