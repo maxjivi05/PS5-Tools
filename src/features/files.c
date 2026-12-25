@@ -37,6 +37,15 @@ static int resolve(const char *in, fs_path *p)
     return vfs_is_private(p->norm) ? -1 : 0;
 }
 
+int files_readable(const char *path, char *real, size_t cap)
+{
+    fs_path p;
+    if (resolve(path, &p) != 0 || !fs_is_file(p.real))
+        return -1;
+    str_copy(real, cap, p.real);
+    return 0;
+}
+
 static int protected_path(const char *norm)
 {
     if (strcmp(norm, "/") == 0)

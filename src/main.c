@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "core/log.h"
+#include "features/pkg.h"
 #include "features/services.h"
 #include "features/smp.h"
 #include "features/backup.h"
@@ -153,6 +154,7 @@ int main(int argc, char **argv)
     guard_stop(power == 1);
     live_stop();
     ingame_stop();
+    pkg_stop();
     httpd_stop();
     remote_stop();
     services_stop();

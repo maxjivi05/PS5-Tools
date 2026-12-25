@@ -41,6 +41,7 @@ void saves_recover(void);
 int saves_safety_copy(const plat_user *u, const char *title, char *out_path, size_t cap);
 void titles_name(const char *title, char *out, size_t cap);
 int saves_title_busy(const char *save);
+int titles_name_from(const char *text, size_t len, char *out, size_t cap);
 int titles_name_at(const char *path, char *out, size_t cap);
 int titles_icon_path(const char *title, char *out, size_t cap);
 int saves_content_digest(const plat_user *u, const save_title *t, char *out, size_t cap);

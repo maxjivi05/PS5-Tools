@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static char g_self[PS5T_PATH_MAX];
@@ -156,6 +159,115 @@ int plat_uninstall_app(const char *title_id)
         if (fs_is_dir(path) && fs_remove_tree(path) != 0)
             return -1;
     }
+    return 0;
+}
+
+static pthread_mutex_t g_pkg_lock = PTHREAD_MUTEX_INITIALIZER;
+static plat_pkg g_pkg;
+static plat_pkg_state g_pkg_state;
+
+static void pkg_state(const char *state, int64_t done, int64_t total)
+{
+    pthread_mutex_lock(&g_pkg_lock);
+    str_copy(g_pkg_state.state, sizeof(g_pkg_state.state), state);
+    g_pkg_state.done = done;
+    g_pkg_state.total = total;
+    pthread_mutex_unlock(&g_pkg_lock);
+}
+
+static int64_t pkg_fetch(int64_t from, int64_t to, char *out)
+{
+    char host[64], req[512], head[1024];
+    int port = 0, at = 0;
+    if (sscanf(g_pkg.url, "http://%63[^:]:%d%n", host, &port, &at) != 2)
+        return -1;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int n = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s:%d\r\nRange: bytes=%lld-%lld\r\n\r\n", g_pkg.url + at, host, port,
+                     (long long)from, (long long)to);
+    int64_t total = -1, got = 0;
+    size_t have = 0;
+    char *body = NULL;
+    if (connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0 && send(fd, req, (size_t)n, 0) == n) {
+        while (!body && have < sizeof(head) - 1) {
+            ssize_t r = recv(fd, head + have, sizeof(head) - 1 - have, 0);
+            if (r <= 0)
+                break;
+            have += (size_t)r;
+            head[have] = 0;
+            body = strstr(head, "\r\n\r\n");
+        }
+        char *range = body ? strstr(head, "Content-Range: bytes ") : NULL;
+        char *slash = range ? strchr(range, '/') : NULL;
+        if (slash && strncmp(head, "HTTP/1.1 206", 12) == 0) {
+            total = strtoll(slash + 1, NULL, 10);
+            got = (int64_t)(have - (size_t)(body + 4 - head));
+            memcpy(out, body + 4, (size_t)got);
+            while (got < to - from + 1) {
+                ssize_t r = recv(fd, out + got, (size_t)(to - from + 1 - got), 0);
+                if (r <= 0)
+                    break;
+                got += r;
+            }
+        }
+    }
+    close(fd);
+    return got == to - from + 1 ? total : -1;
+}
+
+static void *pkg_main(void *arg)
+{
+    (void)arg;
+    char dir[PS5T_PATH_MAX], path[PS5T_PATH_MAX], title[16] = "";
+    static char buf[1 << 20];
+    int64_t total = pkg_fetch(0, 4095, buf), at = 0;
+    memcpy(title, g_pkg.content_id + 7, 9);
+    ps5t_path(dir, sizeof(dir), "/user/app/%s", title);
+    if (total > 0 && fs_is_dir(dir))
+        fs_remove_tree(dir);
+    fs_mkdirs(dir, 0755);
+    snprintf(path, sizeof(path), "%s/app.pkg", dir);
+    FILE *f = total > 0 ? fopen(path, "wb") : NULL;
+    while (f && at < total) {
+        int64_t n = total - at < (int64_t)sizeof(buf) ? total - at : (int64_t)sizeof(buf);
+        if (pkg_fetch(at, at + n - 1, buf) != total || fwrite(buf, 1, (size_t)n, f) != (size_t)n)
+            break;
+        at += n;
+        pkg_state("downloading", at, total);
+    }
+    if (f)
+        fclose(f);
+    pkg_state(f && at == total ? "playable" : "error", at, total);
+    return NULL;
+}
+
+int plat_pkg_install(plat_pkg *pkg)
+{
+    char fail[PS5T_PATH_MAX], head[4096];
+    ps5t_path(fail, sizeof(fail), "/appinst.fail");
+    if (fs_is_file(fail))
+        return (int)0x80B21104;
+    pthread_mutex_lock(&g_pkg_lock);
+    g_pkg = *pkg;
+    memset(&g_pkg_state, 0, sizeof(g_pkg_state));
+    pthread_mutex_unlock(&g_pkg_lock);
+    if (pkg_fetch(0, 4095, head) < 0)
+        return (int)0x80B22404;
+    pkg_state("downloading", 0, 0);
+    return thread_spawn(NULL, PS5T_STACK_SMALL, pkg_main, NULL);
+}
+
+int plat_pkg_status(const char *content_id, plat_pkg_state *out)
+{
+    pthread_mutex_lock(&g_pkg_lock);
+    *out = g_pkg_state;
+    if (strcmp(content_id, g_pkg.content_id) != 0)
+        str_copy(out->state, sizeof(out->state), "none");
+    pthread_mutex_unlock(&g_pkg_lock);
     return 0;
 }
 

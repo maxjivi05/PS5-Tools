@@ -26,6 +26,9 @@ struct job {
     int64_t created;
     int64_t finished;
     int64_t bumped_ms;
+    int64_t done;
+    int64_t total;
+    int64_t rate;
     job_fn fn;
     void *arg;
     void (*free_arg)(void *);
@@ -285,6 +288,8 @@ static void job_json(sbuf *b, const job *j, int full)
     sb_puts(b, ",\"error\":");
     sb_json_str(b, j->err_key);
     sb_printf(b, ",\"created\":%lld,\"finished\":%lld", (long long)j->created, (long long)j->finished);
+    if (j->total > 0)
+        sb_printf(b, ",\"done\":%lld,\"total\":%lld,\"rate\":%lld", (long long)j->done, (long long)j->total, (long long)j->rate);
     if (full) {
         sb_puts(b, ",\"result\":");
         sb_puts(b, j->result ? j->result : "null");
@@ -340,6 +345,17 @@ void job_progress(job *j, int pct, const char *msg_key, const char *detail)
     pthread_mutex_unlock(&g_lock);
     if (due)
         changes_bump_quiet(CH_JOBS);
+}
+
+void job_transfer(job *j, int64_t done, int64_t total, int64_t rate)
+{
+    if (!j)
+        return;
+    pthread_mutex_lock(&g_lock);
+    j->done = done;
+    j->total = total;
+    j->rate = rate;
+    pthread_mutex_unlock(&g_lock);
 }
 
 int job_cancelled(const job *j)

@@ -3,6 +3,7 @@
 
 #include "../net/httpd.h"
 
+int files_readable(const char *path, char *real, size_t cap);
 void files_places_json(sbuf *b, int space);
 void h_fs_places(http_ctx *c);
 void h_fs_list(http_ctx *c);
