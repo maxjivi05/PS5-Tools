@@ -51,6 +51,8 @@
   next full power-off. In the Linux and Windows apps (untested on Windows); not on Android or iOS.
   [Guide and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
+- 📦 **Install and move games**: install packages from your phone or computer, and move games to a folder on a Linux or
+  Windows computer and back instead of downloading them again. Saves stay on the PS5.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
   Tailscale app on the PS5.
@@ -394,6 +396,8 @@ PS5-Tools stands on the work of the PS5 homebrew community. Special thanks to:
 - **kstuff**: sleirsgoevy's original kstuff, [kstuff-lite](https://github.com/EchoStretch/kstuff-lite) (EchoStretch,
   drakmor), [kstuff-ng](https://github.com/EchoStretch/kstuff-ng) (EchoStretch, Drakmor, Pharaoh2k, ArkSama, Fuuko) and
   its [no-TF 14.x branch](https://github.com/mja00/kstuff-ng/tree/feat/14.00-no-tf) (mja00)
+- **Package installs**: how the PS5's installer is called comes from [PS5Upload](https://github.com/phantomptr/ps5upload)
+  (phantomptr)
 - **Remote access and Remote Play**: [PS5Upload](https://github.com/phantomptr/ps5upload) (phantomptr),
   [chiaki-ng](https://github.com/streetpea/chiaki-ng), playactor, Tailscale and WireGuard
 - **And** etaHEN, Orbit Store, Garlic Save Manager, PS5 Save UID Migrator, DroidDeck and the open-source libraries
