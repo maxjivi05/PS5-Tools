@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import ctypes
+import faulthandler
 import glob
 import http.server
 import json
@@ -125,6 +126,7 @@ def advert(tool, iface):
 
 
 def main():
+    faulthandler.dump_traceback_later(360, exit=True)
     msi, shots = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     os.makedirs(shots, exist_ok=True)
     log = os.path.join(shots, "install.log")
@@ -150,8 +152,12 @@ def main():
     shell("New-NetFirewallRule -Name ps5t-test -DisplayName ps5t-test -Direction Inbound -Action Allow -LocalAddress %s | Out-Null" % ip)
 
     def run(*args):
-        done = subprocess.run([app, *args], capture_output=True, text=True, timeout=120)
-        return done.returncode, done.stdout
+        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+            code = subprocess.run([app, *args], stdin=subprocess.DEVNULL, stdout=out, timeout=60).returncode
+            out.seek(0)
+            text = out.read()
+        print("$ " + " ".join(args) + " -> %d\n%s" % (code, text), flush=True)
+        return code, text
 
     check(run("--version") == (0, VERSION + "\n"), "--version")
     check("--jailbreak IP" in run("--help")[1], "--help")
