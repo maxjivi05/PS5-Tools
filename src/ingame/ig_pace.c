@@ -18,7 +18,10 @@
 #define SOON 1800u
 #define STRIKES_MAX 3u
 #define TRUST_US 60000000u
-#define COST_FIXED 3u
+#define COST_FIXED 15u
+#define FIT_FASTER 3u
+#define FIT_SLOWER 10u
+#define REST_US 120000000u
 #define COST_VRR 20u
 #define POLL_US 250u
 #define IDLE_US 1000u
@@ -83,8 +86,8 @@ ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, u
     if (display.vrr)
         return times < 2 ? none : (ig_plan){times - 1, 1, base_us / times};
     uint32_t n = vblanks_of(display, base_us);
-    uint64_t exact = n * 1000000ull / display.hz, off = exact > base_us ? exact - base_us : base_us - exact;
-    if (!n || off * 100u > 3ull * exact)
+    uint64_t exact = n * 1000000ull / display.hz;
+    if (!n || base_us * 100ull < exact * (100u - FIT_FASTER) || base_us * 100ull > exact * (100u + FIT_SLOWER))
         return none;
     for (; times >= 2; times--)
         if (n % times == 0 && n / times <= IG_HOLD_FLIPS_MAX)
@@ -94,7 +97,7 @@ ig_plan ig_plan_for(ig_display display, uint32_t base_us, uint32_t target_fps, u
 
 void ig_governor_reset(ig_governor *g)
 {
-    *g = (ig_governor){.best_us = g->best_us, .own_us = g->own_us, .strikes = g->strikes, .slow = g->slow};
+    *g = (ig_governor){.best_us = g->best_us, .own_us = g->own_us, .strikes = g->strikes, .slow = g->slow, .slow_until = g->slow_until};
 }
 
 static uint32_t measure(const ig_governor *g, uint32_t *close)
@@ -194,6 +197,15 @@ static void judge(ig_governor *g, uint64_t now_us, ig_display display)
     }
     g->strikes = g->ran <= SOON ? g->strikes + 1 : 1;
     g->slow = g->strikes >= STRIKES_MAX;
+    g->slow_until = now_us + REST_US;
+}
+
+static int only_dipped(const ig_governor *g, ig_display display, ig_plan next, uint32_t mean)
+{
+    if (display.vrr || !display.hz || next.added)
+        return 0;
+    uint64_t exact = (g->plan.added + 1) * g->plan.hold * 1000000ull / display.hz;
+    return mean >= exact && mean * 100ull <= exact * (100u + COST_FIXED);
 }
 
 static int held_back(const ig_governor *g, ig_display display)
@@ -226,8 +238,12 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
         return g->plan;
     if (g->doubt)
         judge(g, now_us, display);
-    if (g->slow)
-        return g->plan;
+    if (g->slow) {
+        if (now_us < g->slow_until)
+            return g->plan;
+        g->slow = 0;
+        g->strikes = STRIKES_MAX - 1;
+    }
     g->ran += g->active;
     uint32_t close, mean = measure(g, &close);
     if (close < (g->active ? CLOSE_KEEP : CLOSE_START)) {
@@ -259,6 +275,8 @@ ig_plan ig_governor_step(ig_governor *g, uint64_t now_us, uint32_t interval_us, 
         g->differs = 0;
         g->plan.gap_us = next.gap_us;
         g->base_us = mean;
+    } else if (only_dipped(g, display, next, mean)) {
+        g->differs = 0;
     } else if (++g->differs >= DIFFERS_MAX) {
         if (costs_now(g, display))
             doubt(g);

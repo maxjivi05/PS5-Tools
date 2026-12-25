@@ -47,6 +47,7 @@ typedef struct {
     uint32_t strikes;
     uint32_t slow;
     uint64_t trust_until;
+    uint64_t slow_until;
     uint64_t probe_at;
     uint64_t probe_wait;
     ig_plan plan;
