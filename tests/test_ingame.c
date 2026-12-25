@@ -1250,10 +1250,15 @@ static void test_load(void)
 {
     load_result r = under_load(28000, 3000, 0, 0);
     CHECK(r.switches == 1 && !r.slow && r.on == r.frames && r.fps > 29.9);
-    static const double tight[][2] = {{30000, 5000}, {30000, 8000}, {31000, 3500}, {31000, 5000}, {32000, 2500}, {32000, 5000}, {32000, 8000}, {29000, 20000}};
+    static const double fine[][2] = {{30000, 4000}, {30000, 5000}, {31000, 3500}, {31000, 5000}, {32000, 2500}, {32000, 5000}};
+    for (size_t i = 0; i < sizeof(fine) / sizeof(fine[0]); i++) {
+        r = under_load(fine[i][0], fine[i][1], 0, 0);
+        CHECK(!r.slow && r.on == r.frames && !r.late_switches && r.fps > 26.0);
+    }
+    static const double tight[][2] = {{32000, 9000}, {30000, 12000}, {29000, 20000}};
     for (size_t i = 0; i < sizeof(tight) / sizeof(tight[0]); i++) {
         r = under_load(tight[i][0], tight[i][1], 0, 0);
-        CHECK(r.slow && !r.on && !r.late_switches && r.switches <= 6 && r.fps > 29.9);
+        CHECK(r.slow && r.on * 20 < r.frames && r.switches <= 8 && r.fps > 29.0);
     }
     r = under_load(30000, 1000, 6000, 10);
     CHECK(!r.slow && r.switches < 40);
@@ -1262,6 +1267,19 @@ static void test_load(void)
     CHECK(g.slow);
     ig_governor_forgive(&g);
     CHECK(!g.slow && !g.strikes);
+    g = (ig_governor){.slow = 1, .strikes = 3, .slow_until = 100000000, .own_us = 33333};
+    uint64_t now = 1000000;
+    ig_plan p = {0, 0, 0};
+    while (now < 99000000) {
+        now += 33333;
+        p = ig_governor_step(&g, now, 33333, (ig_display){60, 0}, 0, 1);
+        CHECK(!p.added && g.slow);
+    }
+    for (int i = 0; i < 100; i++) {
+        now += 33333;
+        p = ig_governor_step(&g, now, 33333, (ig_display){60, 0}, 0, 1);
+    }
+    CHECK(p.added == 1 && !g.slow && g.strikes == 2);
 }
 
 static struct {

@@ -474,7 +474,7 @@
   "ingame.fg_why_display": "la fréquence de l’écran ne convient pas",
   "ingame.fg_why_flips": "la console a refusé les images supplémentaires",
   "ingame.fg_why_commands": "le jeu ne laisse pas de place pour elle dans ses commandes graphiques",
-  "ingame.fg_why_slow": "elle prend trop de temps graphique et le jeu lui-même a ralenti. Désactivez-la puis réactivez-la pour réessayer",
+  "ingame.fg_why_slow": "elle prend trop de temps graphique et le jeu lui-même a ralenti. Nouvel essai dans deux minutes",
   "nav.home": "Accueil",
   "nav.more": "Plus",
   "nav.payloads": "Payloads",

@@ -474,7 +474,7 @@
   "ingame.fg_why_display": "la frecuencia de actualización de la pantalla no encaja",
   "ingame.fg_why_flips": "la consola rechazó las imágenes adicionales",
   "ingame.fg_why_commands": "el juego no deja espacio para ella en sus comandos gráficos",
-  "ingame.fg_why_slow": "necesita demasiado tiempo del chip gráfico y el propio juego se ralentizó. Desactívala y vuelve a activarla para intentarlo de nuevo",
+  "ingame.fg_why_slow": "necesita demasiado tiempo del chip gráfico y el propio juego se ralentizó. Se volverá a intentar en dos minutos",
   "nav.home": "Inicio",
   "nav.more": "Más",
   "nav.payloads": "Payloads",

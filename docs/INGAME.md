@@ -370,10 +370,10 @@ for another rate, it is measured again at once.
 
 ### When the graphics chip has too little time
 
-The game's pace just before the start is kept. When the game is more than 3 % slower than that (20 % with VRR) for about six seconds, or
+The game's pace just before the start is kept. When the game is more than 15 % slower than that (20 % with VRR) for about six seconds, or
 when it gets too uneven, generation stops and the game is measured alone. If it is as fast as before again, generation was the
-reason. After three times, each within 1,800 pictures of the start, it stays off and the reason is shown. Another model or target,
-the switch, or new picture buffers start a new try. If the game stays slow alone, it was the game: generation goes on, and that check rests
+reason. After three times, each within 1,800 pictures of the start, it stays off for two minutes and the reason is shown. Another
+model or target, the switch, or new picture buffers start a new try at once. If the game stays slow alone, it was the game: generation goes on, and that check rests
 for a minute.
 
 ### When it stops
