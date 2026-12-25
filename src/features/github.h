@@ -16,6 +16,7 @@ void github_headers(gh_headers *h, const char *accept, int with_auth);
 int github_link_submit(void);
 int github_token_submit(const char *token);
 int github_unlink(void);
+int github_renew(int rejected);
 void github_note_rejected(const char *body, size_t len);
 void github_status_json(sbuf *b);
 

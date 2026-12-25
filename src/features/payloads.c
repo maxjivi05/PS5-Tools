@@ -1857,6 +1857,13 @@ static jval *gh_get(const char *url, job *j, int *status, char *err, size_t cap)
     jval *o = gh_get_as(url, j, status, err, cap, 1);
     if (o || *status != 401 || !github_linked())
         return o;
+    if (github_renew(1) == 0) {
+        o = gh_get_as(url, j, status, err, cap, 1);
+        if (o)
+            err[0] = 0;
+        if (o || *status != 401)
+            return o;
+    }
     o = gh_get_as(url, j, status, err, cap, 0);
     if (o)
         err[0] = 0;

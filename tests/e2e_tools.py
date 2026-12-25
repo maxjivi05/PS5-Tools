@@ -47,6 +47,10 @@ class State:
         self.device_polls = 0
         self.auth_seen = []
         self.revoked = False
+        self.lasts = 0
+        self.refresh = "ghr_" + "c" * 36
+        self.renewals = 0
+        self.renew_down = False
 
 
 S = State()
@@ -140,11 +144,19 @@ class Mock(BaseHTTPRequestHandler):
                 return self.send(200, {"error": "incorrect_client_credentials"})
             return self.send(200, {"device_code": "dev-1", "user_code": "WDJB-MJHT", "verification_uri": "https://github.com/login/device",
                                    "expires_in": 900, "interval": 1})
+        if u == "/login/oauth/access_token" and form.get("grant_type") == ["refresh_token"]:
+            S.renewals += 1
+            if S.renew_down:
+                return self.send(503, {})
+            if form.get("refresh_token") != [S.refresh] or form.get("client_id") != ["gh-client"] or "client_secret" in form:
+                return self.send(200, {"error": "bad_refresh_token"})
+            S.token, S.refresh = "gho_%020d" % S.renewals, "ghr_%030d" % S.renewals
+            return self.send(200, {"access_token": S.token, "expires_in": S.lasts, "refresh_token": S.refresh, "refresh_token_expires_in": 15897600, "token_type": "bearer"})
         if u == "/login/oauth/access_token":
             S.device_polls += 1
             if S.device_polls < 2:
                 return self.send(200, {"error": "authorization_pending"})
-            return self.send(200, {"access_token": S.token, "token_type": "bearer", "scope": ""})
+            return self.send(200, dict({"access_token": S.token, "token_type": "bearer", "scope": ""}, **({"expires_in": S.lasts, "refresh_token": S.refresh} if S.lasts else {})))
         return self.send(404, {})
 
     def do_GET(self):
@@ -152,6 +164,8 @@ class Mock(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         S.auth_seen.append((u.path, auth))
         if S.revoked and auth and "/releases" in u.path:
+            return self.send(401, {"message": "Bad credentials"})
+        if auth and auth != "Bearer " + S.token and u.path.startswith("/repos/"):
             return self.send(401, {"message": "Bad credentials"})
         if u.path == "/user":
             if auth != "Bearer " + S.token:
@@ -554,6 +568,54 @@ def main():
 
         c.post("/api/github/unlink")
         check(not c.get("/api/github")["linked"], "github sign out")
+        S.lasts = 28800
+        c.post("/api/github/link")
+        for _ in range(100):
+            if c.get("/api/github")["linked"]:
+                break
+            time.sleep(0.2)
+        saved = os.path.join(root, "data", "ps5-tools", "secure", "github.json")
+        kept = json.load(open(saved))
+        check(kept["refresh"] == S.refresh and abs(kept["until"] - time.time() - 28800) < 60, "the renewal key and end time are kept")
+        j = c.job("/api/payloads/versions", {"id": "kci"})
+        check(j["state"] == "done" and S.renewals == 0, "a fresh sign-in is not renewed")
+        S.token = "gho_" + "d" * 36
+        S.renew_down = True
+        j = c.job("/api/payloads/versions", {"id": "kci"})
+        check(S.renewals == 1 and json.load(open(saved))["refresh"] == S.refresh, "GitHub down: the renewal key is kept")
+        j = c.job("/api/payloads/versions", {"id": "kci"})
+        check(S.renewals == 1, "a failed renewal is not repeated at once")
+        S.renew_down = False
+        proc.terminate()
+        proc.wait(10)
+        proc = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+        for _ in range(100):
+            try:
+                c.get("/api/status")
+                break
+            except OSError:
+                time.sleep(0.1)
+        j = c.job("/api/payloads/versions", {"id": "kci"})
+        kept = json.load(open(saved))
+        check(j["state"] == "done" and S.renewals == 2 and kept["token"] == S.token and kept["refresh"] == S.refresh and kept["login"] == "tester", "an expired sign-in renews itself %s %s" % (j, S.renewals))
+        check(not c.get("/api/github")["expired"], "a renewed sign-in is not shown as expired")
+        S.lasts = 300
+        S.token = "gho_" + "f" * 36
+        c.job("/api/payloads/versions", {"id": "kci"})
+        n = S.renewals
+        S.auth_seen = []
+        old = "Bearer " + S.token
+        j = c.job("/api/payloads/versions", {"id": "kci"})
+        check(j["state"] == "done" and S.renewals > n and not any(a == old for p, a in S.auth_seen), "a sign-in about to end is renewed before use")
+        check(not any("ghr_0" in x or "ghr_c" in x for x in c.get("/api/log")), "renewal key never logged")
+        S.refresh = "ghr_" + "e" * 36
+        S.token = "gho_" + "e" * 36
+        n = S.renewals
+        c.job("/api/payloads/versions", {"id": "kci"})
+        c.job("/api/payloads/versions", {"id": "kci"})
+        check(S.renewals == n + 1 and "refresh" not in json.load(open(saved)) and c.get("/api/github")["expired"], "a refused renewal asks to sign in again")
+        S.lasts = 0
+        c.post("/api/github/unlink")
         code, r = c.post("/api/github/token", {"token": "bad token!"})
         check(code == 400, "token format checked")
         j = c.job("/api/github/token", {"token": "ghp_" + "b" * 36})
