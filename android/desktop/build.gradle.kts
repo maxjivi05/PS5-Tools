@@ -287,6 +287,7 @@ compose.desktop {
             appResourcesRootDir = layout.buildDirectory.dir("app-files")
             modules("jdk.unsupported")
             if (onWindows) {
+                packageName = "PS5-Tools Remote"
                 targetFormats(TargetFormat.Msi)
                 vendor = "PS5-Tools"
                 description = "PS5-Tools Remote"

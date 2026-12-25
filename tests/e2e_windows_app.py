@@ -130,9 +130,11 @@ def main():
     log = os.path.join(shots, "install.log")
     done = subprocess.run(["msiexec", "/i", msi, "/qn", "/norestart", "/l*v", log])
     check(done.returncode == 0, "the installer runs")
-    found = glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "**", "ps5-tools-remote.exe"), recursive=True)
-    check(len(found) == 1, "the app is installed for this user")
-    app = found[0]
+    app = os.path.join(os.environ["LOCALAPPDATA"], TITLE, TITLE + ".exe")
+    check(os.path.isfile(app), "the app is installed for this user")
+    menu = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs")
+    links = [name for _, _, names in os.walk(menu) for name in names]
+    check(TITLE + ".lnk" in links, "the Start menu has the app")
     files = os.path.dirname(glob.glob(os.path.join(os.path.dirname(app), "**", "disc-fix"), recursive=True)[0])
     python = os.path.join(files, "python", "python.exe")
 
