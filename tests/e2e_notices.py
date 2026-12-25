@@ -159,7 +159,7 @@ def rest_mode(s, root, klog, logs):
     time.sleep(1)
     check(text() == before, "nothing is written in rest mode")
     s.proc.send_signal(signal.SIGSTOP)
-    time.sleep(7)
+    time.sleep(11)
     s.proc.send_signal(signal.SIGCONT)
     for _ in range(40):
         if "recording again" in text():
@@ -170,6 +170,7 @@ def rest_mode(s, root, klog, logs):
     time.sleep(1)
     os.close(kernel)
     time.sleep(1)
+    check(any("woke from rest mode" in l for l in s.c.get("/api/log")), "a short sleep counts as a wake too")
     check("recording again" in text() and "kernel after the wake" in text(), "recording goes on after rest mode %s" % text()[-300:])
 
 

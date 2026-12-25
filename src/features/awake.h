@@ -15,6 +15,13 @@ static inline int awake_woke(long long wall_delta_s, long long mono_delta_ms)
     return wall_delta_s * 1000 - mono_delta_ms > AWAKE_JUMP_MS;
 }
 
+#define AWAKE_FROZEN_MS 8000
+
+static inline int awake_frozen(long long wall_delta_s, long long mono_delta_ms)
+{
+    return wall_delta_s * 1000 > AWAKE_FROZEN_MS || mono_delta_ms > AWAKE_FROZEN_MS;
+}
+
 int awake_start(void);
 
 #endif
