@@ -13,4 +13,23 @@
     <string name="cli_not_paired">Associez d’abord la console.</string>
     <string name="cli_bad_keys">Le fichier de clés est illisible.</string>
     <string name="cli_unknown">Option inutilisable : %1$s</string>
+    <string name="game_folders">Dossiers de jeux</string>
+    <string name="game_folders_intro">Choisissez un dossier de cet ordinateur pour vos jeux. Déplacez-les ensuite dans les deux sens depuis la page Jeux de votre console, tant que cette app est ouverte.</string>
+    <string name="game_folders_add">Ajouter un dossier</string>
+    <string name="game_folders_remove">Retirer le dossier de la liste</string>
+    <string name="game_folders_info">Jeux : %1$d · Libre : %2$s</string>
+    <string name="game_folders_missing">Ce dossier est inaccessible</string>
+    <string name="game_folders_open">Ouvrir les jeux</string>
+    <string name="game_folders_ready">Connectée</string>
+    <string name="game_folders_offline">Injoignable. Allumez la console et lancez PS5-Tools.</string>
+    <string name="game_folders_outdated">Mettez PS5-Tools à jour sur la console</string>
+    <string name="game_folders_locked">Cette console demande son mot de passe PS5-Tools</string>
+    <string name="game_folders_user">Nom d’utilisateur</string>
+    <string name="game_folders_password">Mot de passe</string>
+    <string name="game_folders_sign_in">Se connecter</string>
+    <string name="game_move_to_pc">Copie de %1$s vers cet ordinateur</string>
+    <string name="game_move_to_console">Envoi de %1$s vers la console</string>
+    <string name="game_move_checking">Vérification de %1$s</string>
+    <string name="game_move_size">%1$s sur %2$s</string>
+    <string name="game_move_speed">%1$s/s</string>
 </resources>

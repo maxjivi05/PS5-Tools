@@ -13,4 +13,23 @@
     <string name="cli_not_paired">先に本体を登録してください。</string>
     <string name="cli_bad_keys">キーファイルを読み込めません。</string>
     <string name="cli_unknown">このオプションは使えません：%1$s</string>
+    <string name="game_folders">ゲームフォルダー</string>
+    <string name="game_folders_intro">このパソコンのゲーム用フォルダーを選びます。このアプリを開いている間、本体の「ゲーム」ページからゲームを移動したり戻したりできます。</string>
+    <string name="game_folders_add">フォルダーを追加</string>
+    <string name="game_folders_remove">一覧からフォルダーを外す</string>
+    <string name="game_folders_info">ゲーム: %1$d · 空き: %2$s</string>
+    <string name="game_folders_missing">このフォルダーにアクセスできません</string>
+    <string name="game_folders_open">ゲームを開く</string>
+    <string name="game_folders_ready">接続済み</string>
+    <string name="game_folders_offline">接続できません。本体の電源を入れて PS5-Tools を起動してください。</string>
+    <string name="game_folders_outdated">本体の PS5-Tools を更新してください</string>
+    <string name="game_folders_locked">この本体の PS5-Tools パスワードが必要です</string>
+    <string name="game_folders_user">ユーザー名</string>
+    <string name="game_folders_password">パスワード</string>
+    <string name="game_folders_sign_in">サインイン</string>
+    <string name="game_move_to_pc">%1$s をこのパソコンにコピー中</string>
+    <string name="game_move_to_console">%1$s を本体に送信中</string>
+    <string name="game_move_checking">%1$s を確認中</string>
+    <string name="game_move_size">%1$s / %2$s</string>
+    <string name="game_move_speed">%1$s/秒</string>
 </resources>

@@ -49,6 +49,9 @@ private fun window(store: SettingsFile) = application {
     Window(onCloseRequest = ::exitApplication, state = state, title = Resources.text(R.string.app_name), icon = icon) {
         var about by remember { mutableStateOf(false) }
         var disc by remember { mutableStateOf(false) }
+        var games by remember { mutableStateOf(false) }
+        val links = remember { GameLinks(scope, store).apply { start() } }
+        val open: (String) -> Unit = { id -> home.consoles.value.firstOrNull { it.id == id }?.let { c -> c.lanIp?.let { Browser.open("http://$it:${c.httpPort}") } } }
         val discTool = remember { DiscTool.bundled() }
         RemoteTheme(dark = true) {
             val back = MaterialTheme.colorScheme.background
@@ -59,14 +62,20 @@ private fun window(store: SettingsFile) = application {
                 } else if (disc && discTool != null) {
                     val first = remember { (home.rows.value.map { it.console.ip } + home.consoles.value.mapNotNull { it.lanIp }).firstOrNull() }
                     DiscScreen(discTool, first, onBack = { disc = false })
+                } else if (games) {
+                    GamesScreen(links, onOpen = open, onBack = { games = false })
                 } else {
                     HomeScreen(
                         home = home,
-                        onOpen = { id -> home.consoles.value.firstOrNull { it.id == id }?.let { c -> c.lanIp?.let { Browser.open("http://$it:${c.httpPort}") } } },
+                        onOpen = open,
                         onLink = Browser::open,
                         onAbout = { about = true },
                         optionsButton = true,
                         menuExtra = { close ->
+                            DropdownMenuItem(text = { Text(Resources.text(R.string.game_folders)) }, onClick = {
+                                close()
+                                games = true
+                            })
                             if (discTool != null) {
                                 DropdownMenuItem(text = { Text(DiscTexts.current.text("discfix.title")) }, onClick = {
                                     close()

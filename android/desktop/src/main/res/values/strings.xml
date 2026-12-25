@@ -29,4 +29,23 @@
     <string name="author_python" translatable="false">Python Software Foundation</string>
     <string name="lic_psf" translatable="false">PSF-2.0</string>
     <string name="credit_skia" translatable="false">Skia</string>
+    <string name="game_folders">Game folders</string>
+    <string name="game_folders_intro">Choose a folder on this computer for your games. Then move games to it and back from the Games page of your console, while this app is open.</string>
+    <string name="game_folders_add">Add a folder</string>
+    <string name="game_folders_remove">Remove folder from the list</string>
+    <string name="game_folders_info">Games: %1$d · Free: %2$s</string>
+    <string name="game_folders_missing">This folder can’t be reached</string>
+    <string name="game_folders_open">Open games</string>
+    <string name="game_folders_ready">Connected</string>
+    <string name="game_folders_offline">Not reachable. Turn the console on and start PS5-Tools.</string>
+    <string name="game_folders_outdated">Update PS5-Tools on the console</string>
+    <string name="game_folders_locked">This console asks for its PS5-Tools password</string>
+    <string name="game_folders_user">User name</string>
+    <string name="game_folders_password">Password</string>
+    <string name="game_folders_sign_in">Sign in</string>
+    <string name="game_move_to_pc">Copying %1$s to this computer</string>
+    <string name="game_move_to_console">Sending %1$s to the console</string>
+    <string name="game_move_checking">Checking %1$s</string>
+    <string name="game_move_size">%1$s of %2$s</string>
+    <string name="game_move_speed">%1$s/s</string>
 </resources>
