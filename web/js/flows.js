@@ -216,6 +216,14 @@ const Flows = (() => {
     ]);
   }
 
+  function backupNotice(cloud, onSaves) {
+    if (!cloud || !cloud.failing_since) return null;
+    return el("div", { class: "notice notice-warn split", "data-key": "backup-failing" }, [
+      el("span", { class: "grow", text: t("saves.failing_since", { when: UI.when(cloud.failing_since) }) + " " + UI.errorText({ key: cloud.last_error }) }),
+      onSaves ? null : UI.button(t("saves.open"), () => App.show("saves"), { small: true, icon: "cloud" })
+    ]);
+  }
+
   function githubSignIn() {
     return signIn({ link: "/api/github/link", status: "/api/github", title: "github.signin_title", done: "github.signed_in" });
   }
@@ -322,5 +330,5 @@ const Flows = (() => {
     return ok;
   }
 
-  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, restart, remoteSignIn, sendGuarded };
+  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, backupNotice, restart, remoteSignIn, sendGuarded };
 })();

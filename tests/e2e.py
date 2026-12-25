@@ -1499,7 +1499,7 @@ def main():
         j = c.job("/api/cloud/backup", {"force": True})
         s = c.get("/api/cloud/status")
         check(j["error"] == "error.relink_required" and not s["linked"] and s["relink"], "revoked sign-in needs relink %s %s" % (j, s))
-        check(c.job("/api/cloud/backup")["error"] == "error.not_linked", "no backups while relink is pending")
+        check(c.job("/api/cloud/backup")["error"] == "error.relink_required", "no backups while relink is pending")
         DRIVE.refresh_token = "rt-1"
         c.post("/api/cloud/link")
         for _ in range(50):

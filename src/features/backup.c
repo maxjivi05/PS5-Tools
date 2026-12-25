@@ -21,6 +21,8 @@
 #define MAX_RECENT 40
 #define SETTLE_SECS 180
 #define CATCH_UP_RETRY_SECS 900
+#define ALERT_EVERY_SECS (24 * 3600)
+#define CHECK_EVERY_SECS (12 * 3600)
 #define UPLOAD_SKIPPED 1
 #define UPLOAD_LOCAL_FAILED -2
 #define SAVE_CHANGED "save_changed"
@@ -60,6 +62,9 @@ static int64_t g_next_due_wall;
 static int64_t g_catch_up_after;
 static int64_t g_last_run;
 static char g_last_error[64];
+static int64_t g_failing_since;
+static int64_t g_alerted;
+static int64_t g_checked;
 static char g_pending[MAX_PENDING][32];
 static int g_npending;
 static link_state g_link = LINK_STATE_INIT;
@@ -307,12 +312,100 @@ static void last_run_save(int64_t when)
     fs_write_atomic(path, num, (size_t)n, 0644);
 }
 
+static void failing_path(char *out, size_t cap)
+{
+    snprintf(out, cap, "%s/state/backup-failing.json", ps5t_data_dir());
+}
+
+static void failing_load_locked(void)
+{
+    char path[PS5T_PATH_MAX], *text = NULL;
+    size_t len = 0;
+    failing_path(path, sizeof(path));
+    if (fs_read_all(path, &text, &len, 4096) != 0)
+        return;
+    jval *o = json_parse(text, len);
+    free(text);
+    g_failing_since = (int64_t)json_int(o, "since", 0, 0, INT64_MAX);
+    g_alerted = (int64_t)json_int(o, "alerted", 0, 0, INT64_MAX);
+    str_copy(g_last_error, sizeof(g_last_error), json_str(o, "error", ""));
+    json_free(o);
+}
+
+static void failing_save(int64_t since, int64_t alerted, const char *error)
+{
+    char path[PS5T_PATH_MAX], dir[PS5T_PATH_MAX];
+    failing_path(path, sizeof(path));
+    if (!since) {
+        unlink(path);
+        return;
+    }
+    snprintf(dir, sizeof(dir), "%s/state", ps5t_data_dir());
+    fs_mkdirs(dir, 0755);
+    sbuf b;
+    sb_init(&b);
+    sb_printf(&b, "{\"since\":%lld,\"alerted\":%lld,\"error\":", (long long)since, (long long)alerted);
+    sb_json_str(&b, error);
+    sb_putc(&b, '}');
+    if (!b.oom)
+        fs_write_atomic(path, b.p, b.len, 0644);
+    sb_free(&b);
+}
+
+static void backup_outcome(const char *error, int scheduled)
+{
+    int64_t now = now_unix();
+    pthread_mutex_lock(&g_lock);
+    int64_t was_alerted = g_alerted;
+    int was_failing = g_failing_since != 0;
+    int alert = 0;
+    str_copy(g_last_error, sizeof(g_last_error), error);
+    if (!error[0]) {
+        g_failing_since = 0;
+        g_alerted = 0;
+    } else {
+        if (!g_failing_since || g_failing_since > now)
+            g_failing_since = now;
+        alert = !scheduled || !g_alerted || g_alerted > now || now - g_alerted >= ALERT_EVERY_SECS;
+        if (alert)
+            g_alerted = now;
+    }
+    int64_t since = g_failing_since, alerted = g_alerted;
+    pthread_mutex_unlock(&g_lock);
+    if (since || was_failing)
+        failing_save(since, alerted, error);
+    changes_bump(CH_CLOUD);
+    if (alert) {
+        char why[256];
+        i18n_text(error, why, sizeof(why));
+        i18n_arg args[] = {{"error", why}};
+        log_msg("backup: failing since %lld: %s", (long long)since, error);
+        i18n_notify("notify.backup_failed", args, 1);
+    } else if (!error[0] && was_alerted) {
+        log_msg("backup: working again");
+        i18n_notify("notify.backup_works", NULL, 0);
+    }
+}
+
+static int sign_in_lost(void)
+{
+    cloud_dest ds[DEST_MAX];
+    int n = dests_enabled(ds, DEST_MAX);
+    for (int i = 0; i < n; i++) {
+        const cloud_provider *p = cloud_get(ds[i].type);
+        if (p && p->needs_relink && p->needs_relink())
+            return 1;
+    }
+    return 0;
+}
+
 static void recent_load_locked(void)
 {
     if (g_nrecent >= 0)
         return;
     g_nrecent = 0;
     last_run_load_locked();
+    failing_load_locked();
     char path[PS5T_PATH_MAX];
     recent_path(path, sizeof(path));
     char *text = NULL;
@@ -610,10 +703,8 @@ static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
     for (int i = 0; i < nd; i++)
         usable += !runs[i].dead[0];
     if (!usable) {
-        str_copy(err, cap, runs[0].dead);
-        pthread_mutex_lock(&g_lock);
-        str_copy(g_last_error, sizeof(g_last_error), err);
-        pthread_mutex_unlock(&g_lock);
+        str_copy(err, cap, sign_in_lost() ? "error.relink_required" : runs[0].dead);
+        backup_outcome(err, a->scheduled);
         return -1;
     }
     ps5t_config c;
@@ -705,9 +796,22 @@ static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
     pthread_mutex_lock(&g_lock);
     g_last_run = now_unix();
     int64_t ran = g_last_run;
-    str_copy(g_last_error, sizeof(g_last_error), last_err);
+    int check = a->scheduled && !nup && !nfail && ran - g_checked >= CHECK_EVERY_SECS;
+    if (check || nup)
+        g_checked = ran;
     pthread_mutex_unlock(&g_lock);
     last_run_save(ran);
+    int checked = 0;
+    for (int i = 0; check && i < nd && !job_cancelled(j); i++) {
+        char e[64] = "";
+        if (runs[i].dead[0] || !runs[i].p->check)
+            continue;
+        checked = 1;
+        if (runs[i].p->check(&runs[i].d, e, sizeof(e)) != 0 && !last_err[0])
+            str_copy(last_err, sizeof(last_err), e[0] ? e : "error.unknown");
+    }
+    if (!last_err[0] && sign_in_lost())
+        str_copy(last_err, sizeof(last_err), "error.relink_required");
     changes_bump(CH_CLOUD);
     char num[16];
     snprintf(num, sizeof(num), "%d", nup);
@@ -716,9 +820,12 @@ static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
         str_copy(err, cap, "error.cancelled");
         return -1;
     }
-    if (nfail) {
-        i18n_notify("notify.backup_failed", NULL, 0);
-        str_copy(err, cap, last_err[0] ? last_err : "error.unknown");
+    if (nfail && !last_err[0])
+        str_copy(last_err, sizeof(last_err), "error.unknown");
+    if (last_err[0] || nup || checked || (fs && !a->user_hex[0] && !a->title[0]))
+        backup_outcome(last_err, a->scheduled);
+    if (last_err[0]) {
+        str_copy(err, cap, last_err);
         return -1;
     }
     if (nup || !a->scheduled)
@@ -1262,7 +1369,7 @@ void cloud_status_json(sbuf *b)
     sb_printf(b, ",\"next_due\":%lld,\"last_run\":%lld,\"last_error\":", (long long)(c.backup_enabled ? g_next_due_wall : 0),
               (long long)last);
     sb_json_str(b, g_last_error);
-    sb_printf(b, ",\"pending\":%d,\"link\":", g_npending);
+    sb_printf(b, ",\"failing_since\":%lld,\"pending\":%d,\"link\":", (long long)g_failing_since, g_npending);
     link_state_json(&g_link, b);
     sb_puts(b, ",\"providers\":[");
     for (int i = 0; i < cloud_count(); i++) {
@@ -1299,6 +1406,7 @@ static void *sched_thread(void *arg)
 {
     (void)arg;
     pthread_mutex_lock(&g_lock);
+    recent_load_locked();
     due_in_locked(120);
     while (g_sched_running) {
         cond_wait_ms(&g_cond, &g_lock, 30000);

@@ -13,7 +13,8 @@ LAUNCHER_FILES := $(shell find launcher -type f) $(shell find third_party/ps5-ga
 GEN := $(BUILD)/gen/assets.c
 DEPS_STAMP := $(DEPS)/lib/libcurl.a
 
--include oauth.mk
+OAUTH_MK := $(firstword $(wildcard oauth.mk $(dir $(shell git rev-parse --path-format=absolute --git-common-dir 2>/dev/null))oauth.mk))
+-include $(OAUTH_MK)
 
 DEFS := -DPS5T_VERSION=\"$(VERSION)\"
 ifneq ($(GDRIVE_CLIENT_ID),)
@@ -108,7 +109,7 @@ $(DEPS_STAMP):
 $(GEN): $(WEB_FILES) tools/gen_assets.py
 	$(PYTHON) tools/gen_assets.py web $@
 
-$(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(wildcard oauth.mk)
+$(BUILD)/obj/%.o: src/%.c $(wildcard src/*.h src/*/*.h) $(DEPS_STAMP) VERSION $(OAUTH_MK)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(DEFS) -c -o $@ $<
 
@@ -237,6 +238,7 @@ test:
 	$(PYTHON) tests/e2e_net.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_safety.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_dests.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_backup_health.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_space.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_launcher.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_services.py build/host/ps5-tools
@@ -250,6 +252,7 @@ test:
 	$(PYTHON) tests/crt_kernel_test.py
 	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
+	$(PYTHON) tests/signin_check_test.py
 
 upstream-status:
 	python3 tools/upstream.py status
@@ -268,6 +271,7 @@ homebrew: $(OUT)
 	cp $(OUT) $(HB)/eboot.elf
 	cp art/icon0.png $(HB)/sce_sys/icon0.png
 	cp homebrew/homebrew.js $(HB)/homebrew.js
+	@$(PYTHON) tools/check_signin.py --warn $(HB)/eboot.elf
 
 dist: homebrew
 	@test -z "$(INGAME_STAGE)" || { echo "INGAME_STAGE is for tests, not for a release"; exit 1; }

@@ -48,6 +48,9 @@ jobs:
           GDRIVE_WEB_CLIENT_ID: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
           GDRIVE_WEB_CLIENT_SECRET: ${{ secrets.GDRIVE_WEB_CLIENT_SECRET }}
         run: make homebrew
+      - name: Google sign-in is built in
+        if: github.event_name == 'push'
+        run: python3 tools/check_signin.py dist/homebrew/PS5-Tools/eboot.elf
       - uses: actions/upload-artifact@v4
         with:
           name: windows-files
