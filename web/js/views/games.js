@@ -46,6 +46,12 @@ App.register({
         ])
       ]);
     })));
+    if (!Transfer.onConsole()) {
+      root.appendChild(UI.card(t("transfer.card"), el("p", { class: "muted", text: t("transfer.card_text") }), {
+        icon: "download", key: "install",
+        actions: UI.menu([{ key: "transfer.pick", icon: "upload", variant: "primary", action: () => Transfer.pick() }], ctx)
+      }));
+    }
     const mods = new Map(framegen.games.map(g => [g.title, g]));
     const host = el("div", { class: "stack" });
     root.appendChild(el("div", { class: "stack" }, [host, Lossless.card(lossless)]));
