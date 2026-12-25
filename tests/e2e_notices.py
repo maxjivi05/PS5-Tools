@@ -135,6 +135,38 @@ def remote_play(s, root):
     check(len(s.notes_of("Remote Play")) == count, "Remote Play pop-ups can be turned off")
 
 
+def rest_mode(s, root, klog, logs):
+    path = os.path.join(logs, max(n for n in debug_files(logs) if n.startswith("debug-") and not n.endswith(".old.log")))
+
+    def text():
+        with open(path) as fh:
+            return fh.read()
+
+    kernel = os.open(klog, os.O_WRONLY)
+    os.write(kernel, b"[SceSystemStateMgr] State Change: MAIN_ON_STANDBY\n")
+    time.sleep(1)
+    os.close(kernel)
+    before = text()
+    check(before.endswith("state rest mode: recording paused\n"), "recording pauses before rest mode %s" % before[-200:])
+    held = [os.readlink("/proc/%d/fd/%s" % (s.proc.pid, n)) for n in os.listdir("/proc/%d/fd" % s.proc.pid) if os.path.lexists("/proc/%d/fd/%s" % (s.proc.pid, n))]
+    check(path not in held and klog not in held, "nothing stays open in rest mode %s" % held)
+    s.c.post("/api/config", {"notify": {"payloads": False}})
+    time.sleep(1)
+    check(text() == before, "nothing is written in rest mode")
+    put(os.path.join(root, "data", "clock-skew"), "3600")
+    for _ in range(30):
+        if "recording again" in text():
+            break
+        time.sleep(0.2)
+    os.remove(os.path.join(root, "data", "clock-skew"))
+    kernel = os.open(klog, os.O_WRONLY)
+    os.write(kernel, b"after the wake\n")
+    time.sleep(1)
+    os.close(kernel)
+    time.sleep(1)
+    check("recording again" in text() and "kernel after the wake" in text(), "recording goes on after rest mode %s" % text()[-300:])
+
+
 def main():
     binary = os.path.abspath(sys.argv[1])
     work = tempfile.mkdtemp(prefix="ps5t-notices-", dir=os.path.abspath("build"))
@@ -212,6 +244,8 @@ def main():
         os.close(kernel)
         big = [n for n in debug_files(logs) if "2020" not in n and n.endswith(".old.log")]
         check(len(big) == 1 and os.path.getsize(os.path.join(logs, big[0])) < 5 * MB, "a long log rolls over %s" % debug_files(logs))
+
+        rest_mode(s, root, klog, logs)
 
         r = s.c.req("DELETE", "/api/debug")
         check(r[0] == 200 and s.c.get("/api/debug")["count"] == 1, "deleting starts a fresh log %s" % (r,))
