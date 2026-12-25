@@ -28,8 +28,9 @@ App.register({
     let framegen;
     let lossless;
     let ingame;
+    let pcs;
     try {
-      [scan, framegen, lossless, ingame] = await Promise.all([Games.scan(), API.get("/api/framegen"), API.get("/api/lossless"), Ingame.load()]);
+      [scan, framegen, lossless, ingame, pcs] = await Promise.all([Games.scan(), API.get("/api/framegen"), API.get("/api/lossless"), Ingame.load(), API.get("/api/pc/list").then(r => r.pcs)]);
     } catch (e) {
       if (!life.isCurrent()) return;
       root.appendChild(UI.empty(UI.errorText(e), "info"));
@@ -46,16 +47,19 @@ App.register({
         ])
       ]);
     })));
-    if (!Transfer.onConsole()) {
-      root.appendChild(UI.card(t("transfer.card"), el("p", { class: "muted", text: t("transfer.card_text") }), {
+    const mods = new Map(framegen.games.map(g => [g.title, g]));
+    const host = el("div", { class: "stack" });
+    root.appendChild(el("div", { class: "stack" }, [host, Lossless.card(lossless)]));
+    if (Transfer.onConsole()) {
+      if (!pcs.length) host.appendChild(UI.card(t("moves.card"), el("p", { class: "muted", text: t("moves.no_pc") }), { icon: "folder", key: "moves" }));
+    } else {
+      host.appendChild(UI.card(t("transfer.card"), [el("p", { class: "muted", text: t("transfer.card_text") }), pcs.length ? null : el("p", { class: "muted", text: t("moves.no_pc") })], {
         icon: "download", key: "install",
         actions: UI.menu([{ key: "transfer.pick", icon: "upload", variant: "primary", action: () => Transfer.pick() }], ctx)
       }));
     }
-    const mods = new Map(framegen.games.map(g => [g.title, g]));
-    const host = el("div", { class: "stack" });
-    root.appendChild(el("div", { class: "stack" }, [host, Lossless.card(lossless)]));
     if (scan.games.some(g => !g.ps4)) host.appendChild(Ingame.card(ingame));
+    pcs.forEach(p => host.appendChild(pcCard(p, scan, ctx)));
     if (!scan.games.length) {
       host.appendChild(UI.empty(t("games.none"), "gamepad"));
       return;
@@ -63,7 +67,7 @@ App.register({
     scan.storage.forEach(s => {
       const list = scan.games.filter(g => g.place === s.id);
       if (!list.length) return;
-      host.appendChild(UI.card(t(GAME_PLACES[s.id]), list.map(g => gameRow(g, ctx, mods.get(g.title), ingame)), {
+      host.appendChild(UI.card(t(GAME_PLACES[s.id]), list.map(g => gameRow(g, ctx, mods.get(g.title), ingame, pcs)), {
         icon: "folder",
         key: s.id,
         badge: { text: t("games.count", { n: list.length }), kind: "info" }
@@ -72,16 +76,80 @@ App.register({
   }
 });
 
-function gameRow(g, ctx, framegen, ingame) {
+function gameRow(g, ctx, framegen, ingame, pcs) {
   const sub = [g.title, g.ps4 ? t("saves.ps4") : t("saves.ps5"), UI.bytes(g.size)].join(" · ");
   const items = [
     { key: "framegen.title", icon: "frames", action: () => framegenDialog(g), when: () => !!framegen },
     { key: "ingame.title", icon: "gamepad", action: () => Ingame.open(g.title, g.name), when: () => !g.ps4 },
+    { key: "moves.to_pc", icon: "folder", action: () => storeGame(g, pcs), when: () => !!g.move && pcs.some(p => p.folders.length), disabledWhen: () => g.running },
     { key: "games.uninstall", icon: "trash", variant: "danger", action: () => uninstallGame(g), disabledWhen: () => g.running || g.mounted }
   ];
   const badges = [framegen && framegen.options.some(o => o.active) ? UI.badge(t("framegen.loaded"), "ok") : null, g.running ? UI.badge(t("saves.running"), "warn") : null, g.mounted ? UI.badge(t("games.mounted"), "info") : null, Ingame.badge(ingame, g.title)];
   return UI.row(g.name, sub, badges.concat(UI.menu(items, ctx, { small: true, squeeze: true })).filter(Boolean),
     { media: UI.thumb(g.title, g.name), key: g.title, class: framegen || !g.ps4 ? "" : "row-keep" });
+}
+
+function pcCard(pc, scan, ctx) {
+  const here = new Set(scan.games.map(g => g.title));
+  const rows = pc.games.map(g => {
+    const sub = [g.title, g.type === "file" ? t("moves.package_file") : g.ps4 ? t("saves.ps4") : t("saves.ps5"), g.version, UI.bytes(g.size)].filter(Boolean).join(" · ");
+    const right = [g.title && here.has(g.title) ? UI.badge(t("moves.on_console"), "ok") : null, UI.menu([
+      { key: "transfer.install", icon: "download", variant: "primary", action: () => fetchGame(g, pc, here.has(g.title)), disabledWhen: () => pc.busy }
+    ], ctx, { small: true, squeeze: true })].filter(Boolean);
+    return UI.row(g.name, sub, right, { media: UI.thumb(g.title, g.name), key: g.key });
+  });
+  return UI.card(t("moves.pc_games", { name: pc.name }), rows.length ? rows : UI.empty(t("moves.pc_empty"), "folder"), {
+    icon: "folder", key: "pc-" + pc.id, badge: { text: t("moves.connected"), kind: "ok" }
+  });
+}
+
+function movable(place) {
+  return place.folder.free > place.size;
+}
+
+async function storeGame(g, pcs) {
+  const el = UI.el;
+  const places = [];
+  pcs.forEach(p => p.folders.forEach(f => places.push({ pc: p, folder: f, size: g.size })));
+  const at = Math.max(0, places.findIndex(movable));
+  const pick = UI.select(places.map((p, i) => ({ value: String(i), label: p.pc.name + " · " + p.folder.name })), String(at));
+  const free = UI.toggle(!g.mounted, { disabled: g.mounted });
+  const space = el("p", { class: "muted" });
+  const show = () => {
+    const p = places[Number(pick.value)];
+    space.className = movable(p) ? "muted" : "notice notice-warn";
+    space.textContent = t("moves.space", { need: UI.bytes(g.size), free: UI.bytes(p.folder.free) });
+  };
+  pick.addEventListener("change", show);
+  show();
+  const chosen = await UI.dialog({
+    title: t("moves.title", { name: g.name }),
+    body: [
+      UI.field(t("moves.where"), pick), space,
+      UI.field(t("moves.free_up"), free),
+      el("p", { class: "muted", text: t(g.mounted ? "moves.mounted" : "moves.safe") })
+    ],
+    actions: [{ key: "common.cancel", value: null }, { key: "moves.start", variant: "primary", icon: "upload", run: () => {
+      const p = places[Number(pick.value)];
+      if (!movable(p)) return false;
+      return { place: p, remove: free.checked };
+    } }]
+  });
+  if (!chosen) return;
+  await Transfer.move({
+    title: t("moves.title", { name: g.name }), name: g.name, size: g.size, from: "gamepad", to: "folder",
+    path: "/api/games/store", body: { pc: chosen.place.pc.id, folder: chosen.place.folder.id || chosen.place.folder.name, title: g.title, remove: chosen.remove },
+    done: r => t(r.removed ? "moves.moved" : "moves.copied", { name: g.name, size: UI.bytes(r.bytes) })
+  });
+}
+
+async function fetchGame(g, pc, here) {
+  if (here && !(await UI.confirm(t("moves.again_title", { name: g.name }), t("moves.again_message"), "transfer.install"))) return;
+  await Transfer.move({
+    title: t("moves.from_pc", { name: pc.name }), name: g.name, size: g.size, from: "folder", to: "gamepad", art: g.title ? "/api/icon?title=" + encodeURIComponent(g.title) : null,
+    path: "/api/games/fetch", body: { pc: pc.id, key: g.key },
+    done: () => t("transfer.installed", { name: g.name })
+  });
 }
 
 async function uninstallGame(g) {

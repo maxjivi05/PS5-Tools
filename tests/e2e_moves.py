@@ -103,6 +103,10 @@ def main():
         pc.hello()
         j = pc.job("/api/games/fetch", {"key": stored["key"]})
         check(j["state"] == "done" and tree(folder) == before, "folder game returned %s" % j)
+        shutil.rmtree(folder)
+        pc.deaf = 2
+        j = pc.job("/api/games/fetch", {"key": stored["key"]})
+        check(j["state"] == "done" and tree(folder) == before, "a request lost on the way is repeated %s" % j)
         check(pc.job("/api/games/fetch", {"key": stored["key"]})["error"] == "error.exists", "existing game not overwritten")
 
         image = open(at("data", "homebrew", "image.exfat"), "rb").read()

@@ -9,10 +9,10 @@ import gen_ingame_text
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREFIXES = ("hint", "guard", "setup", "games", "framegen", "remote", "restart", "accounts", "recent", "time", "files", "servers", "account", "github", "login", "places", "app", "nav", "home", "saves", "payloads", "autoload", "settings", "about", "common", "error",
             "job", "jobs", "jobtype", "notify", "provider", "status", "signin", "signout", "backup", "restore", "dests", "stage",
-            "credit", "launcher", "lossless", "ingame", "discfix", "transfer")
+            "credit", "launcher", "lossless", "ingame", "discfix", "transfer", "moves")
 KEY_RE = re.compile(r'"((?:%s)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*)"' % "|".join(PREFIXES))
 PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
-NOT_KEYS = {"saves.scan", "games.scan", "games.install", "framegen.start", "payloads.auto", "payloads.boot_autoload", "payloads.guard", "payloads.refresh", "payloads.setup", "payloads.send", "github.link", "github.token", "discfix.run"}
+NOT_KEYS = {"saves.scan", "games.scan", "games.install", "games.store", "games.fetch", "framegen.start", "payloads.auto", "payloads.boot_autoload", "payloads.guard", "payloads.refresh", "payloads.setup", "payloads.send", "github.link", "github.token", "discfix.run"}
 FILE_SUFFIXES = (".h", ".c", ".js", ".json", ".html")
 
 

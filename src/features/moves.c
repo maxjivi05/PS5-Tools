@@ -2,6 +2,7 @@
 #include "backup.h"
 #include "games.h"
 #include "pkg.h"
+#include "../cloud/dests.h"
 #include "../core/changes.h"
 #include "../core/fspolicy.h"
 #include "../core/jobs.h"
@@ -24,6 +25,7 @@
 #define PC_SLOW_MS 15000
 #define PC_LOST_MS 180000
 #define POLL_MS 20000
+#define OFFER_MS 4000
 #define FILES_MAX 200000
 #define DEPTH_MAX 32
 #define MANIFEST_MAX (64 * 1024 * 1024)
@@ -38,7 +40,8 @@ typedef struct {
     char *games;
     int64_t seen_ms;
     int task;
-    int taken;
+    int heard;
+    int64_t offered_ms;
     char *body;
     int state;
     int64_t done;
@@ -215,8 +218,8 @@ void h_pc_poll(http_ctx *c)
     while (p && !g_stopping) {
         int64_t now = now_mono_ms();
         p->seen_ms = now;
-        if (p->task && !p->taken) {
-            p->taken = 1;
+        if (p->task && !p->heard && now - p->offered_ms > OFFER_MS) {
+            p->offered_ms = now;
             sb_printf(&b, "{\"task\":%d,%s}", p->task, p->body);
             break;
         }
@@ -247,6 +250,7 @@ void h_pc_report(http_ctx *c)
     lock();
     pc_entry *p = find_pc(json_str(o, "id", ""));
     if (p && p->task && p->task == (int)json_num(o, "task", 0)) {
+        p->heard = 1;
         p->seen_ms = p->report_ms = now_mono_ms();
         p->done = (int64_t)json_num(o, "done", (double)p->done);
         p->rate = (int64_t)json_num(o, "rate", 0);
@@ -302,8 +306,11 @@ static int give_task(const char *pc, sbuf *text)
     lock();
     pc_entry *p = own ? find_pc(pc) : NULL;
     if (p && now_mono_ms() - p->seen_ms < PC_GONE_MS && !p->task) {
+        if (!g_task)
+            g_task = (int)(now_unix() & 0x3fffffff);
         id = p->task = ++g_task;
-        p->taken = 0;
+        p->heard = 0;
+        p->offered_ms = -OFFER_MS - 1;
         free(p->body);
         p->body = own;
         own = NULL;
@@ -899,7 +906,8 @@ static void submit(http_ctx *c, int store)
             free(a);
             id = -2;
         } else {
-            if (store && a->remove)
+            cloud_dest dests[DEST_MAX];
+            if (store && a->remove && dests_enabled(dests, DEST_MAX) > 0)
                 backup_submit(NULL, a->title, 0);
             id = jobs_submit_key(store ? "games.store" : "games.fetch", store ? a->title : a->key, LANE_MOVE, store ? store_job : fetch_job, a, free);
         }

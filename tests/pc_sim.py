@@ -20,6 +20,8 @@ class Pc:
         self.stop = False
         self.break_copy = False
         self.log = []
+        self.started = set()
+        self.deaf = 0
         os.makedirs(folder, exist_ok=True)
         self.hello()
         self.thread = threading.Thread(target=self.loop, daemon=True)
@@ -58,6 +60,13 @@ class Pc:
                 if r["http"] == 404:
                     self.hello()
                 elif "task" in r:
+                    if self.deaf > 0:
+                        self.deaf -= 1
+                        continue
+                    self.report(r, state="working", done=0)
+                    if r["task"] in self.started:
+                        continue
+                    self.started.add(r["task"])
                     threading.Thread(target=self.run, args=(r,), daemon=True).start()
             except OSError:
                 time.sleep(1)

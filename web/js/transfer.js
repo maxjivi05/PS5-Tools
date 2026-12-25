@@ -143,6 +143,36 @@ const Transfer = (() => {
     return (await UI.dialog({ title: t("transfer.title"), wide: true, body, actions })) === true ? good : [];
   }
 
+  function follow(box, id, name) {
+    box.cancelled.then(() => API.post("/api/jobs/cancel", { id }).catch(() => null));
+    return API.watch(id, j => {
+      box.label.textContent = I18N.has(j.msg) ? t(j.msg, { detail: name }) : name;
+      if (j.total) box.tick(j.done, j.total, j.rate);
+    }).then(job => {
+      if (job.state !== "done") throw new API.ApiError(job.error || "error.unknown");
+      return job.result;
+    });
+  }
+
+  async function move(o) {
+    const box = open(o.title, { from: o.from, to: o.to, background: true });
+    box.label.textContent = o.name;
+    if (o.art) box.art(o.art);
+    let ok = false;
+    try {
+      const r = await API.post(o.path, o.body);
+      const res = await follow(box, r.job, o.name);
+      box.label.textContent = o.name;
+      box.tick(o.size, o.size, 0);
+      ok = true;
+      UI.toast(o.done(res), "ok");
+    } catch (e) {
+      UI.toast(o.name + ": " + UI.errorText(e), e.key === "error.cancelled" ? "info" : "error");
+    }
+    await box.close(ok);
+    await App.reload();
+  }
+
   async function installOne(it, n, count) {
     const box = open(count > 1 ? t("transfer.title_n", { n, count }) : t("transfer.title"), { from: it.source instanceof File ? "upload" : "folder", background: true });
     box.label.textContent = it.name;
@@ -151,12 +181,7 @@ const Transfer = (() => {
     try {
       await session(it.source, async id => {
         const r = await API.post("/api/pkg/install?id=" + id);
-        box.cancelled.then(() => API.post("/api/jobs/cancel", { id: r.job }).catch(() => null));
-        const job = await API.watch(r.job, j => {
-          box.label.textContent = I18N.has(j.msg) ? t(j.msg, { detail: it.name }) : it.name;
-          if (j.total) box.tick(j.done, j.total, j.rate);
-        });
-        if (job.state !== "done") throw new API.ApiError(job.error || "error.unknown");
+        await follow(box, r.job, it.name);
       });
       box.tick(it.size, it.size, 0);
       ok = true;
@@ -194,5 +219,5 @@ const Transfer = (() => {
     picker.click();
   }
 
-  return { open, install, pick, onConsole };
+  return { open, install, move, pick, onConsole };
 })();

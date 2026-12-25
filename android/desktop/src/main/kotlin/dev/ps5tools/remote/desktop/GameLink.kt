@@ -87,6 +87,7 @@ class GameLink(private val host: String, private val port: Int, private val pcId
 
     suspend fun run(): Unit = supervisorScope {
         var greeted = 0L
+        val started = HashSet<Int>()
         while (true) {
             val now = System.nanoTime() / 1_000_000
             if (current.value != LinkState.READY || now - greeted > HELLO_MS) {
@@ -103,7 +104,9 @@ class GameLink(private val host: String, private val port: Int, private val pcId
                 continue
             }
             val task = decode(LinkTask.serializer(), reply) ?: continue
-            if (task.task != 0) launch { perform(task) }
+            if (task.task == 0) continue
+            report(Report(pcId, task.task, "working", 0))
+            if (started.add(task.task)) launch { perform(task) }
         }
     }
 
