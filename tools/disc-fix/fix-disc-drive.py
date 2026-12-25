@@ -23,7 +23,7 @@ FIRMWARES = (
     "11.00 11.20 11.40 11.60 12.00 12.02 12.20 12.40 12.60 12.70 13.00 13.20 13.60"
 ).split()
 STAGES = (
-    ("ASLR bypass", 25, "stage1"),
+    ("Solicit from", 25, "stage1"),
     ("GOT-leak REQUEST", 45, "leak"),
     ("GOT LEAK", 45, "leak"),
     ("ROP overwrite", 60, "rop"),

@@ -147,7 +147,6 @@ def main():
     home = tempfile.mkdtemp(prefix="ps5t-linux-")
     tools = os.path.join(home, "bin")
     opened = os.path.join(home, "opened")
-    script(os.path.join(tools, "gdbus"), "echo '(<<uint32 1>>,)'")
     script(os.path.join(tools, "xdg-open"), 'echo "$1" >> ' + opened)
     env = {"HOME": home, "PATH": tools + ":" + os.environ["PATH"], "LANG": os.environ.get("APP_LANG", "C.UTF-8"), "APPIMAGE_EXTRACT_AND_RUN": "1", "TMPDIR": home}
     window = display = None

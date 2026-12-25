@@ -22,6 +22,7 @@ state = {k: open("/proc/sys/net/ipv6/conf/lan0/" + k).read().strip() for k in %r
 state["address"] = "fe80::1/64" in subprocess.run(["ip", "-6", "addr", "show", "dev", "lan0"], capture_output=True, text=True).stdout
 json.dump({"args": sys.argv[1:], "state": state}, open(os.path.join(here, "seen.json"), "w"))
 print("[1] ASLR bypass \\u2014 attempt 1/15")
+print("Solicit from fe80::1")
 mode = open(os.path.join(here, "mode")).read()
 if mode == "hang":
     time.sleep(60)
