@@ -54,6 +54,10 @@
 - 📦 **Install and move games**: install packages from your phone or computer, and move games to a folder on a Linux or
   Windows computer and back instead of downloading them again. Saves stay on the PS5.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
+- 🔔 **Notifications you choose**: percent, size, speed and time left for downloads and transfers, on the PS5 and on your
+  phone, with a switch for each type.
+- 🩺 **Debug logs**: record what the console does, even up to a crash, and share it as one zip.
+  [How to share your logs](docs/FEATURES.md#debug-logs).
 - 🌍 **Remote access**: reach your console from anywhere over your own Tailscale network. No port forwarding, no
   Tailscale app on the PS5.
 - 📱 **PS5-Tools Remote**: the Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a

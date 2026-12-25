@@ -3191,7 +3191,7 @@ static int do_update(job *j, const char *id, const char *want, int quiet, sbuf *
     sb_json_str(res, sha);
     sb_printf(res, ",\"files\":%llu,\"pinned\":%s}", (unsigned long long)placed, pinned ? "true" : "false");
     i18n_arg args[] = {{"name", s.name}, {"version", s.latest}};
-    i18n_notify(quiet ? "notify.payload_auto_updated" : "notify.payload_updated", args, 2);
+    i18n_notify(NOTE_PAYLOADS, quiet ? "notify.payload_auto_updated" : "notify.payload_updated", args, 2);
     return 0;
 }
 
@@ -3943,7 +3943,7 @@ int payloads_start(job *j, const char *id, int force, char *err, size_t cap)
         return -1;
     note_launch(id);
     i18n_arg args[] = {{"name", id}};
-    i18n_notify("notify.payload_sent", args, 1);
+    i18n_notify(NOTE_PAYLOADS, "notify.payload_sent", args, 1);
     return 0;
 }
 
@@ -3966,7 +3966,7 @@ static int send_path_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         return -1;
     note_launch(name);
     i18n_arg args[] = {{"name", name}};
-    i18n_notify("notify.payload_sent", args, 1);
+    i18n_notify(NOTE_PAYLOADS, "notify.payload_sent", args, 1);
     return 0;
 }
 
@@ -4351,7 +4351,7 @@ static int autoload_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         pthread_mutex_lock(&g_lock);
         g_autoload_written = now_unix();
         pthread_mutex_unlock(&g_lock);
-        i18n_notify("notify.autoload_written", NULL, 0);
+        i18n_notify(NOTE_PAYLOADS, "notify.autoload_written", NULL, 0);
     } else {
         str_copy(err, cap, "error.io");
     }
@@ -5213,7 +5213,7 @@ static int stop_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
         return -1;
     sb_printf(res, "{\"stopped\":%d,\"killed\":%d}", n, killed);
     i18n_arg args[] = {{"name", s.name}};
-    i18n_notify("notify.payload_stopped", args, 1);
+    i18n_notify(NOTE_PAYLOADS, "notify.payload_stopped", args, 1);
     return 0;
 }
 

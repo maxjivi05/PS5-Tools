@@ -31,6 +31,7 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Log
-      description: Copy it from About, Show log. Remove anything private first.
-      render: text
+      label: Debug logs
+      description: |
+        Turn on Settings, Debug logs, Record debug logs, and make the problem happen again. Then choose Share logs and drop the zip here.
+        Email addresses, sign-in keys, public IP addresses and user names are taken out, but look through the files first.

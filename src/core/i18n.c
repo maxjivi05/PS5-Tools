@@ -1,6 +1,7 @@
 #include "i18n.h"
 #include "config.h"
 #include "json.h"
+#include "log.h"
 #include "../net/httpd.h"
 #include "../platform/platform.h"
 
@@ -82,9 +83,19 @@ void i18n_format(const char *key, const i18n_arg *args, int nargs, char *out, si
     out[o] = 0;
 }
 
-void i18n_notify(const char *key, const i18n_arg *args, int nargs)
+void note_send(note_kind kind, const char *msg)
+{
+    ps5t_config c;
+    config_get(&c);
+    if (c.notify[kind])
+        plat_notify(msg);
+    else
+        log_msg("notification off: %s", msg);
+}
+
+void i18n_notify(note_kind kind, const char *key, const i18n_arg *args, int nargs)
 {
     char msg[512];
     i18n_format(key, args, nargs, msg, sizeof(msg));
-    plat_notify(msg);
+    note_send(kind, msg);
 }

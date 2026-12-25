@@ -3,6 +3,8 @@
 const Flows = (() => {
   const el = UI.el;
 
+  const ISSUES = "https://github.com/maxjivi05/PS5-Tools/issues/new?template=bug_report.yml";
+
   function appBridge() {
     const app = window.PS5ToolsApp;
     return app && typeof app.openDeviceLogin === "function" ? app : null;
@@ -330,5 +332,55 @@ const Flows = (() => {
     return ok;
   }
 
-  return { signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, backupNotice, restart, remoteSignIn, sendGuarded };
+  async function saveLogs() {
+    const path = "/api/debug/export";
+    const app = window.PS5ToolsApp;
+    if (app && typeof app.shareFile === "function") {
+      const shared = new Promise(resolve => { window.__ps5tShared = resolve; });
+      app.shareFile(path);
+      if (!(await shared)) throw new API.ApiError("debug.share_failed");
+      return;
+    }
+    const link = el("a", { href: path, download: "" });
+    let blob = "";
+    if (!app) {
+      const r = await fetch(path, { cache: "no-store" }).catch(() => null);
+      if (!r || !r.ok) throw new API.ApiError("debug.share_failed");
+      const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "");
+      blob = URL.createObjectURL(await r.blob());
+      link.href = blob;
+      link.download = name ? name[1] : "PS5-Tools-logs.zip";
+    }
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    if (blob) setTimeout(() => URL.revokeObjectURL(blob), 60000);
+    UI.toast(t("debug.saved"), "ok");
+  }
+
+  async function shareLogs() {
+    if (document.documentElement.classList.contains("console")) {
+      const { url } = await API.get("/api/debug");
+      if (!url) throw new API.ApiError("error.offline");
+      return UI.dialog({
+        title: t("debug.share"),
+        wide: true,
+        body: el("div", { class: "signin" }, [
+          QR.svg(url, t("signin.qr_label")),
+          el("div", { class: "signin-steps" }, [el("p", { text: t("debug.address") }), el("p", { class: "mono", text: url })])
+        ])
+      });
+    }
+    const go = await UI.dialog({
+      title: t("debug.share"),
+      body: [
+        el("p", { text: t("debug.private") }),
+        el("a", { class: "btn", href: ISSUES, target: "_blank", rel: "noopener", "data-nav": "" }, [UI.icon("link"), el("span", { text: t("debug.report") })])
+      ],
+      actions: [{ key: "common.cancel", value: false }, { key: "debug.share", value: true, variant: "primary", icon: "upload" }]
+    });
+    if (go === true) await saveLogs();
+  }
+
+  return { shareLogs, signIn, googleSignIn, githubSignIn, githubToken, githubSignOut, signOut, backup, restore, loadPayload, relapseSetup, autoloadSwitch, runBoot, DECLINED, guardNotice, backupNotice, restart, remoteSignIn, sendGuarded };
 })();

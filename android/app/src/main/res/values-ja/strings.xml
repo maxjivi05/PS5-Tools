@@ -40,10 +40,7 @@
     <string name="version">バージョン %1$s</string>
     <string name="license">ライセンス</string>
     <string name="credits">クレジット</string>
-    <string name="orbit_channel_progress">Orbit Store のダウンロード</string>
-    <string name="orbit_channel_done">完了した Orbit Store のダウンロード</string>
     <string name="orbit_progress">%1$s / %2$s</string>
-    <string name="orbit_progress_speed">%1$s / %2$s · %3$s/秒</string>
     <string name="orbit_status_downloading">ダウンロード中</string>
     <string name="orbit_status_verifying">検証中</string>
     <string name="orbit_status_inspecting">ファイルを確認中</string>
@@ -53,7 +50,6 @@
     <string name="orbit_status_retrying">再試行中</string>
     <string name="orbit_done">ダウンロード完了</string>
     <string name="orbit_failed">ダウンロードに失敗しました</string>
-    <string name="orbit_failed_detail">ダウンロードに失敗しました: %1$s</string>
     <plurals name="orbit_active">
         <item quantity="other">ダウンロード中: %d 件</item>
     </plurals>
@@ -205,4 +201,58 @@
     <string name="jailbreak_no_tile">本体のメディアタブにPS5-Toolsのタイルがありません。</string>
     <string name="jailbreak_no_page">PS5-Toolsに脱獄ボタンが表示されませんでした。</string>
     <string name="jailbreak_failed">脱獄が完了しませんでした。本体を再起動して、もう一度お試しください。</string>
+    <string name="notices">通知</string>
+    <string name="notices_allow">通知を許可</string>
+    <string name="notices_downloads">ダウンロード</string>
+    <string name="notices_downloads_done">完了したダウンロード</string>
+    <string name="notices_transfers">ゲームの転送</string>
+    <string name="notices_transfers_done">完了したゲームの転送</string>
+    <string name="notices_saves">セーブデータのバックアップ</string>
+    <string name="notices_saves_done">完了したセーブデータのバックアップ</string>
+    <string name="notices_play_connected">リモートプレイ接続中</string>
+    <string name="notices_play_lost">リモートプレイが切断されました</string>
+    <string name="notices_play_home">ホームネットワーク</string>
+    <string name="notices_play_away">Tailscale 経由</string>
+    <string name="notices_pair">%1$s: %2$s</string>
+    <string name="notices_percent">%1$d%%</string>
+    <string name="notices_speed">%1$s/秒</string>
+    <string name="notices_left_minutes">残り %1$d 分</string>
+    <string name="notices_left_hours">残り %1$d 時間</string>
+    <string name="notices_left_both">残り %1$d 時間 %2$d 分</string>
+    <string name="job_installing">インストール中</string>
+    <string name="job_installed">インストール完了</string>
+    <string name="job_install_failed">インストールに失敗しました</string>
+    <string name="job_storing">PCへ移動中</string>
+    <string name="job_stored">PCへ移動しました</string>
+    <string name="job_fetching">PS5へ移動中</string>
+    <string name="job_fetched">PS5へ移動しました</string>
+    <string name="job_move_failed">移動に失敗しました</string>
+    <string name="job_copying">コピー中</string>
+    <string name="job_copied">コピー完了</string>
+    <string name="job_copy_failed">コピーに失敗しました</string>
+    <string name="job_moving">移動中</string>
+    <string name="job_moved">移動完了</string>
+    <string name="job_extracted">展開完了</string>
+    <string name="job_extract_failed">展開に失敗しました</string>
+    <string name="job_compressing">圧縮中</string>
+    <string name="job_compressed">圧縮完了</string>
+    <string name="job_compress_failed">圧縮に失敗しました</string>
+    <string name="job_backing_up">バックアップ中</string>
+    <string name="job_backed_up">バックアップ完了</string>
+    <string name="job_backup_failed">バックアップに失敗しました</string>
+    <string name="job_restoring">復元中</string>
+    <string name="job_restored">復元完了</string>
+    <string name="job_restore_failed">復元に失敗しました</string>
+    <string name="reason_no_space">空き容量が不足しています</string>
+    <string name="reason_device_gone">相手のデバイスが応答しなくなりました</string>
+    <string name="reason_exists">すでに存在します</string>
+    <string name="reason_firmware">新しいシステムソフトウェアが必要です</string>
+    <string name="reason_needs_game">先にゲームをインストールしてください</string>
+    <string name="reason_refused">PS5がこのパッケージを拒否しました</string>
+    <plurals name="transfers_active">
+        <item quantity="other">転送中: %d 件</item>
+    </plurals>
+    <plurals name="saves_active">
+        <item quantity="other">バックアップ中: %d 件</item>
+    </plurals>
 </resources>

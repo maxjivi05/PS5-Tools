@@ -56,6 +56,18 @@ int plat_user_name_lookup(uint32_t id, char *out, size_t cap)
     return 0;
 }
 
+int plat_klog_open(void)
+{
+    char path[PS5T_PATH_MAX];
+    ps5t_path(path, sizeof(path), "/dev/klog");
+    return open(path, O_RDONLY | O_NONBLOCK);
+}
+
+void plat_boot_log_path(char *out, size_t cap)
+{
+    ps5t_path(out, cap, "/data/ps5-tools-boot.log");
+}
+
 void plat_notify(const char *msg)
 {
     log_msg("notify: %s", msg);
@@ -315,6 +327,18 @@ static int64_t host_number(const char *name, int64_t none)
 int64_t plat_boot_time(void)
 {
     return host_number("boot.time", g_boot);
+}
+
+int plat_temperature(int *cpu, int *soc)
+{
+    *cpu = (int)host_number("temperature", 0);
+    *soc = 0;
+    return *cpu ? 0 : -1;
+}
+
+int plat_rp_connected(void)
+{
+    return (int)host_number("remoteplay.connected", -1);
 }
 
 int plat_firmware(void)

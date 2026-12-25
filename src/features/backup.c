@@ -380,10 +380,10 @@ static void backup_outcome(const char *error, int scheduled)
         i18n_text(error, why, sizeof(why));
         i18n_arg args[] = {{"error", why}};
         log_msg("backup: failing since %lld: %s", (long long)since, error);
-        i18n_notify("notify.backup_failed", args, 1);
+        i18n_notify(NOTE_BACKUPS, "notify.backup_failed", args, 1);
     } else if (!error[0] && was_alerted) {
         log_msg("backup: working again");
-        i18n_notify("notify.backup_works", NULL, 0);
+        i18n_notify(NOTE_BACKUPS, "notify.backup_works", NULL, 0);
     }
 }
 
@@ -829,7 +829,7 @@ static int run_backup(job *j, void *argp, sbuf *res, char *err, size_t cap)
         return -1;
     }
     if (nup || !a->scheduled)
-        i18n_notify("notify.backup_done", args, 1);
+        i18n_notify(NOTE_BACKUPS, "notify.backup_done", args, 1);
     return 0;
 }
 
@@ -903,7 +903,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             sb_json_str(res, kept);
             sb_putc(res, '}');
             i18n_arg args[] = {{"title", a->title}};
-            i18n_notify("notify.restore_done", args, 1);
+            i18n_notify(NOTE_BACKUPS, "notify.restore_done", args, 1);
         }
         return rc;
     }
@@ -939,7 +939,7 @@ static int restore_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         sb_json_str(res, safety);
         sb_printf(res, ",\"relinked\":%d}", relinked);
         i18n_arg args[] = {{"title", a->title}};
-        i18n_notify("notify.restore_done", args, 1);
+        i18n_notify(NOTE_BACKUPS, "notify.restore_done", args, 1);
     }
     return rc;
 }
@@ -1021,7 +1021,7 @@ static void linked_now(void)
     pthread_mutex_lock(&g_lock);
     due_in_locked(60);
     pthread_mutex_unlock(&g_lock);
-    i18n_notify("notify.linked", NULL, 0);
+    i18n_notify(NOTE_BACKUPS, "notify.linked", NULL, 0);
 }
 
 static int link_job(job *j, void *argp, sbuf *res, char *err, size_t cap)

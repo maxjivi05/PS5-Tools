@@ -10,6 +10,7 @@ import dev.ps5tools.remote.R
 import dev.ps5tools.remote.data.ConsoleProbe
 import dev.ps5tools.remote.data.LosslessState
 import dev.ps5tools.remote.data.StreamReason
+import dev.ps5tools.remote.notices.PlaySession
 import dev.ps5tools.remote.play.FeedbackMix
 import dev.ps5tools.remote.play.FeedbackOutput
 import dev.ps5tools.remote.play.FrameGenerator
@@ -90,6 +91,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
 
     fun detach() {
         surface = null
+        app.notices.playEnded()
         viewModelScope.launch(Dispatchers.IO) {
             openLock.withLock {
                 close()
@@ -143,6 +145,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
 
     private fun start() {
         val s = surface ?: return
+        app.notices.playEnded()
         _ui.update { it.copy(stage = PlayStage.CONNECTING, message = null) }
         viewModelScope.launch(Dispatchers.IO) {
             openLock.withLock {
@@ -180,6 +183,8 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
                 sent = NativePad()
                 push()
                 startFeedback()
+                app.notices.playConnected(PlaySession(consoleId, console.name, HEIGHT, FPS, viaTailnet, System.currentTimeMillis()))
+                if (surface !== s) app.notices.playEnded()
                 _ui.update { it.copy(stage = PlayStage.RUNNING, message = null) }
                 if (generating.value > 0) startFrameGen()
             }
@@ -233,6 +238,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
 
     private fun onState(state: Int) {
         if (state != STATE_ENDED && state != STATE_FAILED) return
+        if (state == STATE_FAILED) app.notices.playLost() else app.notices.playEnded()
         _ui.update {
             if (it.stage != PlayStage.RUNNING) it
             else if (state == STATE_ENDED) it.copy(stage = PlayStage.ENDED, message = R.string.play_ended)
@@ -254,6 +260,7 @@ class PlayViewModel(private val app: App, private val consoleId: String) : ViewM
 
     override fun onCleared() {
         surface = null
+        app.notices.playEnded()
         feedbackJob?.cancel()
         feedback.release()
         app.scope.launch(Dispatchers.IO) {

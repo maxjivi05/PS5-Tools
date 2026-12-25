@@ -77,6 +77,7 @@ fun WebViewHost(
     val gone by rememberUpdatedState(onGone)
     val picker = rememberWebPicker()
     val saveFile by rememberUpdatedState(rememberWebSaver())
+    val shareFile by rememberUpdatedState(rememberWebSharer())
     val background = MaterialTheme.colorScheme.surface.toArgb()
     val signInRef = remember { arrayOfNulls<() -> Unit>(1) }
     val loaded = remember { arrayOfNulls<String>(1) }
@@ -115,6 +116,11 @@ fun WebViewHost(
                     @JavascriptInterface
                     fun openDeviceLogin(url: String, code: String) {
                         view.post { if (onHome(view, loaded[0])) deviceRef[0]?.invoke(url, code) }
+                    }
+
+                    @JavascriptInterface
+                    fun shareFile(path: String) {
+                        view.post { if (onHome(view, loaded[0])) share(view, path, shareFile) }
                     }
                 },
                 "PS5ToolsApp",
@@ -281,6 +287,12 @@ fun WebViewHost(
 }
 
 private const val STORAGE_POLL_MS = 2_000L
+
+private fun share(view: WebView, path: String, shareFile: (String, String?, (Boolean) -> Unit) -> Unit) {
+    val home = Uri.parse(view.url)
+    val answer = { ok: Boolean -> if (onHome(view, home.toString())) view.evaluateJavascript("window.__ps5tShared&&window.__ps5tShared($ok)", null) }
+    if (WebFiles.shareable(path)) shareFile("${home.scheme}://${home.encodedAuthority}$path", view.settings.userAgentString, answer) else answer(false)
+}
 
 private fun onHome(view: WebView, home: String?): Boolean = sameOrigin(view.url?.let(Uri::parse), home?.let(Uri::parse))
 

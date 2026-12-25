@@ -558,7 +558,7 @@ class ConsoleViewModel(private val app: App, private val consoleId: String, star
         orbitToken = token
         viewModelScope.launch {
             store.updateConsoles { list -> list.map { if (it.id == consoleId) it.copy(orbitToken = token) else it } }
-            app.orbit.poke()
+            app.jobs.poke()
             app.askForNotifications()
         }
     }

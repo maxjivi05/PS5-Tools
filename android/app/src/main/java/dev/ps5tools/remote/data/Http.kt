@@ -146,17 +146,17 @@ object Http {
         pull(conn, maxBytes, onProgress) { target.outputStream() }
     }
 
-    suspend fun save(url: String, timeoutMs: Int, headers: Map<String, String>, open: () -> OutputStream?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun save(url: String, timeoutMs: Int, headers: Map<String, String>, open: (String?) -> OutputStream?): Boolean = withContext(Dispatchers.IO) {
         val conn = openUrl(url, timeoutMs, headers, setOf("http", "https"), redirects = false) ?: return@withContext false
         pull(conn, Long.MAX_VALUE, null, open)
     }
 
-    private fun pull(conn: HttpURLConnection, maxBytes: Long, onProgress: ((Long) -> Unit)?, open: () -> OutputStream?): Boolean {
+    private fun pull(conn: HttpURLConnection, maxBytes: Long, onProgress: ((Long) -> Unit)?, open: (String?) -> OutputStream?): Boolean {
         return try {
             if (conn.responseCode !in 200..299) return false
             var total = 0L
             conn.inputStream.use { input ->
-                (open() ?: return false).use { out ->
+                (open(conn.getHeaderField("Content-Disposition")) ?: return false).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val r = input.read(buf)

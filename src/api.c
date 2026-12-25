@@ -7,6 +7,7 @@
 #include "core/log.h"
 #include "cloud/dests.h"
 #include "features/backup.h"
+#include "features/debuglog.h"
 #include "features/discfix.h"
 #include "features/files.h"
 #include "features/framegen.h"
@@ -195,6 +196,7 @@ static void h_config_set(http_ctx *c)
         http_error(c, 400, err[0] ? err : "error.bad_request");
         return;
     }
+    debuglog_apply();
     toolbox_reload();
     remote_reload();
     ps5t_config cfg;
@@ -1012,6 +1014,24 @@ static void h_log(http_ctx *c)
     sb_free(&b);
 }
 
+static void h_debug(http_ctx *c)
+{
+    sbuf b;
+    sb_init(&b);
+    debuglog_json(&b);
+    http_json(c, 200, &b);
+    sb_free(&b);
+}
+
+static void h_debug_clear(http_ctx *c)
+{
+    if (debuglog_clear() != 0) {
+        http_error(c, 500, "error.save_failed");
+        return;
+    }
+    h_debug(c);
+}
+
 static void h_tile(http_ctx *c)
 {
     sbuf b;
@@ -1187,6 +1207,8 @@ static const http_route g_routes[] = {
     {"POST", "/api/ingame", h_ingame_set},
     {"GET", "/api/icon", h_icon},
     {"GET", "/api/log", h_log},
+    {"GET", "/api/debug", h_debug},
+    {"DELETE", "/api/debug", h_debug_clear},
 };
 
 const http_route *api_routes(int *n)
@@ -1244,6 +1266,7 @@ static void h_tunnel(http_ctx *c)
 static const http_route g_streams[] = {
     {"GET", "/api/tunnel", h_tunnel},
     {"GET", "/api/fs/download", h_fs_download},
+    {"GET", "/api/debug/export", h_debug_export},
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},
     {"PUT", "/api/lossless", h_lossless_put},

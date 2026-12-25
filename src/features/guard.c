@@ -26,7 +26,6 @@
 #define REMOVED_MAX 8
 #define PLDMGR_TRIES 30
 #define PLDMGR_RETRY_S 10
-#define VSHLOG "/system_data/priv/vshlog/vshlog.0.txt"
 #define VSHLOG_MAX (8u << 20)
 
 typedef struct {
@@ -438,7 +437,7 @@ static void crash_locked(const guard_load *l)
     save_locked();
     i18n_arg args[] = {{"name", l->who.name}};
     if (g.notice.nremoved || g.notice.config || g.notice.pm)
-        i18n_notify("notify.guard_removed", args, 1);
+        i18n_notify(NOTE_PAYLOADS, "notify.guard_removed", args, 1);
 }
 
 static void suspect_locked(const char *log, int64_t boot)
