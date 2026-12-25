@@ -107,22 +107,25 @@ def advert(tool, iface):
     sock, scope = poc.create_socket()
     source = poc.get_interface_ipv6().split("%")[0]
     check(sock.getsockname()[1] == 547 and source.startswith("fe80"), "the DHCPv6 port opens on the link-local address")
-    ears = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
-    ears.bind((source, 0, 0, scope))
-    ears.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_JOIN_GROUP, socket.inet_pton(socket.AF_INET6, "ff02::1") + struct.pack("@I", scope))
-    ears.settimeout(1)
-    assert poc.send_ra(), "the router advert was not sent"
-    until = time.time() + 10
-    seen = b""
-    while time.time() < until and seen[:1] != b"\x86":
-        try:
-            seen, sender = ears.recvfrom(2048)
-        except socket.timeout:
-            poc.send_ra()
-    check(seen[:1] == b"\x86" and sender[0].split("%")[0] == source, "the router advert is on the network")
-    check(poc.icmp6_checksum(seen, source, "ff02::1")[2:4] == seen[2:4], "the router advert has the right checksum")
-    sock.close()
-    ears.close()
+    folder = tempfile.mkdtemp()
+    trace, packets = os.path.join(folder, "net.etl"), os.path.join(folder, "net.pcapng")
+    subprocess.run(["pktmon", "start", "--capture", "--pkt-size", "0", "--file-name", trace], check=True, timeout=60)
+    try:
+        for _ in range(3):
+            assert poc.send_ra(), "the router advert was not sent"
+            time.sleep(1)
+    finally:
+        subprocess.run(["pktmon", "stop"], check=True, timeout=60)
+        sock.close()
+    subprocess.run(["pktmon", "etl2pcap", trace, "--out", packets], check=True, timeout=60)
+    data = open(packets, "rb").read()
+    at = data.find(socket.inet_pton(socket.AF_INET6, source) + socket.inet_pton(socket.AF_INET6, "ff02::1"))
+    check(at > 8, "the router advert leaves the computer")
+    size, kind, hops = struct.unpack(">HBB", data[at - 4:at])
+    sent = data[at + 32:at + 32 + size]
+    check((kind, hops, sent[0]) == (58, 255, 134), "it is a router advert that consoles accept")
+    plain = sent[:2] + bytes(2) + sent[4:]
+    check(poc.icmp6_checksum(plain, source, "ff02::1") == sent, "the router advert has the right checksum")
 
 
 def main():
