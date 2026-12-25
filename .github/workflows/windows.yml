@@ -1,0 +1,98 @@
+name: Windows app
+
+on:
+  pull_request:
+    paths:
+      - android/**
+      - src/rp/**
+      - tools/disc-fix/**
+      - tools/build_windows_native.sh
+      - tools/build_h264.sh
+      - tests/e2e_windows_app.py
+      - .github/workflows/windows.yml
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build dependencies
+        run: git submodule update --init --recursive third_party upstream/ps5-payload-sdk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install packages
+        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18 cmake wget unzip zip xz-utils gcc-mingw-w64-x86-64-posix
+      - name: Native files
+        run: tools/build_windows_native.sh
+      - name: Install ps5-payload-sdk
+        run: |
+          wget -q https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q -d /opt ps5-payload-sdk.zip
+      - name: Console payload
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GITHUB_CLIENT_ID: ${{ secrets.PS5T_GITHUB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_ID: ${{ secrets.GDRIVE_WEB_CLIENT_ID }}
+          GDRIVE_WEB_CLIENT_SECRET: ${{ secrets.GDRIVE_WEB_CLIENT_SECRET }}
+        run: make homebrew
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-files
+          path: |
+            build/windows/files
+            build/windows/tests
+            dist/homebrew
+          if-no-files-found: error
+
+  app:
+    runs-on: windows-2022
+    needs: files
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-files
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Native tests
+        shell: bash
+        run: |
+          export PATH="$PWD/build/windows/files:$PATH"
+          build/windows/tests/picture_test.exe
+          build/windows/tests/net_test.exe
+      - name: Desktop tests
+        shell: bash
+        working-directory: android
+        run: ./gradlew --no-daemon :desktop:test
+      - name: Build the installer
+        shell: bash
+        run: |
+          (cd android && ./gradlew --no-daemon :desktop:packageMsi)
+          mkdir -p dist
+          cp android/desktop/build/compose/binaries/main/msi/*.msi "dist/PS5-Tools-Remote-$(cat VERSION)-x64.msi"
+      - name: Try the installed app
+        shell: bash
+        run: |
+          python -m pip install --quiet pillow
+          python tests/e2e_windows_app.py "dist/PS5-Tools-Remote-$(cat VERSION)-x64.msi" shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-shots
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: dist/*.msi
+          if-no-files-found: error

@@ -20,10 +20,11 @@ data class Address(val device: String, val link: LocalLink)
 
 object DesktopNetwork {
     private val VIRTUAL = Regex("""^(docker|br-|veth|virbr|vmnet|vboxnet|lxc|lxd|podman|cni|tun|tap|wg|tailscale|zt).*""")
+    private val VIRTUAL_WINDOWS = Regex(""".*(Hyper-V|VirtualBox|VMware|WireGuard|Tailscale|ZeroTier|TAP-|Wintun|Wi-Fi Direct|Bluetooth).*""", RegexOption.IGNORE_CASE)
     private const val WATCH_MS = 5_000L
 
     fun choose(addresses: List<Address>, routed: String?): LocalLink? {
-        val local = addresses.filterNot { VIRTUAL.matches(it.device) }
+        val local = addresses.filterNot { VIRTUAL.matches(it.device) || VIRTUAL_WINDOWS.matches(it.device) }
         return (local.firstOrNull { it.link.ip == routed } ?: local.firstOrNull())?.link
     }
 
@@ -32,7 +33,7 @@ object DesktopNetwork {
             .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
             .flatMap { device ->
                 device.interfaceAddresses.filter { it.address is Inet4Address && !it.address.isLinkLocalAddress }
-                    .map { Address(device.name, LocalLink(it.address.hostAddress, it.networkPrefixLength.toInt())) }
+                    .map { Address(if (Host.windows) device.displayName.orEmpty() else device.name, LocalLink(it.address.hostAddress, it.networkPrefixLength.toInt())) }
             }.toList()
         choose(addresses, routed())
     } catch (_: IOException) {

@@ -6,6 +6,7 @@ import java.net.URI
 
 object Browser {
     fun open(url: String) {
+        if (Host.windows) return fallback(url)
         try {
             ProcessBuilder("xdg-open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         } catch (_: IOException) {

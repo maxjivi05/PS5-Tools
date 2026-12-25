@@ -16,6 +16,7 @@ struct picture {
     AVFrame *last;
     pthread_mutex_t lock;
     pthread_cond_t fresh;
+    clockid_t clock;
     unsigned seq;
 };
 
@@ -26,7 +27,7 @@ picture *picture_open(void)
         return NULL;
     pthread_condattr_t attr;
     pthread_condattr_init(&attr);
-    pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+    p->clock = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) == 0 ? CLOCK_MONOTONIC : CLOCK_REALTIME;
     pthread_cond_init(&p->fresh, &attr);
     pthread_condattr_destroy(&attr);
     pthread_mutex_init(&p->lock, NULL);
@@ -69,7 +70,7 @@ void picture_feed(picture *p, const uint8_t *data, size_t n)
 int picture_next(picture *p, int timeout_ms, void (*use)(void *user, const picture_view *v), void *user)
 {
     struct timespec until;
-    clock_gettime(CLOCK_MONOTONIC, &until);
+    clock_gettime(p->clock, &until);
     until.tv_sec += timeout_ms / 1000;
     until.tv_nsec += (long)(timeout_ms % 1000) * 1000000;
     if (until.tv_nsec >= 1000000000) {

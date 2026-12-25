@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import ctypes
 import ipaddress
 import json
 import os
@@ -122,6 +123,78 @@ class LinuxNetwork:
                 continue
 
 
+class WindowsNetwork:
+    RULE = "PS5-Tools-Disc"
+
+    def __init__(self):
+        self.ruled = False
+        self.enabled = False
+
+    def shell(self, script):
+        head = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", head + script], capture_output=True, encoding="utf-8", errors="replace")
+
+    def ask(self, script):
+        return self.shell("try { %s } catch { }" % script).stdout.strip()
+
+    def quoted(self, text):
+        return "'%s'" % text.replace("'", "''")
+
+    def default_iface(self):
+        return self.ask(
+            "Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 | Sort-Object { $_.RouteMetric + $_.InterfaceMetric }"
+            " | Select-Object -First 1 -ExpandProperty InterfaceAlias"
+        )
+
+    def address(self, iface):
+        found = self.ask(
+            "Get-NetIPAddress -InterfaceAlias %s -AddressFamily IPv4 | Select-Object -First 1 | ForEach-Object { $_.IPAddress + '/' + $_.PrefixLength }"
+            % self.quoted(iface)
+        )
+        ip, _, prefix = found.partition("/")
+        return (ip, int(prefix)) if prefix else ("", None)
+
+    def gateway(self, iface):
+        return self.ask(
+            "Get-NetRoute -DestinationPrefix '0.0.0.0/0' -InterfaceAlias %s -AddressFamily IPv4 | Select-Object -First 1 -ExpandProperty NextHop"
+            % self.quoted(iface)
+        )
+
+    def mac(self, ip):
+        subprocess.run(["ping", "-n", "1", "-w", "1000", ip], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        found = self.ask("Get-NetNeighbor -IPAddress %s | Select-Object -First 1 -ExpandProperty LinkLayerAddress" % self.quoted(ip))
+        mac = found.replace("-", ":").lower()
+        return mac if re.fullmatch("[0-9a-f]{2}(:[0-9a-f]{2}){5}", mac) and mac != "00:00:00:00:00:00" else ""
+
+    def privileged(self):
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+    def rights(self):
+        return "admin" if self.privileged() else "ask"
+
+    def prepare(self, iface):
+        name = self.quoted(iface)
+        if self.ask("(Get-NetAdapterBinding -Name %s -ComponentID ms_tcpip6).Enabled" % name) == "False":
+            if self.shell("Enable-NetAdapterBinding -Name %s -ComponentID ms_tcpip6" % name).returncode != 0:
+                raise Failed("Could not turn on IPv6 for %s." % iface)
+            self.enabled = True
+            time.sleep(3)
+        self.shell("Remove-NetFirewallRule -Name '%s'" % self.RULE)
+        done = self.shell(
+            "New-NetFirewallRule -Name '%s' -DisplayName 'PS5-Tools disc drive fix' -Direction Inbound -Protocol UDP -LocalPort 547"
+            " -RemoteAddress fe80::/10 -Action Allow -Profile Any | Out-Null" % self.RULE
+        )
+        self.ruled = done.returncode == 0
+        if not self.ruled:
+            raise Failed("Could not let the PS5's requests through the Windows firewall.")
+
+    def restore(self, iface):
+        if self.ruled:
+            self.shell("Remove-NetFirewallRule -Name '%s'" % self.RULE)
+        if self.enabled:
+            self.shell("Disable-NetAdapterBinding -Name %s -ComponentID ms_tcpip6" % self.quoted(iface))
+
+
 def link_local(mac):
     raw = bytearray(int(part, 16) for part in re.split("[:-]", mac))
     raw[0] ^= 2
@@ -204,11 +277,11 @@ class Fix:
     def jailbreak(self, iface, mac, ps5_ll):
         a = self.args
         command = [
-            sys.executable, "-B", "-u", EXPLOIT, "--iface", iface, "--target-ip", a.ps5_ip, "--firmware", a.firmware,
+            sys.executable, "-X", "utf8", "-B", "-u", EXPLOIT, "--iface", iface, "--target-ip", a.ps5_ip, "--firmware", a.firmware,
             "--payload", "relapse", "--s2-wait", str(a.s2_wait), "--skip-stage1-reply", "--fire-on-request",
             "--ra-dest", ps5_ll, "--ra-dest-mac", mac,
         ]
-        env = dict(os.environ, BLUPOINT_S2LOG=os.devnull, PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, BLUPOINT_S2LOG=os.devnull)
         self.check()
         self.exploit = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, encoding="utf-8", errors="replace")
         for line in self.exploit.stdout:
@@ -291,13 +364,16 @@ def parser():
     p.add_argument("--s2-wait", type=int, default=120, help="stage-2 listen window in seconds (default: 120)")
     p.add_argument("--netinfo", action="store_true", help="print the network values for the PS5 as JSON and exit")
     p.add_argument("--no-prompt", action="store_true", help="never ask, print progress lines for an app")
+    p.add_argument("--log", default="", metavar="FILE", help="write the output to this file")
     p.add_argument("--while-exists", default="", metavar="FILE", help="stop when this file is removed")
     return p
 
 
 def main():
     args = parser().parse_args()
-    net = LinuxNetwork()
+    net = WindowsNetwork() if sys.platform == "win32" else LinuxNetwork()
+    if args.log:
+        sys.stdout = sys.stderr = open(args.log, "w", encoding="utf-8", buffering=1)
     iface = args.iface or net.default_iface()
     if args.netinfo:
         print(json.dumps(netinfo(net, iface, args.ps5_ip, args.mac or net.mac(args.ps5_ip)), separators=(",", ":")))
@@ -308,7 +384,7 @@ def main():
         if args.firmware not in FIRMWARES:
             raise Failed("Firmware %s is not supported. Supported: %s" % (args.firmware, ", ".join(FIRMWARES)))
         if not net.privileged():
-            raise Failed("Raw network access needs administrator rights. Run this as root.")
+            raise Failed("Raw network access needs administrator rights. Run this as root or administrator.")
         if not iface:
             raise Failed("No network interface found; pass --iface.")
         mac = args.mac or net.mac(args.ps5_ip)

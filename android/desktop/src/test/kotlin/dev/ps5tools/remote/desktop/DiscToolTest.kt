@@ -2,6 +2,7 @@ package dev.ps5tools.remote.desktop
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -20,12 +22,14 @@ class DiscToolTest {
 
     private val network = DiscNetwork("192.0.2.10", "02:00:00:00:00:10", "13.20", listOf("9.00", "13.20"), DiscNetwork.ASK, DiscAddress("192.0.2.10", "255.255.255.0", "192.0.2.1"))
 
-    private fun tool(code: String, elevate: List<String> = listOf("env")): DiscTool {
+    private val python = if (Host.windows) "python" else "python3"
+
+    private fun tool(code: String, elevate: List<String> = if (Host.windows) emptyList() else listOf("env"), windows: Boolean = false): DiscTool {
         val folder = temp.newFolder().toPath()
         Files.writeString(folder.resolve("fix-disc-drive.py"), "import os, sys, time\n" + code.trimIndent())
         Files.createDirectories(folder.resolve("part"))
         Files.writeString(folder.resolve("part/data"), "x")
-        return DiscTool(folder, elevate = elevate)
+        return DiscTool(folder, python, elevate, windows)
     }
 
     private fun failure(block: suspend () -> Unit): String? = try {
@@ -68,7 +72,7 @@ class DiscToolTest {
             assert open(os.path.join(here, "part", "data")).read() == "x"
             assert os.path.exists(sys.argv[sys.argv.index("--while-exists") + 1])
             assert sys.argv[sys.argv.index("--firmware") + 1] == "9.00"
-            open("$note", "w").write(here)
+            open(r"$note", "w").write(here)
             print("@@PROGRESS 5 discfix.progress.ready")
             print("@@PROGRESS 100 discfix.progress.done")
         """).fix(network, "9.00") { steps += it }
@@ -81,6 +85,27 @@ class DiscToolTest {
         assertEquals("discfix.error.failed", failure { tool("sys.exit(1)").fix(network, "13.20") {} })
         assertEquals("discfix.error.spawn", failure { tool("sys.exit(126)").fix(network, "13.20") {} })
         assertEquals("discfix.error.tools", failure { tool("", elevate = listOf("/nonexistent/pkexec")).fix(network, "13.20") {} })
+    }
+
+    @Test
+    fun followsAWindowsRunWithRights() = runBlocking {
+        assumeTrue(Host.windows)
+        val steps = mutableListOf<DiscStep>()
+        tool("""
+            log = open(sys.argv[sys.argv.index("--log") + 1], "w", buffering=1)
+            log.write("@@PROGRESS 5 discfix.progress.ready\n")
+            time.sleep(1)
+            log.write("@@PROGRESS 100 discfix.progress.done\n")
+        """, windows = true).fix(network, "13.20") { steps += it }
+        assertEquals(listOf(5, 100), steps.map { it.percent })
+        assertEquals("discfix.error.failed", failure { tool("sys.exit(1)", windows = true).fix(network, "13.20") {} })
+    }
+
+    @Test
+    fun asksWindowsWithSafeQuotes() {
+        val command = DiscTool.runAs(listOf("C:\\Program Files\\p.exe", "-B", "C:\\Users\\O'Neil B\\fix.py"))
+        val script = String(Base64.getDecoder().decode(command.last()), Charsets.UTF_16LE)
+        assertTrue(script, "-FilePath 'C:\\Program Files\\p.exe' -ArgumentList '\"-B\" \"C:\\Users\\O''Neil B\\fix.py\"' -Verb RunAs" in script)
     }
 
     @Test
@@ -102,7 +127,7 @@ class DiscToolTest {
             print("@@PROGRESS 5 discfix.progress.ready", flush=True)
             while os.path.exists(alive):
                 time.sleep(0.05)
-            open("$note", "w").write("yes")
+            open(r"$note", "w").write("yes")
         """)
         val job = launch { tool.fix(network, "13.20") { started.complete(Unit) } }
         withTimeout(20_000) {

@@ -8,6 +8,9 @@ set(RP_SRCS "")
 foreach(name IN LISTS RP_NAMES)
     list(APPEND RP_SRCS "${RP}/${name}.c")
 endforeach()
+if(WIN32)
+    list(APPEND RP_SRCS "${RP}/win/rp_win.c")
+endif()
 add_library(rp_core STATIC ${MBED_SRCS} ${RP_SRCS})
 set_target_properties(rp_core PROPERTIES
         C_STANDARD 11
@@ -15,5 +18,9 @@ set_target_properties(rp_core PROPERTIES
         C_EXTENSIONS OFF
         POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rp_core PUBLIC "${RP}" "${MBED}/include" PRIVATE "${MBED}/library")
+if(WIN32)
+    target_include_directories(rp_core PUBLIC "${RP}/win")
+    target_link_libraries(rp_core PUBLIC ws2_32 bcrypt)
+endif()
 target_compile_definitions(rp_core PRIVATE _DEFAULT_SOURCE $<$<BOOL:${ANDROID}>:_GNU_SOURCE>)
 target_compile_options(rp_core PRIVATE -w -O2)
