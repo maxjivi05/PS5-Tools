@@ -31,7 +31,8 @@ cp "$root/art/icon0.png" "$app/ps5-tools-remote.png"
 ln -s ps5-tools-remote.png "$app/.DirIcon"
 ln -s usr/bin/ps5-tools-remote "$app/AppRun"
 
-ARCH=x86_64 "$work/tools/appimagetool" --appimage-extract-and-run --no-appstream --runtime-file "$work/tools/runtime" "$app" "$out"
+ARCH=x86_64 "$work/tools/appimagetool" --appimage-extract-and-run --no-appstream --runtime-file "$work/tools/runtime" "$app" "$work/$name"
+mv -f "$work/$name" "$out"
 
 cd "$root/dist"
 touch SHA256SUMS

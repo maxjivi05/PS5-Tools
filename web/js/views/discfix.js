@@ -42,6 +42,18 @@ App.register({
         state.ip = net.ps5_ip;
         const r = net.recommended;
         UI.clear(out);
+        if (net.firmware && !net.firmwares.includes(net.firmware)) {
+          out.appendChild(el("p", { class: "err", text: t("discfix.error.firmware", { fw: net.firmware }) }));
+          return;
+        }
+        if (net.rights === "missing") {
+          out.appendChild(el("p", { class: "err", text: t("discfix.error.rights") }));
+          return;
+        }
+        if (net.firmware) state.fw = net.firmware;
+        const fw = UI.select(net.firmwares.map(v => ({ value: v, label: v })), state.fw, { "aria-label": t("discfix.firmware") });
+        fw.addEventListener("change", () => { state.fw = fw.value; });
+        out.appendChild(UI.row(t("discfix.firmware"), "", fw, { key: "fw" }));
         out.appendChild(el("p", { class: "muted", text: t("discfix.manual_intro") }));
         out.appendChild(el("p", { text: t("discfix.manual_path") }));
         out.appendChild(el("div", { class: "card-inset" }, [
@@ -51,6 +63,7 @@ App.register({
           kv(t("discfix.dns"), t("discfix.dns_keep"), false)
         ]));
         out.appendChild(el("p", { class: "muted small", text: t("discfix.manual_note") }));
+        if (net.rights === "ask") out.appendChild(el("p", { text: t("discfix.rights_note") }));
         const chk = el("input", { type: "checkbox", id: "discfix-confirm", class: "chk" });
         chk.checked = state.confirmed;
         chk.addEventListener("change", () => {

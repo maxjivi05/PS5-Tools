@@ -107,6 +107,7 @@ val packResources by tasks.registering(Sync::class) {
         rename { "version" }
     }
     from(repoRoot.resolve("art/icon0.png")) { rename { "icon.png" } }
+    from(repoRoot.resolve("web/i18n")) { into("web") }
     into(layout.buildDirectory.dir("generated/resources"))
 }
 
@@ -122,6 +123,16 @@ val nativeLibraries by tasks.registering(NativeLibraries::class) {
     repo = rootProject.layout.projectDirectory.dir("..")
     work = linuxBuild
     output = layout.buildDirectory.dir("native")
+}
+
+val appFiles by tasks.registering(Sync::class) {
+    from(nativeLibraries)
+    from(repoRoot.resolve("tools/disc-fix")) {
+        into("common/disc-fix")
+        exclude("**/__pycache__", "blu-point/tools", "blu-point/vuln_test.py", "**/*.c", "**/*.ld", "**/Makefile", "**/*.sh")
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("app-files"))
 }
 
 val pictureTest by tasks.registering(Exec::class) {
@@ -226,10 +237,10 @@ compose.desktop {
         nativeDistributions {
             packageName = "ps5-tools-remote"
             packageVersion = ps5tVersion
-            appResourcesRootDir = layout.buildDirectory.dir("native")
+            appResourcesRootDir = layout.buildDirectory.dir("app-files")
             modules("jdk.unsupported")
         }
     }
 }
 
-tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(nativeLibraries) }
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appFiles) }

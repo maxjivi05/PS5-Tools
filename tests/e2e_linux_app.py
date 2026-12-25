@@ -36,6 +36,9 @@ def network():
         ["address", "add", RUNNING + "/32", "dev", "lo"],
         ["address", "add", LOADER + "/32", "dev", "lo"],
         ["link", "set", "lan0", "up"],
+        ["route", "add", "default", "via", "192.0.2.1", "dev", "lan0"],
+        ["neigh", "replace", PAIRED, "lladdr", "02:00:00:00:00:10", "nud", "permanent", "dev", "lan0"],
+        ["neigh", "replace", RUNNING, "lladdr", "02:00:00:00:00:11", "nud", "permanent", "dev", "lan0"],
     ):
         subprocess.run(["ip"] + args, check=True)
 
@@ -144,7 +147,6 @@ def main():
     home = tempfile.mkdtemp(prefix="ps5t-linux-")
     tools = os.path.join(home, "bin")
     opened = os.path.join(home, "opened")
-    script(os.path.join(tools, "gdbus"), "echo '(<<uint32 1>>,)'")
     script(os.path.join(tools, "xdg-open"), 'echo "$1" >> ' + opened)
     env = {"HOME": home, "PATH": tools + ":" + os.environ["PATH"], "LANG": os.environ.get("APP_LANG", "C.UTF-8"), "APPIMAGE_EXTRACT_AND_RUN": "1", "TMPDIR": home}
     window = display = None
@@ -201,6 +203,27 @@ def main():
         saved = json.load(open(settings))["consoles"]
         assert {c["lanIp"] for c in saved} == {PAIRED, RUNNING} and os.stat(settings).st_mode & 0o777 == 0o600, saved
         print("ok open")
+
+        def press(x, y, wait):
+            tool("mousemove", "--window", found, str(x), str(y), "click", "1")
+            time.sleep(wait)
+            width, height, rows = read_screen(os.path.join(screen, "Xvfb_screen0"))
+            if shot:
+                write_png("%s-%d-%d.png" % (os.path.splitext(shot)[0], x, y), width, height, rows)
+            return rows
+
+        home_blue = blue(rows)
+        press(492, 32, 2)
+        checked = blue(press(460, 185, 5))
+        assert 0 < checked < home_blue, "the disc drive page did not open"
+        ready = blue(press(36, 504, 1))
+        assert ready > checked + 1000, "the page did not find the console, or Continue stayed off"
+        start = blue(press(78, 554, 1))
+        assert 0 < start < ready, "the page with Start did not open"
+        press(64, 200, 1)
+        press(28, 32, 1)
+        assert window.poll() is None, "the window closed"
+        print("ok disc drive pages")
     finally:
         for process in (window, display):
             if process:
