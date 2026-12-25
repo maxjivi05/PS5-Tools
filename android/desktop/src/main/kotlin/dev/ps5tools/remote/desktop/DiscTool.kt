@@ -87,7 +87,7 @@ class DiscTool(private val source: Path, private val python: String = "python3",
                     awaitCancellation()
                 } finally {
                     Files.deleteIfExists(alive)
-                    if (!windows) process.destroy()
+                    if (!Host.windows) process.destroy()
                 }
             }
             if (windows && network.rights != DiscNetwork.ADMIN) follow(log, process, onLine)
