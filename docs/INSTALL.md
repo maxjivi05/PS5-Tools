@@ -42,6 +42,13 @@ The same file works in a terminal:
 | `--keys FILE` | With `--jailbreak` or `--wake`: uses the keys in a JSON file (`regist_key` and `rp_key`) |
 | `--yes` | With `--jailbreak`: doesn't ask before the console goes to rest mode |
 
+## With the Windows app
+
+Download `PS5-Tools-Remote-<version>-x64.msi` from the [releases page](https://github.com/maxjivi05/PS5-Tools/releases)
+and open it. It installs for your user and does the same as the Linux app. The pairing keys stay in
+`%APPDATA%\PS5-Tools Remote\settings.json`. The app runs without administrator rights; only **Fix Disc Drive** asks for them,
+and opens the Windows firewall for the console's requests while it runs.
+
 ## As a websrv app
 
 Copy the `PS5-Tools/` folder from `PS5-Tools-homebrew-<version>.zip` to `/data/homebrew/` over FTP or USB. It then

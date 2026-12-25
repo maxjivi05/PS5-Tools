@@ -85,6 +85,7 @@
   "credit.role.pad_art": "リモートプレイの画面コントローラーのデザインとエアトリガー",
   "credit.role.payload_source": "既定のダウンロード元",
   "credit.role.phone_signin": "Androidアプリでのワンタップサインイン用Googleアカウント選択",
+  "credit.role.windows_app": "Windows アプリ",
   "credit.role.linux_app": "Linuxアプリ",
   "credit.role.linux_picture": "Linuxアプリの画面判定",
   "credit.role.pldmgr": "Payload Manager 経由の自動起動とインストール、プロセス一覧の形式の確認、ホーム画面アプリの方式",
