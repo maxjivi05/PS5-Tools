@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -149,16 +150,21 @@ def rest_mode(s, root, klog, logs):
     before = text()
     check(before.endswith("state rest mode: recording paused\n"), "recording pauses before rest mode %s" % before[-200:])
     held = [os.readlink("/proc/%d/fd/%s" % (s.proc.pid, n)) for n in os.listdir("/proc/%d/fd" % s.proc.pid) if os.path.lexists("/proc/%d/fd/%s" % (s.proc.pid, n))]
-    check(path not in held and klog not in held, "nothing stays open in rest mode %s" % held)
+    check(path not in held, "the log is closed in rest mode %s" % held)
+    kernel = os.open(klog, os.O_WRONLY)
+    os.write(kernel, b"suspend rule violation\n[SceSystemStateMgr] State Change: SUSPEND_ON_GOING\n")
+    time.sleep(1)
+    os.close(kernel)
     s.c.post("/api/config", {"notify": {"payloads": False}})
     time.sleep(1)
     check(text() == before, "nothing is written in rest mode")
-    put(os.path.join(root, "data", "clock-skew"), "3600")
-    for _ in range(30):
+    s.proc.send_signal(signal.SIGSTOP)
+    time.sleep(7)
+    s.proc.send_signal(signal.SIGCONT)
+    for _ in range(40):
         if "recording again" in text():
             break
         time.sleep(0.2)
-    os.remove(os.path.join(root, "data", "clock-skew"))
     kernel = os.open(klog, os.O_WRONLY)
     os.write(kernel, b"after the wake\n")
     time.sleep(1)

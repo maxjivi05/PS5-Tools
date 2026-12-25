@@ -1,5 +1,4 @@
 #include "debuglog.h"
-#include "awake.h"
 #include "guard.h"
 #include "../core/arc.h"
 #include "../core/changes.h"
@@ -30,8 +29,16 @@
 #define FILES_MAX 64
 #define OWN_TAG "[ps5-tools] "
 #define REST_MARK "State Change: MAIN_ON_STANDBY"
-#define REST_MAX_MS 90000
-#define REST_POLL_MS 500
+#define SLEEP_MARK "State Change: SUSPEND_ON_GOING"
+#define REST_MAX_MS 900000
+#define REST_FROZEN_MS 5000
+#define REST_SETTLE_MS 3000
+
+typedef struct {
+    int64_t mono;
+    int64_t wall;
+    int64_t until;
+} rest_clock;
 
 typedef struct {
     char name[48];
@@ -257,25 +264,36 @@ static void rest_begin(void)
     pthread_mutex_unlock(&g_lock);
 }
 
-static void rest_wait(void)
+static void rest_end(void)
 {
-    int64_t mono = now_mono_ms(), wall = plat_wall_clock();
-    while (running() && now_mono_ms() - mono < REST_MAX_MS && !awake_woke(plat_wall_clock() - wall, now_mono_ms() - mono))
-        sleep_ms(REST_POLL_MS);
     char path[PS5T_PATH_MAX];
     part_path(path, sizeof(path), ".log");
-    while (running() && resting()) {
-        int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
-        if (fd < 0) {
-            sleep_ms(REST_POLL_MS);
-            continue;
-        }
-        pthread_mutex_lock(&g_lock);
-        g_fd = fd;
-        g_resting = 0;
-        add_locked("state", "rest mode: recording again", 26);
-        pthread_mutex_unlock(&g_lock);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return;
+    pthread_mutex_lock(&g_lock);
+    g_fd = fd;
+    g_resting = 0;
+    add_locked("state", "rest mode: recording again", 26);
+    pthread_mutex_unlock(&g_lock);
+}
+
+static void rest_tick(rest_clock *t)
+{
+    int64_t mono = now_mono_ms(), wall = plat_wall_clock();
+    int frozen = t->mono && (mono - t->mono > REST_FROZEN_MS || (wall - t->wall) * 1000 > REST_FROZEN_MS);
+    t->mono = mono;
+    t->wall = wall;
+    if (!resting()) {
+        t->until = 0;
+        return;
     }
+    if (!t->until)
+        t->until = mono + REST_MAX_MS;
+    if (frozen)
+        t->until = mono + REST_SETTLE_MS;
+    if (mono >= t->until)
+        rest_end();
 }
 
 static int klog_server(void)
@@ -308,15 +326,16 @@ static void klog_line(char *s, size_t n)
             s[i] = ' ';
     if (n > from && !strstr(s + from, OWN_TAG))
         add("kernel", s + from, n - from);
-    if (n > from && strstr(s + from, REST_MARK))
+    if (n > from && (strstr(s + from, REST_MARK) || strstr(s + from, SLEEP_MARK)) && !resting())
         rest_begin();
 }
 
-static void klog_follow(int fd)
+static void klog_follow(int fd, rest_clock *t)
 {
     char buf[4096], line[KLOG_LINE + 1];
     size_t len = 0;
-    while (running() && !resting()) {
+    while (running()) {
+        rest_tick(t);
         struct pollfd p = {fd, POLLIN, 0};
         int rc = poll(&p, 1, 500);
         if (rc == 0 || (rc < 0 && errno == EINTR))
@@ -342,6 +361,7 @@ static void *klog_main(void *arg)
 {
     (void)arg;
     int told = 0;
+    rest_clock t = {0, 0, 0};
     while (running()) {
         int fd = plat_klog_open();
         const char *from = "kernel log: device";
@@ -352,16 +372,16 @@ static void *klog_main(void *arg)
         if (fd >= 0) {
             told = 0;
             add("state", from, strlen(from));
-            klog_follow(fd);
+            klog_follow(fd, &t);
             close(fd);
-            if (resting())
-                rest_wait();
         } else if (!told) {
             told = 1;
             add("state", "kernel log: unavailable", 23);
         }
-        for (int i = 0; i < KLOG_RETRY_MS / 250 && running(); i++)
+        for (int i = 0; i < KLOG_RETRY_MS / 250 && running(); i++) {
             sleep_ms(250);
+            rest_tick(&t);
+        }
     }
     return NULL;
 }
