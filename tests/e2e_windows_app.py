@@ -38,7 +38,7 @@ def check(cond, message):
 
 
 def shell(script, must=True):
-    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; " + script], capture_output=True, text=True)
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; " + script], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 or not must, done.stderr
     return done.stdout.strip()
 
@@ -145,7 +145,9 @@ def main():
         "$r.InterfaceAlias; (Get-NetIPAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4)[0].IPAddress"
     ).splitlines()
     ip = here.rsplit(".", 1)[0] + "." + str(251 if here.endswith(".250") else 250)
-    shell("New-NetIPAddress -InterfaceAlias '%s' -IPAddress %s -PrefixLength 32 -SkipAsSource $true -PolicyStore ActiveStore | Out-Null" % (iface, ip))
+    shell("New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress %s -PrefixLength 32 -SkipAsSource $true -PolicyStore ActiveStore | Out-Null" % ip)
+    shell("New-NetNeighbor -InterfaceAlias '%s' -IPAddress %s -LinkLayerAddress %s -State Permanent -PolicyStore ActiveStore | Out-Null" % (iface, ip, MAC))
+    print("console at %s, computer at %s on %s" % (ip, here, iface), flush=True)
     time.sleep(4)
     got = []
     console(ip, got)
