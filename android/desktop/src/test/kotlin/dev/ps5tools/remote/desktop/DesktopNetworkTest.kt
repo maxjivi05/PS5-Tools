@@ -21,4 +21,14 @@ class DesktopNetworkTest {
         assertEquals(wifi.link, DesktopNetwork.choose(listOf(docker, tailnet, wifi), "100.64.0.1"))
         assertNull(DesktopNetwork.choose(listOf(docker, tailnet), "172.17.0.1"))
     }
+
+    @Test
+    fun usesAHyperVDeviceOnlyWhenItCarriesTheNetwork() {
+        val shared = Address("Hyper-V Virtual Ethernet Adapter", LocalLink("192.0.2.7", 24))
+        val inner = Address("Hyper-V Virtual Ethernet Adapter #2", LocalLink("172.20.0.1", 20))
+        val tunnel = Address("WireGuard Tunnel", LocalLink("100.64.0.2", 32))
+        assertEquals(shared.link, DesktopNetwork.choose(listOf(inner, shared), "192.0.2.7"))
+        assertEquals(wifi.link, DesktopNetwork.choose(listOf(inner, tunnel, wifi), "100.64.0.2"))
+        assertNull(DesktopNetwork.choose(listOf(inner), "192.0.2.7"))
+    }
 }
