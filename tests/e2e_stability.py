@@ -217,14 +217,13 @@ def phone_sign_in(binary):
     k = Console(binary)
     try:
         make_root(k.root)
-        for name in ("PS5T_GOOGLE_WEB_ID", "PS5T_GOOGLE_WEB_SECRET"):
-            k.env.pop(name, None)
+        k.env.update(PS5T_GOOGLE_WEB_ID="", PS5T_GOOGLE_WEB_SECRET="")
         k.env["PS5T_GOOGLE_OAUTH"] = k.env["PS5T_GOOGLE_API"] = "http://127.0.0.1:9"
         k.config({"gdrive_client_id": "own", "gdrive_client_secret": "own"})
         write(k.data("secure", "gdrive.json"), json.dumps({"refresh_token": "r", "access_token": "", "expires_at": 0, "relink": False, "client": "web"}))
         k.start()
         j = k.c.job("/api/cloud/backup", {})
-        check(j["state"] == "failed" and j["error"] == "error.no_client_id", "a build without the phone sign-in client says so %s" % j)
+        check(j["state"] == "failed" and j["error"] == "error.google_id_missing", "a build without the phone sign-in client says so %s" % j)
         check(k.c.get("/api/cloud/status")["linked"], "the sign-in is kept for a build that can use it")
     finally:
         k.close()
