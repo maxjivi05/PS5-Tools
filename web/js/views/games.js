@@ -148,7 +148,7 @@ async function fetchGame(g, pc, here) {
   await Transfer.move({
     title: t("moves.from_pc", { name: pc.name }), name: g.name, size: g.size, from: "folder", to: "gamepad", art: g.title ? "/api/icon?title=" + encodeURIComponent(g.title) : null,
     path: "/api/games/fetch", body: { pc: pc.id, key: g.key },
-    done: () => t("transfer.installed", { name: g.name })
+    done: r => t(r.tile === false ? "moves.tile_waits" : "transfer.installed", { name: g.name })
   });
 }
 

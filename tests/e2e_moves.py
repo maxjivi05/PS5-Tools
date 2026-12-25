@@ -103,6 +103,7 @@ def main():
         pc.hello()
         j = pc.job("/api/games/fetch", {"key": stored["key"]})
         check(j["state"] == "done" and tree(folder) == before, "folder game returned %s" % j)
+        check(j["result"]["tile"] is False, "a missing tile is reported %s" % j)
         shutil.rmtree(folder)
         pc.deaf = 2
         j = pc.job("/api/games/fetch", {"key": stored["key"]})

@@ -63,7 +63,8 @@ fun GamesScreen(links: GameLinks, onOpen: (String) -> Unit, onBack: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (roots.isEmpty()) Text(stringResource(R.string.game_folders_intro), style = MaterialTheme.typography.bodyLarge)
-            roots.forEach { FolderRow(it) { links.remove(it) } }
+            val finished = consoles.sumOf { it.link.finished.collectAsState().value }
+            roots.forEach { FolderRow(it, finished) { links.remove(it) } }
             PressButton(onClick = { chooseFolder()?.let(links::add) }) { Text(stringResource(R.string.game_folders_add)) }
             consoles.forEach { ConsoleCard(it, onOpen) }
         }
@@ -71,8 +72,8 @@ fun GamesScreen(links: GameLinks, onOpen: (String) -> Unit, onBack: () -> Unit) 
 }
 
 @Composable
-private fun FolderRow(root: Path, onRemove: () -> Unit) {
-    val info by produceState<Pair<ListedFolder?, Int>?>(null, root) {
+private fun FolderRow(root: Path, finished: Int, onRemove: () -> Unit) {
+    val info by produceState<Pair<ListedFolder?, Int>?>(null, root, finished) {
         value = withContext(Dispatchers.IO) { GameFolders(listOf(root)).let { it.folders().firstOrNull() to it.games().size } }
     }
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {

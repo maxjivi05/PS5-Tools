@@ -1054,6 +1054,7 @@
   "moves.safe": "La copie de la console n'est supprimée qu'après vérification de chaque fichier sur l'ordinateur. Vos sauvegardes restent sur la console.",
   "moves.space": "Il faut {need}. Libre dans le dossier : {free}.",
   "moves.start": "Démarrer",
+  "moves.tile_waits": "{name} est de retour sur la console. Sa vignette revient dès que ShadowMount+ est lancé.",
   "moves.title": "Déplacer {name}",
   "moves.to_pc": "Déplacer vers l'ordinateur",
   "moves.where": "Dossier"

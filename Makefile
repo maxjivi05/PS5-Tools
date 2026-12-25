@@ -233,6 +233,8 @@ test:
 	$(PYTHON) tests/e2e_toolbox.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_tools.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_games.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_pkg.py build/host/ps5-tools
+	$(PYTHON) tests/e2e_moves.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_framegen.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_lossless.py build/host/ps5-tools
 	$(PYTHON) tests/e2e_net.py build/host/ps5-tools

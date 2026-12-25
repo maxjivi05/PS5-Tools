@@ -824,7 +824,7 @@ static int fetch_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     const char *bad = NULL;
     char name[128] = "";
     int64_t length = 0, size = 0;
-    int loose = 0;
+    int loose = 0, tile = 1;
     lock();
     pc_entry *p = find_pc(a->pc);
     if (p) {
@@ -874,6 +874,11 @@ static int fetch_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
             bad = strcmp(type, "package") == 0 ? fetch_packages(j, a, files, total)
                   : strcmp(type, "folder") == 0 || strcmp(type, "image") == 0 ? fetch_files(j, a, m, total, name)
                                                                               : "error.move_manifest";
+        if (!bad) {
+            char app[PS5T_PATH_MAX];
+            ps5t_path(app, sizeof(app), "/user/app/%s", title);
+            tile = fs_is_dir(app);
+        }
         size = total;
         log_msg("fetch %s (%s): %s", title, type, bad ? bad : "done");
         json_free(m);
@@ -883,7 +888,7 @@ static int fetch_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         return -1;
     }
     job_transfer(j, size, size, 0);
-    sb_puts(res, "{\"ok\":true,\"name\":");
+    sb_printf(res, "{\"ok\":true,\"tile\":%s,\"name\":", tile ? "true" : "false");
     sb_json_str(res, name);
     sb_putc(res, '}');
     return 0;

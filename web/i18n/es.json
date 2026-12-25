@@ -1054,6 +1054,7 @@
   "moves.safe": "La copia de la consola solo se borra cuando se ha comprobado cada archivo en el ordenador. Tus partidas se quedan en la consola.",
   "moves.space": "Necesita {need}. Libre en la carpeta: {free}.",
   "moves.start": "Empezar",
+  "moves.tile_waits": "{name} está de nuevo en la consola. Su icono vuelve cuando ShadowMount+ esté en marcha.",
   "moves.title": "Mover {name}",
   "moves.to_pc": "Mover al ordenador",
   "moves.where": "Carpeta"

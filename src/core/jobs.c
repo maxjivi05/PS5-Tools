@@ -347,17 +347,6 @@ void job_progress(job *j, int pct, const char *msg_key, const char *detail)
         changes_bump_quiet(CH_JOBS);
 }
 
-int jobs_state(int id)
-{
-    int state = -1;
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < JOB_SLOTS; i++)
-        if (g_jobs[i].state != JS_FREE && g_jobs[i].id == id)
-            state = g_jobs[i].state == JS_DONE ? 1 : g_jobs[i].state == JS_QUEUED || g_jobs[i].state == JS_RUNNING ? 0 : -1;
-    pthread_mutex_unlock(&g_lock);
-    return state;
-}
-
 void job_transfer(job *j, int64_t done, int64_t total, int64_t rate)
 {
     if (!j)

@@ -25,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
@@ -80,10 +81,12 @@ private class Reply(val code: Int, val body: ByteArray, val cookie: String?)
 class GameLink(private val host: String, private val port: Int, private val pcId: String, private val folders: () -> List<Path>) {
     private val current = MutableStateFlow(LinkState.OFFLINE)
     private val moving = MutableStateFlow<GameTransfer?>(null)
+    private val ended = MutableStateFlow(0)
     private var cookie: String? = null
 
     val state: StateFlow<LinkState> = current
     val transfer: StateFlow<GameTransfer?> = moving
+    val finished: StateFlow<Int> get() = ended
 
     suspend fun run(): Unit = supervisorScope {
         var greeted = 0L
@@ -148,6 +151,7 @@ class GameLink(private val host: String, private val port: Int, private val pcId
             return
         } finally {
             moving.value = null
+            ended.update { it + 1 }
         }
     }
 
@@ -385,10 +389,16 @@ class GameLink(private val host: String, private val port: Int, private val pcId
 
         fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
-        fun computerName(): String = try {
+        fun computerName(): String = System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() } ?: nameFile() ?: try {
             InetAddress.getLocalHost().hostName
         } catch (_: IOException) {
             "PC"
+        }
+
+        private fun nameFile(): String? = try {
+            Files.readString(Path.of("/proc/sys/kernel/hostname")).trim().ifEmpty { null }
+        } catch (_: IOException) {
+            null
         }
     }
 }
