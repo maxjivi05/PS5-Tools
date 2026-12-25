@@ -27,6 +27,9 @@ It doesn't write a new pairing to the console. It makes the running system accep
 - A PS5 with the detachable disc drive on firmware 7.00 to 13.20, or 13.60. Only **13.20** has been tested on a console.
   The app detects the firmware; if it can't, choose it from the list.
 
+The repair has only been run on a console from Linux. **On Windows it is untested**: the app and its network code are tested
+on Windows, but not a full repair.
+
 No internet connection on the PS5 and no PSN account are needed.
 
 ### Open it

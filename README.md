@@ -48,7 +48,7 @@
 - 🔓 **One-tap jailbreak**: the Android, Linux and Windows apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
   firmware 3.00 to 13.60.
 - 💿 **Fix an unpaired disc drive**: gets a detachable drive that lost its pairing working again without internet, until the
-  next full power-off. In the Linux and Windows apps; not on Android or iOS.
+  next full power-off. In the Linux and Windows apps (untested on Windows); not on Android or iOS.
   [Guide and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
