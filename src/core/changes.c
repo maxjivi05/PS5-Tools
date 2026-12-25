@@ -66,7 +66,7 @@ void changes_job_done(const char *type)
         changes_bump(CH_SAVES);
     } else if (prefixed(type, "cloud.") && strcmp(type, "cloud.list") != 0 && strcmp(type, "cloud.test") != 0) {
         changes_bump(CH_CLOUD);
-    } else if (strcmp(type, "games.uninstall") == 0 || strcmp(type, "games.install") == 0) {
+    } else if (strcmp(type, "games.uninstall") == 0 || strcmp(type, "games.install") == 0 || strcmp(type, "games.store") == 0 || strcmp(type, "games.fetch") == 0) {
         changes_bump(CH_GAMES);
         changes_bump(CH_SAVES);
     } else if ((prefixed(type, "payloads.") && strcmp(type, "payloads.versions") != 0) || prefixed(type, "autoload.") || prefixed(type, "framegen.") ||

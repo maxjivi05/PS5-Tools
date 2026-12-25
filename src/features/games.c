@@ -1,4 +1,5 @@
 #include "games.h"
+#include "moves.h"
 #include "savedata.h"
 #include "../core/jobs.h"
 #include "../core/fspolicy.h"
@@ -38,6 +39,7 @@ typedef struct {
     int ps4;
     int running;
     int mounted;
+    int move;
     int64_t size;
 } game_entry;
 
@@ -274,6 +276,13 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         g->size = (int64_t)fs_tree_bytes(path);
         ps5t_path(path, sizeof(path), "%s/%s", PLACES[g->place].patch, g->title);
         g->size += (int64_t)fs_tree_bytes(path);
+        char source[PS5T_PATH_MAX];
+        ps5t_path(path, sizeof(path), "%s/%s", PLACES[g->place].apps, g->title);
+        g->move = moves_kind(g->title, path, source, sizeof(source));
+        if (g->move == MOVE_FOLDER)
+            g->size += (int64_t)fs_tree_bytes(source);
+        else if (g->move == MOVE_IMAGE)
+            g->size += fs_size(source);
         g->running = plat_title_running(g->title);
     }
     qsort(games, (size_t)n, sizeof(game_entry), cmp_game);
@@ -305,8 +314,8 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         sb_json_str(res, g->name);
         sb_puts(res, ",\"place\":");
         sb_json_str(res, PLACES[g->place].id);
-        sb_printf(res, ",\"ps4\":%s,\"running\":%s,\"mounted\":%s,\"size\":%lld}", g->ps4 ? "true" : "false",
-                  g->running ? "true" : "false", g->mounted ? "true" : "false", (long long)g->size);
+        sb_printf(res, ",\"ps4\":%s,\"running\":%s,\"mounted\":%s,\"move\":\"%s\",\"size\":%lld}", g->ps4 ? "true" : "false",
+                  g->running ? "true" : "false", g->mounted ? "true" : "false", moves_kind_name(g->move), (long long)g->size);
     }
     sb_puts(res, "]}");
     free(games);
@@ -317,46 +326,47 @@ static int scan_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
     return 0;
 }
 
-static int uninstall_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+int games_locate(const char *title, char *app, size_t acap, char *name, size_t ncap, int *ps4, int *mounted)
 {
-    const char *title = argp;
-    char name[128];
-    int ps4 = 0;
     int place = installed_place(title);
-    game_name(title, place, name, sizeof(name), &ps4);
-    job_progress(j, -1, "job.uninstalling", name);
-    if (place < 0) {
-        str_copy(err, cap, "error.not_found");
+    game_name(title, place, name, ncap, ps4);
+    if (place < 0)
         return -1;
-    }
-    char app[PS5T_PATH_MAX];
-    ps5t_path(app, sizeof(app), "%s/%s", PLACES[place].apps, title);
-    if (app_mounted(app)) {
-        str_copy(err, cap, "error.game_mounted");
-        return -1;
-    }
-    if (plat_title_running(title)) {
-        str_copy(err, cap, "error.title_running");
-        return -1;
-    }
-    if (job_cancelled(j)) {
-        str_copy(err, cap, "error.cancelled");
-        return -1;
-    }
+    ps5t_path(app, acap, "%s/%s", PLACES[place].apps, title);
+    *mounted = app_mounted(app);
+    return 0;
+}
+
+const char *games_remove(const char *title)
+{
     int rc = plat_uninstall_app(title);
     if (rc != 0) {
         log_msg("uninstall %s failed: 0x%08x", title, (unsigned)rc);
-        str_copy(err, cap, rc == PLAT_ERR_BUSY ? "error.uninstall_busy"
-                           : rc == PLAT_ERR_INIT_TIMEOUT || rc == PLAT_ERR_CALL_TIMEOUT ? "error.uninstall_timeout"
-                                                                                       : "error.uninstall_failed");
-        return -1;
+        return rc == PLAT_ERR_BUSY ? "error.uninstall_busy" : rc == PLAT_ERR_INIT_TIMEOUT || rc == PLAT_ERR_CALL_TIMEOUT ? "error.uninstall_timeout" : "error.uninstall_failed";
     }
-    int gone = 0;
-    for (int i = 0; i < 40 && !(gone = installed_place(title) < 0); i++)
+    for (int i = 0; i < 40; i++) {
+        if (installed_place(title) < 0)
+            return NULL;
         usleep(250 * 1000);
-    if (!gone) {
-        log_msg("uninstall %s reported success but the game is still installed", title);
-        str_copy(err, cap, "error.uninstall_failed");
+    }
+    log_msg("uninstall %s reported success but the game is still installed", title);
+    return "error.uninstall_failed";
+}
+
+static int uninstall_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
+{
+    const char *title = argp;
+    char name[128], app[PS5T_PATH_MAX];
+    int ps4 = 0, mounted = 0;
+    int found = games_locate(title, app, sizeof(app), name, sizeof(name), &ps4, &mounted) == 0;
+    job_progress(j, -1, "job.uninstalling", name);
+    const char *bad = !found                       ? "error.not_found"
+                      : mounted                    ? "error.game_mounted"
+                      : plat_title_running(title)  ? "error.title_running"
+                      : job_cancelled(j)           ? "error.cancelled"
+                                                   : games_remove(title);
+    if (bad) {
+        str_copy(err, cap, bad);
         return -1;
     }
     log_msg("uninstalled %s (%s)", title, name);

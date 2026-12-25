@@ -16,6 +16,7 @@
 #include "features/github.h"
 #include "features/guard.h"
 #include "features/ingame.h"
+#include "features/moves.h"
 #include "features/payloads.h"
 #include "features/pkg.h"
 #include "features/savedata.h"
@@ -1169,6 +1170,12 @@ static const http_route g_routes[] = {
     {"GET", "/api/pkg/want", h_pkg_want},
     {"POST", "/api/pkg/install", h_pkg_install},
     {"POST", "/api/pkg/close", h_pkg_close},
+    {"POST", "/api/pc/hello", h_pc_hello},
+    {"GET", "/api/pc/poll", h_pc_poll},
+    {"POST", "/api/pc/report", h_pc_report},
+    {"GET", "/api/pc/list", h_pc_list},
+    {"POST", "/api/games/store", h_move_store},
+    {"POST", "/api/games/fetch", h_move_fetch},
     {"GET", "/api/framegen", h_framegen},
     {"POST", "/api/framegen/start", h_framegen_start},
     {"POST", "/api/framegen/stop", h_framegen_stop},

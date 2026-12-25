@@ -50,7 +50,7 @@ typedef struct {
     char *data;
 } block;
 
-typedef struct {
+typedef struct pkg_session {
     int id;
     int refs;
     int closed;
@@ -61,6 +61,8 @@ typedef struct {
     int64_t size;
     int64_t client_ms;
     int64_t served;
+    int64_t before;
+    int64_t total;
     uint64_t stamp;
     block blocks[BLOCKS];
     int parsed;
@@ -375,6 +377,25 @@ static void expire_locked(void)
     }
 }
 
+static int add_session(session *s)
+{
+    uint8_t raw[16];
+    auth_random(raw, sizeof(raw));
+    hex_encode(s->token, raw, sizeof(raw));
+    s->client_ms = now_mono_ms();
+    s->refs = 1;
+    int id = 0;
+    lock();
+    expire_locked();
+    for (int i = 0; i < SESSIONS && !id && !g_stopping; i++)
+        if (!g_sessions[i]) {
+            g_sessions[i] = s;
+            id = s->id = g_next++;
+        }
+    unlock();
+    return id;
+}
+
 void h_pkg_open(http_ctx *c)
 {
     jval *o = json_parse(c->body ? c->body : "", c->body_len);
@@ -400,20 +421,7 @@ void h_pkg_open(http_ctx *c)
         http_error(c, 400, ok ? "error.pkg_invalid" : "error.invalid_path");
         return;
     }
-    uint8_t raw[16];
-    auth_random(raw, sizeof(raw));
-    hex_encode(s->token, raw, sizeof(raw));
-    s->client_ms = now_mono_ms();
-    s->refs = 1;
-    int id = 0;
-    lock();
-    expire_locked();
-    for (int i = 0; i < SESSIONS && !id && !g_stopping; i++)
-        if (!g_sessions[i]) {
-            g_sessions[i] = s;
-            id = s->id = g_next++;
-        }
-    unlock();
+    int id = add_session(s);
     if (!id) {
         free(s);
         http_error(c, 503, "error.busy");
@@ -742,8 +750,8 @@ static const char *follow_install(job *j, session *s, const char *content_id)
             rate = fresh < 0 ? 0 : rate ? (rate * 3 + fresh) / 4 : fresh;
             bytes = st.done;
             at = now;
-            job_transfer(j, st.done, s->size, rate);
-            job_progress(j, (int)(st.done * 100 / s->size),
+            job_transfer(j, s->before + st.done, s->total, rate);
+            job_progress(j, (int)((s->before + st.done) * 100 / s->total),
                          quiet > CLIENT_SLOW_MS                        ? "job.pkg_waiting"
                          : st.total > 0 && st.done >= st.total         ? "job.pkg_finishing"
                                                                        : "job.pkg_installing",
@@ -752,38 +760,46 @@ static const char *follow_install(job *j, session *s, const char *content_id)
     }
 }
 
+static const char *install_session(job *j, session *s)
+{
+    job_transfer(j, s->before, s->total, 0);
+    job_progress(j, (int)(s->before * 100 / s->total), "job.pkg_starting", s->name);
+    char user[PS5T_PATH_MAX];
+    ps5t_path(user, sizeof(user), "/user");
+    if (plat_title_running(s->title))
+        return "error.title_running";
+    if (is_extra(s) && !games_installed(s->title))
+        return "error.pkg_needs_game";
+    if (!fs_space_ok(user, (uint64_t)s->size, fsp_space_margin("/user")))
+        return "error.no_space";
+    ps5t_config cfg;
+    config_get(&cfg);
+    plat_pkg p;
+    memset(&p, 0, sizeof(p));
+    snprintf(p.url, sizeof(p.url), "http://127.0.0.1:%d" PKG_FILE_PREFIX "%s/package.pkg", cfg.http_port, s->token);
+    str_copy_utf8(p.name, sizeof(p.name), s->name);
+    str_copy(p.content_id, sizeof(p.content_id), s->content_id);
+    int rc = plat_pkg_install(&p);
+    log_msg("package %s (%s): installer answered 0x%08x, content %s", s->title, s->name, (unsigned)rc, p.content_id);
+    if (rc == PLAT_ERR_BUSY)
+        return "error.uninstall_busy";
+    if (rc == PLAT_ERR_INIT_TIMEOUT || rc == PLAT_ERR_CALL_TIMEOUT)
+        return "error.uninstall_timeout";
+    if (rc != 0)
+        return install_error(rc);
+    const char *bad = follow_install(j, s, p.content_id);
+    if (bad && !is_extra(s))
+        plat_uninstall_app(s->title);
+    if (!bad)
+        log_msg("package %s installed", s->title);
+    return bad;
+}
+
 static int install_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
 {
     session *s = argp;
-    job_transfer(j, 0, s->size, 0);
-    job_progress(j, 0, "job.pkg_starting", s->name);
-    char user[PS5T_PATH_MAX];
-    ps5t_path(user, sizeof(user), "/user");
-    const char *bad = NULL;
-    int had = games_installed(s->title);
-    if (plat_title_running(s->title))
-        bad = "error.title_running";
-    else if (is_extra(s) && !had)
-        bad = "error.pkg_needs_game";
-    else if (!fs_space_ok(user, (uint64_t)s->size, fsp_space_margin("/user")))
-        bad = "error.no_space";
-    if (!bad) {
-        ps5t_config cfg;
-        config_get(&cfg);
-        plat_pkg p;
-        memset(&p, 0, sizeof(p));
-        snprintf(p.url, sizeof(p.url), "http://127.0.0.1:%d" PKG_FILE_PREFIX "%s/package.pkg", cfg.http_port, s->token);
-        str_copy_utf8(p.name, sizeof(p.name), s->name);
-        str_copy(p.content_id, sizeof(p.content_id), s->content_id);
-        int rc = plat_pkg_install(&p);
-        log_msg("package %s (%s): installer answered 0x%08x, content %s", s->title, s->name, (unsigned)rc, p.content_id);
-        if (rc != 0)
-            bad = rc == PLAT_ERR_BUSY ? "error.uninstall_busy" : rc == PLAT_ERR_INIT_TIMEOUT || rc == PLAT_ERR_CALL_TIMEOUT ? "error.uninstall_timeout" : install_error(rc);
-        else
-            bad = follow_install(j, s, p.content_id);
-        if (rc == 0 && bad && !is_extra(s))
-            plat_uninstall_app(s->title);
-    }
+    s->total = s->size;
+    const char *bad = install_session(j, s);
     lock();
     s->running = 0;
     close_locked(s);
@@ -793,7 +809,6 @@ static int install_job(job *j, void *argp, sbuf *res, char *err, size_t cap)
         return -1;
     }
     job_transfer(j, s->size, s->size, 0);
-    log_msg("package %s installed", s->title);
     sb_puts(res, "{\"ok\":true,\"title\":");
     sb_json_str(res, s->title);
     sb_puts(res, ",\"name\":");
@@ -844,6 +859,58 @@ void h_pkg_install(http_ctx *c)
     sb_printf(&b, "{\"ok\":true,\"job\":%d}", id);
     http_json(c, 202, &b);
     sb_free(&b);
+}
+
+pkg_session *pkg_relay_open(const char *name, int64_t size)
+{
+    session *s = size > 0 ? calloc(1, sizeof(*s)) : NULL;
+    if (!s)
+        return NULL;
+    str_copy_utf8(s->file, sizeof(s->file), name);
+    s->size = size;
+    s->running = 1;
+    s->refs = 1;
+    if (!add_session(s)) {
+        free(s);
+        return NULL;
+    }
+    lock();
+    s->refs++;
+    unlock();
+    return s;
+}
+
+int pkg_relay_id(const pkg_session *s)
+{
+    return s->id;
+}
+
+int pkg_relay_read(pkg_session *s, int64_t off, void *out, size_t len)
+{
+    return source_read(s, -1, off, out, len);
+}
+
+int64_t pkg_relay_quiet_ms(pkg_session *s)
+{
+    lock();
+    int64_t ms = now_mono_ms() - s->client_ms;
+    unlock();
+    return ms;
+}
+
+const char *pkg_relay_install(job *j, pkg_session *s, int64_t before, int64_t total)
+{
+    const char *bad = ensure_parsed(s);
+    if (bad)
+        return bad;
+    s->before = before;
+    s->total = total;
+    return install_session(j, s);
+}
+
+void pkg_relay_close(pkg_session *s)
+{
+    free_session(s);
 }
 
 void pkg_stop(void)
