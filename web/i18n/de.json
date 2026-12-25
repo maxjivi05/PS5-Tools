@@ -85,6 +85,7 @@
   "credit.role.pad_art": "Bildschirm-Controller und AirTriggers für Remote Play",
   "credit.role.payload_source": "Standard-Downloadquelle",
   "credit.role.phone_signin": "Google-Kontoauswahl für die Anmeldung mit einem Tipp in der Android-App",
+  "credit.role.windows_app": "Windows-App",
   "credit.role.linux_app": "Linux-App",
   "credit.role.linux_picture": "Bilderkennung in der Linux-App",
   "credit.role.pldmgr": "Autostart und Installation über Payload Manager; geprüftes Prozesslisten-Layout; Methode für die Startbildschirm-App",

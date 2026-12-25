@@ -31,9 +31,8 @@ online activation). A disc that mounts but shows a content error (e.g.
 
 ## Requirements
 
-- A **Linux** host on the **same network** as the PS5. The script uses Linux network
-  tools (`ip`, `sysctl`, `/proc`), so it does not run on macOS or Windows.
-- **root** (the exploit needs raw IPv6/DHCPv6 sockets). On an unrooted Android
+- A **Linux** or **Windows** host on the **same network** as the PS5. It does not run on macOS.
+- **root** or administrator (the exploit needs raw IPv6/DHCPv6 sockets). On an unrooted Android
   phone this cannot run — raw sockets are not available to normal apps.
 - `python3` on the host.
 - The PS5 set to a **manual (static) IP** (the tool explains the one-time setup).
@@ -43,6 +42,9 @@ online activation). A disc that mounts but shows a content error (e.g.
 ```
 sudo ./fix-disc-drive.sh --ps5-ip 192.168.1.50
 ```
+
+On Windows, run `python fix-disc-drive.py` with the same options in an administrator
+PowerShell.
 
 Run `./fix-disc-drive.sh --help` for the full one-time PS5 manual-IP setup and
 all options (`--iface`, `--mac`, `--firmware`, `--s2-wait`). The tool walks you

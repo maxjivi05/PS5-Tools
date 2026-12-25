@@ -45,10 +45,10 @@
   Lossless Scaling. [How it works and its limits](docs/INGAME.md).
 - 📊 **HUD and in-game menu**: FPS, CPU load and temperatures while you play. Hold **L3 + R3** in a game to change
   everything. For offline play, on firmware below 14.00.
-- 🔓 **One-tap jailbreak**: the Android and Linux apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
+- 🔓 **One-tap jailbreak**: the Android, Linux and Windows apps wake a paired console, start the PS5-Tools tile and jailbreak it, on
   firmware 3.00 to 13.60.
 - 💿 **Fix an unpaired disc drive**: gets a detachable drive that lost its pairing working again without internet, until the
-  next full power-off. In the Linux app; not on Windows, Android or iOS.
+  next full power-off. In the Linux and Windows apps (untested on Windows); not on Android or iOS.
   [Guide and video](guides/README.md#fix-an-unpaired-disc-drive-offline).
 - 🎮 **Games**: see what's installed on every drive, with sizes and artwork, and uninstall what you don't need.
 - 🗂️ **Toolbox**: a file manager in the browser, plus FTP and SSH/SFTP servers you can turn on when you need them.
@@ -56,7 +56,7 @@
   Tailscale app on the PS5.
 - 📱 **PS5-Tools Remote**: the Android app installs PS5-Tools in one tap and does Remote Play at home or away, with a
   real or on-screen controller.
-- 🐧 **PS5-Tools Remote for Linux**: finds your consoles, installs and updates PS5-Tools, wakes a paired console and starts
+- 🐧 **PS5-Tools Remote for Linux and Windows**: finds your consoles, installs and updates PS5-Tools, wakes a paired console and starts
   the one-tap jailbreak from your desktop.
 - 🍎 **iPhone and iPad**: open PS5-Tools in Safari and add it to your home screen. It opens full screen, like an app.
 - 🌐 **Made for every screen**: English, German, Spanish, French and Japanese, with controller navigation on the PS5
@@ -74,7 +74,8 @@ You need a jailbroken PS5 with an ELF loader on port 9021 (Relapse, Y2JB, Kraken
 - 🤖 **Android**: install with one tap in the PS5-Tools Remote app, then use the app or any browser.
 - 🍎 **iPhone / iPad**: upload it through PS5 Payload Manager in Safari, then use Safari, added to the home screen.
 - 🐧 **Linux**: install with one click in the PS5-Tools Remote AppImage, then use any browser.
-- 💻 **Windows / macOS / Linux**: send the ELF or copy the websrv folder, then use any browser.
+- 🪟 **Windows**: install with one click in PS5-Tools Remote for Windows, then use any browser.
+- 💻 **macOS, or any computer without the app**: send the ELF or copy the websrv folder, then use any browser.
 - 🎮 **PS5**: use the home screen tile or your autoload list, then the PS5 browser.
 
 Downloads are on the [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest):
@@ -83,6 +84,7 @@ Downloads are on the [releases page](https://github.com/maxjivi05/PS5-Tools/rele
 | --- | --- |
 | `PS5-Tools-Remote-<version>.apk` | The Android app |
 | `PS5-Tools-Remote-<version>-x86_64.AppImage` | The Linux app |
+| `PS5-Tools-Remote-<version>-x64.msi` | The Windows app |
 | `ps5-tools.elf` | The payload, for sending to port 9021 |
 | `PS5-Tools-homebrew-<version>.zip` | A websrv app folder for `/data/homebrew/` |
 | `SHA256SUMS` | Checksums for every file |
@@ -142,6 +144,21 @@ Remote Play and Tailscale are in the Android app only. The commands for a termin
 </details>
 
 <details>
+<summary><b>🪟 Windows</b></summary>
+
+<br>
+
+1. Download `PS5-Tools-Remote-<version>-x64.msi` from the
+   [releases page](https://github.com/maxjivi05/PS5-Tools/releases/latest) and open it. It needs 64-bit Windows 10 or 11.
+   The installer isn't signed, so Windows may warn about an unknown publisher.
+2. Open **PS5-Tools Remote** from the Start menu. If Windows asks, allow it on your private network.
+3. The app scans your network and lists the console. Choose **Install**. PS5-Tools then opens in your browser.
+
+**One-tap jailbreak** and **Fix Disc Drive** work as in the Linux app.
+
+</details>
+
+<details>
 <summary><b>🍎 iPhone and iPad</b></summary>
 
 <br>
@@ -182,7 +199,7 @@ Remote Play is in the Android app only. Everything else works in Safari.
 </details>
 
 <details>
-<summary><b>💻 Windows, macOS and Linux</b></summary>
+<summary><b>💻 Any computer, without the app</b></summary>
 
 <br>
 
@@ -289,7 +306,8 @@ Test builds of the next version, made between releases. They can crash a game or
 
 **Or download them**: sign in to GitHub, open the newest green run of the
 [Build workflow](https://github.com/maxjivi05/PS5-Tools/actions/workflows/build.yml) and download the file under
-**Artifacts**. It has the payload, the websrv package, the Android app and the Linux app.
+**Artifacts**. It has the payload, the websrv package, the Android app and the Linux app. The Windows app
+is in the artifacts of the **Windows app** workflow.
 
 **Go back**: turn **Experimental builds** off, then pick the latest release under **Versions**.
 

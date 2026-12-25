@@ -22,5 +22,11 @@
     <string name="credit_openjdk" translatable="false">OpenJDK</string>
     <string name="author_openjdk" translatable="false">OpenJDK contributors</string>
     <string name="lic_gpl2_classpath" translatable="false">GPL-2.0 with Classpath Exception</string>
+    <string name="credit_blu_point" translatable="false">Blu-Point</string>
+    <string name="credit_ddd_bypass" translatable="false">ps5-ddd-bypass</string>
+    <string name="author_gl0ttis" translatable="false">Gl0ttis</string>
+    <string name="credit_python" translatable="false">Python</string>
+    <string name="author_python" translatable="false">Python Software Foundation</string>
+    <string name="lic_psf" translatable="false">PSF-2.0</string>
     <string name="credit_skia" translatable="false">Skia</string>
 </resources>

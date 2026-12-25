@@ -11,6 +11,14 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef _WIN32
+#include <bcrypt.h>
+
+int rp_random(void *buf, size_t n)
+{
+    return BCryptGenRandom(NULL, buf, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 0 : -1;
+}
+#else
 int rp_random(void *buf, size_t n)
 {
     int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
@@ -28,6 +36,7 @@ int rp_random(void *buf, size_t n)
     close(fd);
     return 0;
 }
+#endif
 
 void rp_sleep_ms(int ms)
 {

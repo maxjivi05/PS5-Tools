@@ -176,7 +176,8 @@ def main():
         screen = os.path.join(home, "screen")
         os.mkdir(screen)
         display = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "640x860x24", "-fbdir", screen, "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
-        wait_for(lambda: os.path.exists("/tmp/.X11-unix/X97"), 20, "no display")
+        pixels = os.path.join(screen, "Xvfb_screen0")
+        wait_for(lambda: os.path.exists("/tmp/.X11-unix/X97") and os.path.exists(pixels) and os.path.getsize(pixels) > 640 * 860 * 4, 20, "no display")
         window = subprocess.Popen([app], env=dict(env, DISPLAY=":97"))
         until = time.time() + 60
         rows = []

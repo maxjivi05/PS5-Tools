@@ -544,5 +544,12 @@
     "url": "https://github.com/Gl0ttis/ps5-ddd-bypass",
     "license": "MIT",
     "role": "credit.role.disc_bypass"
+  },
+  {
+    "name": "Python",
+    "author": "Python Software Foundation",
+    "url": "https://www.python.org",
+    "license": "PSF-2.0",
+    "role": "credit.role.windows_app"
   }
 ]

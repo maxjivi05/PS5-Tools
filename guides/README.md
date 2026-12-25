@@ -15,17 +15,20 @@ It doesn't write a new pairing to the console. It makes the running system accep
 | Device | Fix Disc Drive |
 | --- | --- |
 | Linux desktop or laptop | Yes, in the PS5-Tools Remote AppImage newer than 1.2.0 |
-| Windows | Not yet |
+| Windows desktop or laptop | Yes, in PS5-Tools Remote for Windows newer than 1.2.0 |
 | Android, iPhone, iPad | No. Phone apps can't send the raw network packets the fix needs |
 | PS5 | No. The fix has to run from another device while the console starts |
 
 ### What you need
 
-- A Linux computer on the same network as the PS5.
-- Administrator rights on it. The app checks this first and asks for your password when you choose **Start**.
-- `python3` and `pkexec` on the computer. Most desktop distributions include both.
+- A Linux or Windows computer on the same network as the PS5.
+- Administrator rights on it. The app checks this first, and the computer asks when you choose **Start**.
+- On Linux, `python3` and `pkexec`. Most desktop distributions include both.
 - A PS5 with the detachable disc drive on firmware 7.00 to 13.20, or 13.60. Only **13.20** has been tested on a console.
   The app detects the firmware; if it can't, choose it from the list.
+
+The repair has only been run on a console from Linux. **On Windows it is untested**: the app and its network code are tested
+on Windows, but not a full repair.
 
 No internet connection on the PS5 and no PSN account are needed.
 
@@ -38,7 +41,7 @@ In the PS5-Tools Remote app, open the menu (⋮) and choose **Fix Disc Drive**. 
 
 1. **Network.** With the PS5 on, enter its IP address and choose **Check**. On the PS5, set the connection to a manual IP
    with the values shown and leave DNS as it is. Tick the box and choose **Continue**.
-2. **Run.** Power the PS5 off completely, choose **Start** and enter the computer's password if asked. Then turn the PS5
+2. **Run.** Power the PS5 off completely, choose **Start** and allow it when the computer asks. Then turn the PS5
    on and leave it on the first screen.
 3. **Finish.** When the app says it's done, dismiss the message on the PS5 with the controller and insert a disc.
 

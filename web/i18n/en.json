@@ -85,6 +85,7 @@
   "credit.role.pad_art": "On-screen controller artwork and AirTriggers for Remote Play",
   "credit.role.payload_source": "Default download source",
   "credit.role.phone_signin": "Google account picker for one-tap sign-in in the Android app",
+  "credit.role.windows_app": "Windows app",
   "credit.role.linux_app": "Linux app",
   "credit.role.linux_picture": "Picture check in the Linux app",
   "credit.role.pldmgr": "Autoload and install through Payload Manager; checked process list layout; home screen app method",

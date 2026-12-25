@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,8 +28,10 @@ class SettingsFileTest {
         val store = SettingsFile(file)
         val id = store.saveLan("192.0.2.10", DiscoverInfo(app = "ps5-tools", name = "PS5"))
         store.savePairing(id, keys, "192.0.2.10")
-        assertEquals("rw-------", mode(file))
-        assertEquals("rwx------", mode(file.parent))
+        if (!Host.windows) {
+            assertEquals("rw-------", mode(file))
+            assertEquals("rwx------", mode(file.parent))
+        }
         assertEquals(listOf(file.fileName.toString()), Files.list(file.parent).use { all -> all.map { it.fileName.toString() }.toList() })
         val console = SettingsFile(file).consoles.first().single()
         assertEquals(keys, console.rp)
@@ -52,7 +55,13 @@ class SettingsFileTest {
     }
 
     @Test
+    fun usesTheRoamingFolderOnWindows() {
+        assertEquals(Path.of("/a/PS5-Tools Remote/settings.json"), SettingsFile.path(mapOf("APPDATA" to "/a")::get, windows = true))
+    }
+
+    @Test
     fun followsTheXdgFolder() {
+        assumeFalse(Host.windows)
         assertEquals(Path.of("/x/ps5-tools-remote/settings.json"), SettingsFile.path(mapOf("XDG_CONFIG_HOME" to "/x", "HOME" to "/h")::get))
         assertEquals(Path.of("/h/.config/ps5-tools-remote/settings.json"), SettingsFile.path(mapOf("XDG_CONFIG_HOME" to "x", "HOME" to "/h")::get))
     }

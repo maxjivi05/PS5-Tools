@@ -33,8 +33,13 @@ jobs:
           else
             echo "fresh=true" >> "$GITHUB_OUTPUT"
           fi
-  release:
+  windows:
     needs: check
+    if: needs.check.outputs.fresh == 'true'
+    uses: ./.github/workflows/windows.yml
+    secrets: inherit
+  release:
+    needs: [check, windows]
     if: needs.check.outputs.fresh == 'true'
     runs-on: ubuntu-24.04
     steps:
@@ -75,6 +80,13 @@ jobs:
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
       - name: Linux app
         uses: ./.github/actions/linux-app
+      - name: Windows app
+        uses: actions/download-artifact@v5
+        with:
+          name: windows-app
+          path: dist
+      - name: Windows app checksum
+        run: cd dist && sha256sum PS5-Tools-Remote-*.msi >> SHA256SUMS
       - name: Keep build output
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@v4
@@ -85,6 +97,7 @@ jobs:
             dist/PS5-Tools-homebrew-*.zip
             dist/PS5-Tools-Remote-*.apk
             dist/PS5-Tools-Remote-*.AppImage
+            dist/PS5-Tools-Remote-*.msi
             dist/SHA256SUMS
           if-no-files-found: error
       - name: Release notes
@@ -102,4 +115,5 @@ jobs:
             dist/PS5-Tools-homebrew-*.zip
             dist/PS5-Tools-Remote-*.apk
             dist/PS5-Tools-Remote-*.AppImage
+            dist/PS5-Tools-Remote-*.msi
             dist/SHA256SUMS

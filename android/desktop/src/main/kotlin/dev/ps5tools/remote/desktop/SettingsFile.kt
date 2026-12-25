@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -50,8 +51,8 @@ class SettingsFile(private val file: Path) : ConsoleStore {
 
     private fun write(settings: Settings) {
         val folder = file.toAbsolutePath().parent
-        Files.createDirectories(folder, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
-        val part = Files.createTempFile(folder, "settings", ".part", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        Files.createDirectories(folder, *mode("rwx------"))
+        val part = Files.createTempFile(folder, "settings", ".part", *mode("rw-------"))
         try {
             Files.writeString(part, appJson.encodeToString(Settings.serializer(), settings))
             Files.move(part, file, ATOMIC_MOVE, REPLACE_EXISTING)
@@ -60,8 +61,12 @@ class SettingsFile(private val file: Path) : ConsoleStore {
         }
     }
 
+    private fun mode(text: String): Array<FileAttribute<*>> =
+        if (Host.windows) emptyArray() else arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(text)))
+
     companion object {
-        fun path(env: (String) -> String?): Path {
+        fun path(env: (String) -> String?, windows: Boolean = Host.windows): Path {
+            if (windows) return Path.of(env("APPDATA") ?: System.getProperty("user.home")).resolve("PS5-Tools Remote").resolve("settings.json")
             val base = env("XDG_CONFIG_HOME")?.let(Path::of)?.takeIf { it.isAbsolute } ?: Path.of(env("HOME") ?: System.getProperty("user.home"), ".config")
             return base.resolve("ps5-tools-remote").resolve("settings.json")
         }

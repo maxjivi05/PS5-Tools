@@ -67,6 +67,7 @@ About.
 | PS5Upload issue #674 | wlczikadobaile-creator | Google Drive backup design idea | GPL-3.0 | <https://github.com/phantomptr/ps5upload/issues/674> |
 | PS5Upload Remote Play | phantomptr | Remote Play protocol research | GPL-3.0 | <https://github.com/phantomptr/ps5upload> |
 | PS5Upload tailnet | phantomptr | Remote access (Tailscale client) | GPL-3.0 | <https://github.com/phantomptr/ps5upload/tree/main/tailnet> |
+| Python | Python Software Foundation | Windows app | PSF-2.0 | <https://www.python.org> |
 | QR Code generator library | Project Nayuki | QR code encoder (adapted) | MIT | <https://github.com/nayuki/QR-Code-generator> |
 | Relapse | ntfargo, Sonic_Iso, ufm42 | Jailbreak entry point | MIT | <https://github.com/ntfargo/Relapse-Exploit> |
 | ShadowMountPlus | drakmor | Default download source | GPL-3.0 | <https://github.com/drakmor/ShadowMountPlus> |

@@ -1,7 +1,14 @@
+import java.awt.Image
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.imageio.ImageIO
 import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.process.ExecOperations
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -16,6 +23,8 @@ val jailbreakLimits: Map<String, Int> by rootProject.extra
 val repoRoot: File = rootProject.file("..")
 val appMain: File = rootProject.file("app/src/main")
 val linuxBuild: File = repoRoot.resolve("build/linux")
+val onWindows: Boolean = System.getProperty("os.name").startsWith("Windows")
+val windowsFiles: File = repoRoot.resolve("build/windows/files")
 
 abstract class ResourceTables : DefaultTask() {
     @get:InputFiles
@@ -125,8 +134,41 @@ val nativeLibraries by tasks.registering(NativeLibraries::class) {
     output = layout.buildDirectory.dir("native")
 }
 
+abstract class WindowsIcon : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val picture: RegularFileProperty
+
+    @get:OutputFile
+    abstract val icon: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val source = ImageIO.read(picture.get().asFile)
+        val images = listOf(16, 32, 48, 256).map { side ->
+            val image = BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB)
+            image.createGraphics().apply { drawImage(source.getScaledInstance(side, side, Image.SCALE_SMOOTH), 0, 0, null) }.dispose()
+            side to ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+        }
+        val out = ByteBuffer.allocate(6 + 16 * images.size + images.sumOf { it.second.size }).order(ByteOrder.LITTLE_ENDIAN)
+        out.putShort(0).putShort(1).putShort(images.size.toShort())
+        var offset = 6 + 16 * images.size
+        images.forEach { (side, png) ->
+            out.put(side.toByte()).put(side.toByte()).putShort(0).putShort(1).putShort(32).putInt(png.size).putInt(offset)
+            offset += png.size
+        }
+        images.forEach { out.put(it.second) }
+        icon.get().asFile.writeBytes(out.array())
+    }
+}
+
+val windowsIcon by tasks.registering(WindowsIcon::class) {
+    picture = repoRoot.resolve("art/icon0.png")
+    icon = layout.buildDirectory.file("app-icon/icon.ico")
+}
+
 val appFiles by tasks.registering(Sync::class) {
-    from(nativeLibraries)
+    if (onWindows) from(windowsFiles) { into("windows-x64") } else from(nativeLibraries)
     from(repoRoot.resolve("tools/disc-fix")) {
         into("common/disc-fix")
         exclude("**/__pycache__", "blu-point/tools", "blu-point/vuln_test.py", "**/*.c", "**/*.ld", "**/Makefile", "**/*.sh")
@@ -138,6 +180,11 @@ val appFiles by tasks.registering(Sync::class) {
 val pictureTest by tasks.registering(Exec::class) {
     dependsOn(nativeLibraries)
     commandLine(linuxBuild.resolve("native/picture_test").path)
+}
+
+val netTest by tasks.registering(Exec::class) {
+    dependsOn(nativeLibraries)
+    commandLine(linuxBuild.resolve("native/net_test").path)
 }
 
 val sharedSources = listOf(
@@ -216,7 +263,7 @@ java {
 }
 
 dependencies {
-    implementation(compose.desktop.linux_x64)
+    implementation(if (onWindows) compose.desktop.windows_x64 else compose.desktop.linux_x64)
     implementation(compose.material3)
     implementation(libs.jetbrains.material.icons.core)
     implementation(libs.jetbrains.lifecycle.runtime.compose)
@@ -226,8 +273,8 @@ dependencies {
 }
 
 tasks.test {
-    dependsOn(pictureTest)
-    systemProperty("java.library.path", layout.buildDirectory.dir("native/linux-x64").get().asFile.path)
+    if (onWindows) environment("PATH", windowsFiles.path + ";" + System.getenv("PATH")) else dependsOn(pictureTest, netTest)
+    systemProperty("java.library.path", (if (onWindows) windowsFiles else layout.buildDirectory.dir("native/linux-x64").get().asFile).path)
 }
 
 compose.desktop {
@@ -239,8 +286,23 @@ compose.desktop {
             packageVersion = ps5tVersion
             appResourcesRootDir = layout.buildDirectory.dir("app-files")
             modules("jdk.unsupported")
+            if (onWindows) {
+                packageName = "PS5-Tools Remote"
+                targetFormats(TargetFormat.Msi)
+                vendor = "PS5-Tools"
+                description = "PS5-Tools Remote"
+                windows {
+                    iconFile = layout.buildDirectory.file("app-icon/icon.ico")
+                    menu = true
+                    shortcut = true
+                    perUserInstall = true
+                    dirChooser = true
+                    upgradeUuid = "6f0b8f39-3f0e-4c55-9a53-0f6a1c5d7e21"
+                }
+            }
         }
     }
 }
 
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(appFiles) }
+tasks.matching { it.name in listOf("createDistributable", "packageMsi") }.configureEach { dependsOn(windowsIcon) }

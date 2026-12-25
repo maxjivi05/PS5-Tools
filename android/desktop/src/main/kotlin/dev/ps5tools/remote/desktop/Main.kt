@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Image
 
 fun main(args: Array<String>) {
+    Host.prepare()
     val store = SettingsFile(SettingsFile.path(System::getenv))
     if (args.isNotEmpty()) exitProcess(runBlocking { CommandLine(store, ::println, ::readlnOrNull).run(args.toList()) })
     if (GraphicsEnvironment.isHeadless()) exitProcess(runBlocking { CommandLine(store, ::println, ::readlnOrNull).run(listOf(CommandLine.HELP)) })
