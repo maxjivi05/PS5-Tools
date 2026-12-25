@@ -190,7 +190,7 @@ def main():
         check(g["min"] == 14.00 and g["max"] == 14.10 and g["experimental"] is True, "14.x method is experimental and 14.00-14.10 only %s" % g)
         for fw in (3.00, 9.05, 13.00, 13.60, 14.00, 14.10, 14.20, 14.22, 14.23, 14.40, 14.42):
             fits = sorted(m["id"] for m in conf["methods"] if m["min"] <= fw <= m["max"])
-            want = ["relapse"] if fw <= 13.60 else (["galberik"] if fw < 14.10 else (["galberik", "tlg"] if fw == 14.10 else (["elnino"] if fw <= 14.40 else [])))
+            want = ["relapse"] if fw <= 13.60 else (["galberik"] if fw < 14.10 else (["galberik", "tlg"] if fw == 14.10 else (["elnino"] if fw <= 14.42 else [])))
             check(fits == want, "firmware %.2f is offered %s" % (fw, fits))
         m14 = "/app/%s/m14/" % VERSION
         t = meth["tlg"]
@@ -230,7 +230,7 @@ def main():
         check(not [x for x in got14 if "/tlg/" in x] and not [x for x in got13 if "/tlg/" in x], "only 14.10 consoles cache the TLG chain")
         check(o14 == [m14 + "src/firmware/offsets/14.00.js"], "14.00 caches only its offsets %s" % o14)
         check(meth["elnino"]["experimental"] is True, "ElNino is marked experimental")
-        for fw in ("14.20", "14.22", "14.23", "14.40"):
+        for fw in ("14.20", "14.22", "14.23", "14.40", "14.42"):
             got, o = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/%s) AppleWebKit/605.1.15" % fw)
             check(o == [elnino + "src/firmware/offsets/%s.js" % fw], "%s caches only its offsets %s" % (fw, o))
             check(not [x for x in got if "/m14/" in x or "/tlg/" in x], "%s does not cache the older 14.x chains" % fw)

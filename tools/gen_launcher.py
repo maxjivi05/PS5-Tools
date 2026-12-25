@@ -46,7 +46,7 @@ GALBERIK_REWRITES = {
     "src/poc/payload.probe757.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
     "src/poc/payload.probe1410.js": [(r"probe757_payload\.elf\?t=' \+ Date\.now\(\)", "probe757_payload.elf'", 1)],
 }
-ELNINO_FIRMWARES = ("14.20", "14.22", "14.23", "14.40")
+ELNINO_FIRMWARES = ("14.20", "14.22", "14.23", "14.40", "14.42")
 ELNINO_FILES = (
     "LICENSE", "styles.css", "elfldr.elf",
     "src/main.js", "src/core.js", "src/userland.js", "src/firmware/supported.js", "src/firmware/impl.js",
@@ -73,7 +73,7 @@ METHODS = [
     {"id": "relapse", "name": "Relapse", "min": 3.00, "max": 13.60, "payload": "payloads/relapse.js"},
     {"id": "galberik", "name": "Galberik", "min": 14.00, "max": 14.10, "experimental": True, "page": "m14/index.html"},
     {"id": "tlg", "name": "TLG", "min": 14.10, "max": 14.10, "experimental": True, "page": "tlg/index.html"},
-    {"id": "elnino", "name": "ElNino", "min": 14.20, "max": 14.40, "experimental": True, "page": "elnino/index.html"},
+    {"id": "elnino", "name": "ElNino", "min": 14.20, "max": 14.42, "experimental": True, "page": "elnino/index.html"},
 ]
 
 
