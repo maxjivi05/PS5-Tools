@@ -3560,7 +3560,7 @@ static int elfldr_connect(void)
     return fd;
 }
 
-static int send_elf(const char *path, job *j, char *err, size_t cap)
+static int send_bytes(const char *path, job *j, char *err, size_t cap)
 {
     int in = fs_open_regular(path, O_RDONLY, 0);
     struct stat ist;
@@ -3616,6 +3616,17 @@ static int send_elf(const char *path, job *j, char *err, size_t cap)
     }
     if (rc != 0)
         str_copy(err, cap, j && job_cancelled(j) ? "error.cancelled" : "error.send_failed");
+    return rc;
+}
+
+static int send_elf(const char *path, job *j, char *err, size_t cap)
+{
+    size_t n = strlen(path);
+    char step[112];
+    snprintf(step, sizeof(step), "start %s", n > 100 ? path + n - 100 : path);
+    plat_boot_mark(step);
+    int rc = send_bytes(path, j, err, cap);
+    plat_boot_mark(rc == 0 ? "started" : "start failed");
     return rc;
 }
 

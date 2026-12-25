@@ -90,6 +90,7 @@ const Files = (() => {
         const dest = join(parent(path), e.name.replace(ARCHIVE, "").replace(/\.tar$/i, ""));
         return job("/api/fs/extract", { path, to: dest }, "files.extracted").then(refresh);
       } },
+      { key: "transfer.install", icon: "download", variant: "primary", when: () => !e.dir && /\.f?pkg$/i.test(e.name), action: () => Transfer.install([path]) },
       { key: "files.send", icon: "play", when: c => LOADABLE.test(e.name) && c.elfldr, action: () => Flows.sendGuarded("/api/fs/sendelf", { path }, e.name, "files.sent") },
       { key: "lossless.import_file", icon: "frames", when: () => !e.dir && Lossless.accepts(e.name), action: () => Lossless.importPath(path) },
       { key: "files.copy", icon: "copy", action: () => { state.clip = { mode: "copy", paths: [path] }; UI.toast(t("files.copied", { n: 1 }), "info"); refresh(); } },
@@ -151,41 +152,10 @@ const Files = (() => {
     }
   }
 
-  function transfer(title) {
-    const el = UI.el;
-    const bar = UI.progress(0);
-    const label = el("p", { class: "muted" });
-    const left = el("span");
-    const right = el("span");
-    const started = Date.now();
-    let open = true;
-    let cancel = null;
-    const cancelled = new Promise(resolve => { cancel = resolve; });
-    const dlg = UI.dialog({ title, body: [label, bar, el("div", { class: "upload-stats" }, [left, right])],
-      actions: [{ key: "common.cancel", value: null, icon: "x" }] }).then(() => {
-      if (open) cancel();
-      open = false;
-    });
-    const tick = (bytes, total) => {
-      bar.set(bytes / total * 100);
-      const secs = Math.max(0.5, (Date.now() - started) / 1000);
-      left.textContent = t("files.progress_of", { done: UI.bytes(bytes), total: UI.bytes(total) });
-      right.textContent = t("files.speed", { speed: UI.bytes(bytes / secs) });
-    };
-    const close = () => {
-      if (open) {
-        open = false;
-        UI.closeTopDialog();
-      }
-      return dlg;
-    };
-    return { label, tick, close, cancelled };
-  }
-
   async function uploadFiles(items, refresh) {
     const list = items.map(x => (x instanceof File ? { file: x, rel: x.webkitRelativePath || x.name } : x));
     const total = list.reduce((n, x) => n + x.file.size, 0) || 1;
-    const box = transfer(t("files.uploading"));
+    const box = Transfer.open(t("files.uploading"), { from: "upload", to: "folder" });
     let cancelled = false;
     let current = null;
     box.cancelled.then(() => {
@@ -473,7 +443,7 @@ const Files = (() => {
     return null;
   }
 
-  return { render, back, transfer, dropzone };
+  return { render, back, dropzone };
 })();
 
 App.register({

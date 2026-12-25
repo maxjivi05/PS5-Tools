@@ -10,6 +10,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Settings(val consoles: List<SavedConsole> = emptyList(), val onboarded: Boolean = false)
+data class Settings(
+    val consoles: List<SavedConsole> = emptyList(),
+    val onboarded: Boolean = false,
+    val gameFolders: List<String> = emptyList(),
+    val computerId: String = "",
+)
 
 class SettingsFile(private val file: Path) : ConsoleStore {
     private val lock = Mutex()
@@ -28,6 +34,15 @@ class SettingsFile(private val file: Path) : ConsoleStore {
 
     override val consoles: Flow<List<SavedConsole>> = state.map { it.consoles }
     override val onboarded: Flow<Boolean> = state.map { it.onboarded }
+
+    val gameFolders: Flow<List<String>> = state.map { it.gameFolders }
+
+    suspend fun updateGameFolders(change: (List<String>) -> List<String>) = update { it.copy(gameFolders = change(it.gameFolders).distinct()) }
+
+    suspend fun computerId(): String {
+        if (state.value.computerId.isEmpty()) update { if (it.computerId.isEmpty()) it.copy(computerId = UUID.randomUUID().toString()) else it }
+        return state.value.computerId
+    }
 
     override suspend fun setOnboarded() = update { it.copy(onboarded = true) }
 

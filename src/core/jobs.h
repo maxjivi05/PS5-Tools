@@ -3,10 +3,11 @@
 
 #include "util.h"
 
-#define JOB_LANES 3
+#define JOB_LANES 4
 #define LANE_CLOUD 0
 #define LANE_LOCAL 1
 #define LANE_LINK 2
+#define LANE_MOVE 3
 
 typedef struct job job;
 
@@ -21,6 +22,7 @@ int jobs_active(const char *type);
 void jobs_to_json(sbuf *out, int only_id);
 
 void job_progress(job *j, int pct, const char *msg_key, const char *detail);
+void job_transfer(job *j, int64_t done, int64_t total, int64_t rate);
 int job_cancelled(const job *j);
 volatile int *job_cancel_flag(job *j);
 int job_id(const job *j);

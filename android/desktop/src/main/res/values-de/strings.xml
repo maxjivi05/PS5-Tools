@@ -13,4 +13,23 @@
     <string name="cli_not_paired">Kopple zuerst die Konsole.</string>
     <string name="cli_bad_keys">Die Schlüsseldatei kann nicht gelesen werden.</string>
     <string name="cli_unknown">Diese Option geht nicht: %1$s</string>
+    <string name="game_folders">Spieleordner</string>
+    <string name="game_folders_intro">Wähle auf diesem Computer einen Ordner für deine Spiele. Dann verschiebst du Spiele auf der Spiele-Seite deiner Konsole dorthin und zurück, solange diese App geöffnet ist.</string>
+    <string name="game_folders_add">Ordner hinzufügen</string>
+    <string name="game_folders_remove">Ordner aus der Liste entfernen</string>
+    <string name="game_folders_info">Spiele: %1$d · Frei: %2$s</string>
+    <string name="game_folders_missing">Dieser Ordner ist nicht erreichbar</string>
+    <string name="game_folders_open">Spiele öffnen</string>
+    <string name="game_folders_ready">Verbunden</string>
+    <string name="game_folders_offline">Nicht erreichbar. Schalte die Konsole ein und starte PS5-Tools.</string>
+    <string name="game_folders_outdated">Aktualisiere PS5-Tools auf der Konsole</string>
+    <string name="game_folders_locked">Diese Konsole verlangt ihr PS5-Tools-Passwort</string>
+    <string name="game_folders_user">Benutzername</string>
+    <string name="game_folders_password">Passwort</string>
+    <string name="game_folders_sign_in">Anmelden</string>
+    <string name="game_move_to_pc">%1$s wird auf diesen Computer kopiert</string>
+    <string name="game_move_to_console">%1$s wird an die Konsole gesendet</string>
+    <string name="game_move_checking">%1$s wird geprüft</string>
+    <string name="game_move_size">%1$s von %2$s</string>
+    <string name="game_move_speed">%1$s/s</string>
 </resources>

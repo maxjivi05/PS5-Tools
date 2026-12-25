@@ -1,7 +1,11 @@
 #include "sha256.h"
 #include "util.h"
 
+#include <cpuid.h>
 #include <fcntl.h>
+#include <immintrin.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -18,7 +22,7 @@ static const uint32_t K[64] = {
 
 #define ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
-static void block(sha256_ctx *c, const uint8_t *p)
+static void block_plain(sha256_ctx *c, const uint8_t *p)
 {
     uint32_t w[64];
     for (int i = 0; i < 16; i++)
@@ -56,6 +60,55 @@ static void block(sha256_ctx *c, const uint8_t *p)
     c->h[7] += h;
 }
 
+__attribute__((target("sha,sse4.1,ssse3"))) static void blocks_fast(sha256_ctx *c, const uint8_t *p, size_t n)
+{
+    const __m128i swap = _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
+    __m128i t = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)&c->h[0]), 0xb1);
+    __m128i s1 = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)&c->h[4]), 0x1b);
+    __m128i s0 = _mm_alignr_epi8(t, s1, 8);
+    s1 = _mm_blend_epi16(s1, t, 0xf0);
+    for (; n; n--, p += 64) {
+        __m128i a = s0, b = s1, w[4];
+        for (int i = 0; i < 4; i++)
+            w[i] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(p + i * 16)), swap);
+        for (int i = 0; i < 16; i++) {
+            if (i >= 4) {
+                __m128i x = _mm_add_epi32(_mm_sha256msg1_epu32(w[i & 3], w[(i + 1) & 3]), _mm_alignr_epi8(w[(i + 3) & 3], w[(i + 2) & 3], 4));
+                w[i & 3] = _mm_sha256msg2_epu32(x, w[(i + 3) & 3]);
+            }
+            __m128i k = _mm_add_epi32(w[i & 3], _mm_loadu_si128((const __m128i *)&K[i * 4]));
+            s1 = _mm_sha256rnds2_epu32(s1, s0, k);
+            s0 = _mm_sha256rnds2_epu32(s0, s1, _mm_shuffle_epi32(k, 0x0e));
+        }
+        s0 = _mm_add_epi32(s0, a);
+        s1 = _mm_add_epi32(s1, b);
+    }
+    t = _mm_shuffle_epi32(s0, 0x1b);
+    s1 = _mm_shuffle_epi32(s1, 0xb1);
+    _mm_storeu_si128((__m128i *)&c->h[0], _mm_blend_epi16(t, s1, 0xf0));
+    _mm_storeu_si128((__m128i *)&c->h[4], _mm_alignr_epi8(s1, t, 8));
+}
+
+static pthread_once_t g_fast_once = PTHREAD_ONCE_INIT;
+static int g_fast;
+
+static void find_fast(void)
+{
+    unsigned a, b, c, d;
+    g_fast = __get_cpuid_count(7, 0, &a, &b, &c, &d) && (b >> 29 & 1) && __get_cpuid(1, &a, &b, &c, &d) && (c >> 19 & 1);
+}
+
+static void blocks(sha256_ctx *c, const uint8_t *p, size_t n)
+{
+    pthread_once(&g_fast_once, find_fast);
+    if (g_fast) {
+        blocks_fast(c, p, n);
+        return;
+    }
+    for (; n; n--, p += 64)
+        block_plain(c, p);
+}
+
 void sha256_init(sha256_ctx *c)
 {
     static const uint32_t iv[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
@@ -70,6 +123,13 @@ void sha256_update(sha256_ctx *c, const void *data, size_t len)
     const uint8_t *p = data;
     c->bits += (uint64_t)len * 8;
     while (len > 0) {
+        if (c->n == 0 && len >= 64) {
+            size_t n = len / 64;
+            blocks(c, p, n);
+            p += n * 64;
+            len -= n * 64;
+            continue;
+        }
         size_t take = 64 - c->n;
         if (take > len)
             take = len;
@@ -78,7 +138,7 @@ void sha256_update(sha256_ctx *c, const void *data, size_t len)
         p += take;
         len -= take;
         if (c->n == 64) {
-            block(c, c->buf);
+            blocks(c, c->buf, 1);
             c->n = 0;
         }
     }
@@ -111,10 +171,12 @@ int sha256_file_hex(const char *path, char out[65])
         return -1;
     sha256_ctx c;
     sha256_init(&c);
-    uint8_t buf[65536];
-    ssize_t r;
-    while ((r = read(fd, buf, sizeof(buf))) > 0)
+    size_t cap = 1024 * 1024;
+    uint8_t *buf = malloc(cap);
+    ssize_t r = -1;
+    while (buf && (r = read(fd, buf, cap)) > 0)
         sha256_update(&c, buf, (size_t)r);
+    free(buf);
     close(fd);
     if (r < 0)
         return -1;

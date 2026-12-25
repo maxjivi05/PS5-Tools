@@ -677,3 +677,23 @@ select.input { appearance: auto; }
 .ok-line .icon { width: 20px; height: 20px; }
 .small { font-size: 0.85em; }
 .err { color: var(--err); }
+.transfer-scene { display: flex; align-items: center; gap: 14px; padding: 6px 4px 16px; }
+.transfer-end { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 64px; height: 64px; border-radius: 16px; background: var(--surface-3); color: var(--signal); }
+.transfer-end .icon { width: 28px; height: 28px; }
+.transfer-end img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.transfer-path { position: relative; flex: 1; height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.transfer-path i { position: absolute; top: 0; left: 0; width: 18%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--signal)); animation: packet 1.6s linear infinite; }
+.transfer-path i:nth-child(2) { animation-delay: -0.4s; }
+.transfer-path i:nth-child(3) { animation-delay: -0.8s; }
+.transfer-path i:nth-child(4) { animation-delay: -1.2s; }
+.transfer-scene.idle .transfer-path i { animation-play-state: paused; opacity: 0.3; }
+.transfer-scene.arrived .transfer-path { background: var(--ok); }
+.transfer-scene.arrived .transfer-path i { opacity: 0; }
+.transfer-scene.arrived .transfer-end:last-child { animation: arrive 0.6s var(--ease); box-shadow: 0 0 0 3px var(--ok); }
+.transfer-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+.transfer-label { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.transfer-pct { font-size: 1.7em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.transfer .upload-stats { font-variant-numeric: tabular-nums; }
+@keyframes packet { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
+@keyframes arrive { 0% { transform: scale(1); } 45% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .transfer-path i { animation: none; opacity: 0.3; } .transfer-scene.arrived .transfer-end:last-child { animation: none; } }

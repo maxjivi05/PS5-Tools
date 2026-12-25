@@ -26,6 +26,20 @@ typedef struct {
     char name[64];
 } plat_user;
 
+typedef struct {
+    char url[256];
+    char name[128];
+    char content_id[48];
+} plat_pkg;
+
+typedef struct {
+    char state[16];
+    int64_t done;
+    int64_t total;
+    int promote;
+    int error;
+} plat_pkg_state;
+
 int plat_init(void);
 void plat_boot_mark(const char *step);
 const char *plat_name(void);
@@ -45,6 +59,8 @@ int plat_browser_reopen(const char *url);
 int plat_launcher_port(void);
 int64_t plat_wall_clock(void);
 int plat_uninstall_app(const char *title_id);
+int plat_pkg_install(plat_pkg *pkg);
+int plat_pkg_status(const char *content_id, plat_pkg_state *out);
 int plat_tile_register(const char *title_id);
 int plat_tile_unregister(const char *title_id);
 int plat_tile_install(void);

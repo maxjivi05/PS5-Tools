@@ -39,6 +39,54 @@ int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppUnInstall(const char *);
 int sceAppInstUtilAppInstallAll(void *);
 
+typedef struct {
+    const char *uri;
+    const char *ex_uri;
+    const char *scenario_id;
+    const char *content_id;
+    const char *content_name;
+    const char *icon_url;
+    uint64_t zero[8];
+} pkg_meta;
+
+typedef struct {
+    char content_id[0x30];
+    int content_type;
+    int content_platform;
+} pkg_info;
+
+typedef struct {
+    char languages[30][8];
+    char scenario_ids[64][3];
+    char content_ids[64][0x30];
+    unsigned char rest[6480];
+} pkg_playgo;
+
+typedef struct {
+    char status[16];
+    char src_type[8];
+    uint32_t remain_time;
+    uint64_t downloaded_size;
+    uint64_t initial_chunk_size;
+    uint64_t total_size;
+    uint32_t promote_progress;
+    struct {
+        int code;
+        int version;
+        char description[512];
+        char type[9];
+    } error;
+    int local_copy_percent;
+    uint8_t is_copy_only;
+    uint8_t room[256];
+} pkg_status;
+
+_Static_assert(sizeof(pkg_meta) == 0x70, "pkg_meta");
+_Static_assert(offsetof(pkg_status, downloaded_size) == 32, "pkg_status");
+
+int sceAppInstUtilInstallByPackage(pkg_meta *, pkg_info *, pkg_playgo *);
+int sceAppInstUtilGetInstallStatus(const char *, pkg_status *);
+
 static pthread_mutex_t g_kernel_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void plat_kernel_lock(void)
@@ -86,6 +134,8 @@ static int install_title_dir(const char *title, const char *dir)
     return fn ? fn(title, dir, NULL) : sceAppInstUtilAppInstallAll(NULL);
 }
 
+#define SHELLCORE_AUTHID 0x3800000000000010ull
+
 #define APPINST_IDLE 0
 #define APPINST_PENDING 1
 #define APPINST_READY 2
@@ -104,7 +154,12 @@ static pthread_mutex_t g_sony_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_uninst_busy;
 static int g_uninst_rc;
 static char g_uninst_title[16];
-static int g_uninst_install;
+static int g_uninst_op;
+static plat_pkg g_uninst_pkg;
+
+#define APPINST_REMOVE 0
+#define APPINST_TITLE_DIR 1
+#define APPINST_PACKAGE 2
 
 #define BOOT_LOG "/data/ps5-tools-boot.log"
 #define BOOT_LOG_MAX 65536
@@ -314,10 +369,46 @@ static int appinst_ready(void)
     return rc;
 }
 
+static int install_package(plat_pkg *p)
+{
+    static pkg_meta meta;
+    static pkg_info info;
+    static pkg_playgo playgo;
+    memset(&meta, 0, sizeof(meta));
+    memset(&info, 0, sizeof(info));
+    memset(&playgo, 0, sizeof(playgo));
+    meta.uri = p->url;
+    meta.ex_uri = "";
+    meta.scenario_id = "";
+    meta.content_id = "";
+    meta.content_name = p->name;
+    meta.icon_url = "";
+    int swap = plat_firmware() < 0x1100;
+    uint64_t saved = 0;
+    plat_kernel_lock();
+    if (swap) {
+        saved = kernel_get_ucred_authid(-1);
+        swap = saved && kernel_set_ucred_authid(-1, SHELLCORE_AUTHID) == 0;
+    }
+    plat_kernel_unlock();
+    int rc = sceAppInstUtilInstallByPackage(&meta, &info, &playgo);
+    if (swap) {
+        plat_kernel_lock();
+        kernel_set_ucred_authid(-1, saved);
+        plat_kernel_unlock();
+    }
+    info.content_id[sizeof(info.content_id) - 1] = 0;
+    if (strlen(info.content_id) == 36)
+        str_copy(p->content_id, sizeof(p->content_id), info.content_id);
+    return rc;
+}
+
 static void *uninst_main(void *arg)
 {
     (void)arg;
-    int rc = g_uninst_install ? install_title_dir(g_uninst_title, "/user/app/") : sceAppInstUtilAppUnInstall(g_uninst_title);
+    int rc = g_uninst_op == APPINST_PACKAGE     ? install_package(&g_uninst_pkg)
+             : g_uninst_op == APPINST_TITLE_DIR ? install_title_dir(g_uninst_title, "/user/app/")
+                                                : sceAppInstUtilAppUnInstall(g_uninst_title);
     sleep_ms(APPINST_PAUSE_MS);
     pthread_mutex_lock(&g_appinst_lock);
     g_uninst_rc = rc;
@@ -327,7 +418,7 @@ static void *uninst_main(void *arg)
     return NULL;
 }
 
-static int appinst_call(const char *title_id, int install)
+static int appinst_call(const char *title_id, int op, plat_pkg *pkg)
 {
     pthread_mutex_lock(&g_sony_lock);
     pthread_mutex_lock(&g_appinst_lock);
@@ -344,7 +435,9 @@ static int appinst_call(const char *title_id, int install)
     }
     pthread_mutex_lock(&g_appinst_lock);
     str_copy(g_uninst_title, sizeof(g_uninst_title), title_id);
-    g_uninst_install = install;
+    g_uninst_op = op;
+    if (pkg)
+        g_uninst_pkg = *pkg;
     g_uninst_busy = 1;
     if (thread_spawn(NULL, PS5T_STACK_SMALL, uninst_main, NULL) != 0) {
         g_uninst_busy = 0;
@@ -360,6 +453,8 @@ static int appinst_call(const char *title_id, int install)
         cond_wait_ms(&g_appinst_cond, &g_appinst_lock, left);
     }
     rc = g_uninst_busy ? PLAT_ERR_CALL_TIMEOUT : g_uninst_rc;
+    if (pkg && !g_uninst_busy)
+        *pkg = g_uninst_pkg;
     pthread_mutex_unlock(&g_appinst_lock);
     pthread_mutex_unlock(&g_sony_lock);
     return rc;
@@ -367,21 +462,51 @@ static int appinst_call(const char *title_id, int install)
 
 int plat_uninstall_app(const char *title_id)
 {
-    return appinst_call(title_id, 0);
+    return appinst_call(title_id, APPINST_REMOVE, NULL);
+}
+
+int plat_pkg_install(plat_pkg *pkg)
+{
+    return appinst_call("", APPINST_PACKAGE, pkg);
+}
+
+int plat_pkg_status(const char *content_id, plat_pkg_state *out)
+{
+    memset(out, 0, sizeof(*out));
+    pthread_mutex_lock(&g_sony_lock);
+    pthread_mutex_lock(&g_appinst_lock);
+    int busy = g_uninst_busy;
+    pthread_mutex_unlock(&g_appinst_lock);
+    int rc = busy ? PLAT_ERR_BUSY : appinst_ready();
+    pkg_status *st = rc == 0 ? calloc(1, sizeof(*st)) : NULL;
+    if (st) {
+        rc = sceAppInstUtilGetInstallStatus(content_id, st);
+        st->status[sizeof(st->status) - 1] = 0;
+        str_copy(out->state, sizeof(out->state), st->status);
+        out->done = (int64_t)st->downloaded_size;
+        out->total = (int64_t)st->total_size;
+        out->promote = (int)st->promote_progress;
+        out->error = st->error.code;
+        free(st);
+    } else if (rc == 0) {
+        rc = -1;
+    }
+    pthread_mutex_unlock(&g_sony_lock);
+    return rc;
 }
 
 int plat_tile_register(const char *title_id)
 {
     if (!is_title_id(title_id))
         return -1;
-    return appinst_call(title_id, 1);
+    return appinst_call(title_id, APPINST_TITLE_DIR, NULL);
 }
 
 int plat_tile_unregister(const char *title_id)
 {
     if (!is_title_id(title_id))
         return -1;
-    return appinst_call(title_id, 0);
+    return appinst_call(title_id, APPINST_REMOVE, NULL);
 }
 
 int64_t plat_boot_time(void)

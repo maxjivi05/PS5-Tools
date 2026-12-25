@@ -1038,15 +1038,10 @@ int saves_restore(const plat_user *u, const char *title, const char *archive, in
     return 0;
 }
 
-int titles_name_at(const char *path, char *out, size_t cap)
+int titles_name_from(const char *text, size_t len, char *out, size_t cap)
 {
-    char *text = NULL;
-    size_t len = 0;
-    if (fs_read_all(path, &text, &len, 4 << 20) != 0)
-        return -1;
     int rc = -1;
     jval *o = json_parse(text, len);
-    free(text);
     jval *lp = json_get(o, "localizedParameters");
     if (lp) {
         const char *def = json_str(lp, "defaultLanguage", "en-US");
@@ -1060,6 +1055,17 @@ int titles_name_at(const char *path, char *out, size_t cap)
         }
     }
     json_free(o);
+    return rc;
+}
+
+int titles_name_at(const char *path, char *out, size_t cap)
+{
+    char *text = NULL;
+    size_t len = 0;
+    if (fs_read_all(path, &text, &len, 4 << 20) != 0)
+        return -1;
+    int rc = titles_name_from(text, len, out, cap);
+    free(text);
     return rc;
 }
 

@@ -16,7 +16,9 @@
 #include "features/github.h"
 #include "features/guard.h"
 #include "features/ingame.h"
+#include "features/moves.h"
 #include "features/payloads.h"
+#include "features/pkg.h"
 #include "features/savedata.h"
 #include "features/setup.h"
 #include "features/tile.h"
@@ -1162,6 +1164,18 @@ static const http_route g_routes[] = {
     {"POST", "/api/guard", h_guard_action},
     {"POST", "/api/games/scan", h_games_scan},
     {"POST", "/api/games/uninstall", h_games_uninstall},
+    {"POST", "/api/pkg/open", h_pkg_open},
+    {"GET", "/api/pkg/info", h_pkg_info},
+    {"GET", "/api/pkg/icon", h_pkg_icon},
+    {"GET", "/api/pkg/want", h_pkg_want},
+    {"POST", "/api/pkg/install", h_pkg_install},
+    {"POST", "/api/pkg/close", h_pkg_close},
+    {"POST", "/api/pc/hello", h_pc_hello},
+    {"GET", "/api/pc/poll", h_pc_poll},
+    {"POST", "/api/pc/report", h_pc_report},
+    {"GET", "/api/pc/list", h_pc_list},
+    {"POST", "/api/games/store", h_move_store},
+    {"POST", "/api/games/fetch", h_move_fetch},
     {"GET", "/api/framegen", h_framegen},
     {"POST", "/api/framegen/start", h_framegen_start},
     {"POST", "/api/framegen/stop", h_framegen_stop},
@@ -1233,6 +1247,9 @@ static const http_route g_streams[] = {
     {"PUT", "/api/fs/upload", h_fs_upload},
     {"POST", "/api/fs/upload", h_fs_upload},
     {"PUT", "/api/lossless", h_lossless_put},
+    {"PUT", "/api/pkg/give", h_pkg_give},
+    {"GET", PKG_FILE_PREFIX, h_pkg_file},
+    {"HEAD", PKG_FILE_PREFIX, h_pkg_file},
 };
 
 const http_route *api_streams(int *n)
@@ -1252,7 +1269,7 @@ int api_guard(http_ctx *c)
 {
     for (int i = 0; i < 600 && !__atomic_load_n(&g_api_ready, __ATOMIC_ACQUIRE); i++)
         sleep_ms(50);
-    if (strcmp(c->path, "/api/auth") == 0 || strcmp(c->path, "/api/auth/login") == 0 || strcmp(c->path, "/api/discover") == 0)
+    if (strcmp(c->path, "/api/auth") == 0 || strcmp(c->path, "/api/auth/login") == 0 || strcmp(c->path, "/api/discover") == 0 || strncmp(c->path, PKG_FILE_PREFIX, strlen(PKG_FILE_PREFIX)) == 0)
         return 0;
     ps5t_config cfg;
     config_get(&cfg);

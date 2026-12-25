@@ -13,4 +13,23 @@
     <string name="cli_not_paired">Primero vincula la consola.</string>
     <string name="cli_bad_keys">No se puede leer el archivo de claves.</string>
     <string name="cli_unknown">No se puede usar esta opción: %1$s</string>
+    <string name="game_folders">Carpetas de juegos</string>
+    <string name="game_folders_intro">Elige una carpeta de este ordenador para tus juegos. Después muévelos a ella y de vuelta desde la página Juegos de tu consola, con esta app abierta.</string>
+    <string name="game_folders_add">Añadir carpeta</string>
+    <string name="game_folders_remove">Quitar la carpeta de la lista</string>
+    <string name="game_folders_info">Juegos: %1$d · Libre: %2$s</string>
+    <string name="game_folders_missing">No se puede acceder a esta carpeta</string>
+    <string name="game_folders_open">Abrir juegos</string>
+    <string name="game_folders_ready">Conectada</string>
+    <string name="game_folders_offline">Sin conexión. Enciende la consola e inicia PS5-Tools.</string>
+    <string name="game_folders_outdated">Actualiza PS5-Tools en la consola</string>
+    <string name="game_folders_locked">Esta consola pide su contraseña de PS5-Tools</string>
+    <string name="game_folders_user">Usuario</string>
+    <string name="game_folders_password">Contraseña</string>
+    <string name="game_folders_sign_in">Iniciar sesión</string>
+    <string name="game_move_to_pc">Copiando %1$s a este ordenador</string>
+    <string name="game_move_to_console">Enviando %1$s a la consola</string>
+    <string name="game_move_checking">Comprobando %1$s</string>
+    <string name="game_move_size">%1$s de %2$s</string>
+    <string name="game_move_speed">%1$s/s</string>
 </resources>

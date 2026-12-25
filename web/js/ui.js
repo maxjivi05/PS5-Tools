@@ -335,7 +335,7 @@ const UI = (() => {
           }
         }, { variant: a.variant, icon: a.icon }));
       const body = typeof opts.body === "function" ? opts.body(close) : opts.body;
-      const box = el("div", { class: "dialog" + (opts.wide ? " dialog-wide" : ""), role: "dialog", "aria-modal": "true", "aria-label": opts.title },
+      const box = el("div", { class: "dialog" + (opts.wide ? " dialog-wide" : "") + (opts.class ? " " + opts.class : ""), role: "dialog", "aria-modal": "true", "aria-label": opts.title },
         [el("h2", { class: "dialog-title", text: opts.title }), el("div", { class: "dialog-body" }, body), el("div", { class: "dialog-actions" }, actions)]);
       const wrap = el("div", { class: "dialog-backdrop" }, box);
       wrap.addEventListener("click", ev => {

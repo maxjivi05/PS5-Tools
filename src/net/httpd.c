@@ -584,6 +584,17 @@ int http_tunnel(http_ctx *c, int upstream)
     return 0;
 }
 
+static int is_write(const char *method)
+{
+    return strcmp(method, "GET") != 0 && strcmp(method, "HEAD") != 0;
+}
+
+static int stream_matches(const char *route, const char *path)
+{
+    size_t n = strlen(route);
+    return route[n - 1] == '/' ? strncmp(route, path, n) == 0 : strcmp(route, path) == 0;
+}
+
 static void *conn_thread(void *arg)
 {
     http_conn *hc = arg;
@@ -617,13 +628,13 @@ static void *conn_thread(void *arg)
     if (pr == 0 && site->any)
         stream = &any;
     for (int i = 0; pr == 0 && i < site->nstreams; i++)
-        if (strcmp(site->streams[i].method, c.method) == 0 && strcmp(site->streams[i].path, c.path) == 0)
+        if (strcmp(site->streams[i].method, c.method) == 0 && stream_matches(site->streams[i].path, c.path))
             stream = &site->streams[i];
     if (pr == 0 && (site->any || strncmp(c.path, "/api/", 5) == 0) && !host_allowed(c.host)) {
         http_error(&c, 403, "error.forbidden");
     } else if (pr == 0 && c.chunked) {
         http_error(&c, 411, "error.length_required");
-    } else if (stream && strcmp(c.method, "GET") != 0 && !c.has_length) {
+    } else if (stream && is_write(c.method) && !c.has_length) {
         http_error(&c, 411, "error.length_required");
     } else if (stream) {
         c.content_length = clen;
@@ -631,7 +642,7 @@ static void *conn_thread(void *arg)
         c.pre_len = have > body_off ? have - body_off : 0;
         if (c.pre_len > clen)
             c.pre_len = clen;
-        if (!site->any && strcmp(c.method, "GET") != 0 && !c.has_csrf_header)
+        if (!site->any && is_write(c.method) && !c.has_csrf_header)
             http_error(&c, 403, "error.forbidden");
         else if (!site->guard || site->guard(&c) == 0)
             stream->fn(&c);

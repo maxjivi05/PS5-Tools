@@ -18,7 +18,7 @@ const Lossless = (() => {
   async function send(file) {
     if (!file) return;
     if (file.size > MAX) throw { key: "lossless.too_large" };
-    const box = Files.transfer(t("lossless.importing"));
+    const box = Transfer.open(t("lossless.importing"), { from: "upload" });
     box.label.textContent = t("files.uploading_name", { name: file.name, size: UI.bytes(file.size) });
     const up = API.put("/api/lossless", file, p => box.tick(file.size * p / 100, file.size));
     box.cancelled.then(() => up.abort());
