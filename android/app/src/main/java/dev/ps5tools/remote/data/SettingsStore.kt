@@ -35,6 +35,8 @@ class SettingsStore(context: Context) : ConsoleStore {
 
     val appUpdates: Flow<Boolean> = data.map { it[APP_UPDATES] ?: true }.distinctUntilChanged()
 
+    val noticesOff: Flow<Set<NoticeKind>> = data.map { prefs -> NoticeKind.entries.filterTo(HashSet<NoticeKind>()) { prefs[noticeKey(it)] == false } }.distinctUntilChanged()
+
     val frameGenTarget: Flow<Int> = data.map { it[FRAME_GEN_TARGET] ?: 0 }.distinctUntilChanged()
 
     val pad: Flow<PadConfig> = data.map { decodePad(it[PAD]) }.distinctUntilChanged()
@@ -57,6 +59,10 @@ class SettingsStore(context: Context) : ConsoleStore {
 
     suspend fun setAppUpdates(on: Boolean) {
         write { it[APP_UPDATES] = on }
+    }
+
+    suspend fun setNotice(kind: NoticeKind, on: Boolean) {
+        write { it[noticeKey(kind)] = on }
     }
 
     suspend fun setFrameGenTarget(target: Int) {
@@ -112,5 +118,7 @@ class SettingsStore(context: Context) : ConsoleStore {
         val APP_UPDATES = booleanPreferencesKey("app_updates")
         val FRAME_GEN_TARGET = intPreferencesKey("frame_gen_target")
         const val MAX_PROBES = 128
+
+        fun noticeKey(kind: NoticeKind) = booleanPreferencesKey("notify_${kind.key}")
     }
 }

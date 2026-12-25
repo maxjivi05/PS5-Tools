@@ -6,6 +6,8 @@
 
 #define AUTOLOAD_MAX 8
 
+typedef enum { NOTE_TRANSFERS, NOTE_BACKUPS, NOTE_PAYLOADS, NOTE_REMOTE_PLAY, NOTE_SYSTEM, NOTE_KINDS } note_kind;
+
 typedef struct {
     char id[32];
     int delay_ms;
@@ -39,6 +41,8 @@ typedef struct {
     int remote_enabled;
     char remote_hostname[64];
     char remote_control_url[256];
+    int notify[NOTE_KINDS];
+    int debug_log;
     int autoload_count;
     autoload_item autoload[AUTOLOAD_MAX];
 } ps5t_config;

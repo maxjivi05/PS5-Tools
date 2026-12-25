@@ -8,6 +8,8 @@
 #include "features/pkg.h"
 #include "features/services.h"
 #include "features/smp.h"
+#include "features/debuglog.h"
+#include "features/notices.h"
 #include "features/backup.h"
 #include "features/live.h"
 #include "features/guard.h"
@@ -83,6 +85,7 @@ int main(int argc, char **argv)
     plat_boot_mark("log");
     config_load();
     auth_load();
+    debuglog_apply();
     plat_boot_mark("config");
     ps5t_config cfg;
     config_get(&cfg);
@@ -100,7 +103,7 @@ int main(int argc, char **argv)
     }
     if (bound != 0) {
         log_msg("http: port %d unavailable, another instance may be running", cfg.http_port);
-        i18n_notify("notify.already_running", NULL, 0);
+        i18n_notify(NOTE_SYSTEM, "notify.already_running", NULL, 0);
         return 1;
     }
     saves_recover();
@@ -140,10 +143,11 @@ int main(int argc, char **argv)
     char port[16];
     snprintf(port, sizeof(port), "%d", cfg.http_port);
     i18n_arg args[] = {{"port", port}};
-    i18n_notify("notify.started", args, 1);
+    i18n_notify(NOTE_SYSTEM, "notify.started", args, 1);
     log_msg("PS5-Tools listening on port %d (%s)", cfg.http_port, plat_name());
     for (unsigned tick = 0; !g_quit; tick++) {
         sleep_ms(500);
+        notices_tick();
         if (tick % 10 == 9)
             toolbox_retry();
         if (tick % 20 == 19)
@@ -165,8 +169,10 @@ int main(int argc, char **argv)
     payloads_stop();
     jobs_stop();
     https_term();
-    if (power == 2) {
+    if (power == 2)
         log_msg("rebooting");
+    debuglog_stop();
+    if (power == 2) {
         fflush(NULL);
         sync();
         plat_reboot();

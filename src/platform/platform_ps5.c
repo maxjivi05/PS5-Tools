@@ -208,6 +208,32 @@ int plat_user_name_lookup(uint32_t id, char *out, size_t cap)
     return 0;
 }
 
+int plat_klog_open(void)
+{
+    return open("/dev/klog", O_RDONLY | O_NONBLOCK);
+}
+
+void plat_boot_log_path(char *out, size_t cap)
+{
+    str_copy(out, cap, BOOT_LOG);
+}
+
+int plat_temperature(int *cpu, int *soc)
+{
+    static int (*cpu_fn)(int *);
+    static int (*soc_fn)(int, int *);
+    static int looked;
+    if (!looked) {
+        cpu_fn = (int (*)(int *))dyn_sym("libkernel_sys.sprx", NULL, "sceKernelGetCpuTemperature");
+        soc_fn = (int (*)(int, int *))dyn_sym("libkernel_sys.sprx", NULL, "sceKernelGetSocSensorTemperature");
+        looked = 1;
+    }
+    *cpu = *soc = 0;
+    int have = cpu_fn && cpu_fn(cpu) == 0;
+    have |= soc_fn && soc_fn(0, soc) == 0;
+    return have ? 0 : -1;
+}
+
 void plat_notify(const char *msg)
 {
     notify_request_t req;
@@ -649,6 +675,7 @@ typedef int (*rp_init_fn)(void *, size_t);
 typedef int (*rp_pin_fn)(uint32_t *);
 typedef int (*rp_confirm_fn)(uint32_t *, uint32_t *);
 typedef int (*rp_cancel_fn)(int);
+typedef int (*rp_status_fn)(int, int *);
 typedef int (*reg_get_int_fn)(uint32_t, int *);
 typedef int (*reg_set_int_fn)(uint32_t, int);
 typedef int (*reg_get_bin_fn)(uint32_t, void *, size_t);
@@ -658,6 +685,7 @@ static struct {
     rp_pin_fn pin;
     rp_confirm_fn confirm;
     rp_cancel_fn cancel;
+    rp_status_fn status;
     reg_get_int_fn get_int;
     reg_set_int_fn set_int;
     reg_get_bin_fn get_bin;
@@ -682,6 +710,7 @@ static void rp_resolve(void)
     g_rp.pin = (rp_pin_fn)dlsym(lib, "sceRemoteplayGeneratePinCode");
     g_rp.confirm = (rp_confirm_fn)dlsym(lib, "sceRemoteplayConfirmDeviceRegist");
     g_rp.cancel = (rp_cancel_fn)dlsym(lib, "sceRemoteplayNotifyPinCodeError");
+    g_rp.status = (rp_status_fn)dlsym(lib, "sceRemoteplayGetConnectionStatus");
     g_rp.get_int = (reg_get_int_fn)dlsym(RTLD_DEFAULT, "sceRegMgrGetInt");
     g_rp.set_int = (reg_set_int_fn)dlsym(RTLD_DEFAULT, "sceRegMgrSetInt");
     g_rp.get_bin = (reg_get_bin_fn)dlsym(RTLD_DEFAULT, "sceRegMgrGetBin");
@@ -726,6 +755,27 @@ static int rp_find_account(uint8_t account[8])
         if (rp_account_for(ids[i], account) == 0)
             return 0;
     return -1;
+}
+
+int plat_rp_connected(void)
+{
+    static int told, up;
+    pthread_once(&g_rp_once, rp_resolve);
+    if (!g_rp.init || !g_rp.status)
+        return -1;
+    int uid = -1, state = -1;
+    if (sceUserServiceGetForegroundUser(&uid) != 0)
+        return -1;
+    pthread_mutex_lock(&g_rp_lock);
+    uint32_t irc = up ? 0 : (uint32_t)g_rp.init(NULL, 0);
+    up = irc == 0 || irc == RP_ERR_ALREADY_INIT;
+    int rc = up ? g_rp.status(uid, &state) : (int)irc;
+    pthread_mutex_unlock(&g_rp_lock);
+    if (rc != 0 && !told) {
+        told = 1;
+        log_msg("remoteplay: connection state unavailable 0x%08x", (unsigned)rc);
+    }
+    return rc == 0 ? state > 0 : -1;
 }
 
 int plat_rp_pin(uint32_t *pin, uint8_t account[8], const char **err)

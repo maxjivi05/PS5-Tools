@@ -80,6 +80,10 @@ int plat_listen_ports(uint16_t *out, int max);
 #define PLAT_RP_ABORTED 4
 
 int plat_rp_pin(uint32_t *pin, uint8_t account[8], const char **err);
+int plat_rp_connected(void);
+int plat_klog_open(void);
+void plat_boot_log_path(char *out, size_t cap);
+int plat_temperature(int *cpu, int *soc);
 int plat_rp_confirm(uint32_t *status, uint32_t *code);
 
 #endif

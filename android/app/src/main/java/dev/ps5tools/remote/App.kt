@@ -5,13 +5,14 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import dev.ps5tools.remote.data.ActiveJobs
 import dev.ps5tools.remote.data.Addresses
 import dev.ps5tools.remote.data.AppUpdater
 import dev.ps5tools.remote.data.PeerScanner
 import dev.ps5tools.remote.data.LosslessFile
 import dev.ps5tools.remote.data.SettingsStore
-import dev.ps5tools.remote.orbit.DownloadNotifier
-import dev.ps5tools.remote.orbit.OrbitWatcher
+import dev.ps5tools.remote.notices.JobWatcher
+import dev.ps5tools.remote.notices.Notices
 import dev.ps5tools.remote.play.FrameGenTools
 import dev.ps5tools.remote.tailnet.NetworkWatch
 import dev.ps5tools.remote.tailnet.TailnetManager
@@ -37,8 +38,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 
-data class KeepAlive(val tunnel: Boolean, val downloads: Int, val downloadsConsole: String? = null) {
-    val service: Boolean get() = downloads > 0
+data class KeepAlive(val tunnel: Boolean = false, val jobs: ActiveJobs = ActiveJobs()) {
+    val service: Boolean get() = jobs.total > 0
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,7 +49,9 @@ class App : Application() {
         private set
     lateinit var tailnet: TailnetManager
         private set
-    lateinit var orbit: OrbitWatcher
+    lateinit var notices: Notices
+        private set
+    lateinit var jobs: JobWatcher
         private set
     lateinit var keepAlive: StateFlow<KeepAlive>
         private set
@@ -71,14 +74,15 @@ class App : Application() {
         store = SettingsStore(this)
         val hostname = Addresses.hostname(Build.MODEL ?: "")
         tailnet = TailnetManager(File(filesDir, "tailnet")) { hostname }
-        orbit = OrbitWatcher(scope, store, tailnet, DownloadNotifier(this), visible)
+        notices = Notices(this)
+        jobs = JobWatcher(scope, store, tailnet, notices, visible)
         val present = visible.transformLatest { shown ->
             if (!shown) delay(AWAY_GRACE_MS)
             emit(shown)
         }.distinctUntilChanged()
-        keepAlive = combine(_remote, present, orbit.active, orbit.activeConsole) { remote, here, downloads, console ->
-            KeepAlive(tunnel = remote == true && (here || downloads > 0), downloads = downloads, downloadsConsole = console)
-        }.stateIn(scope, SharingStarted.Eagerly, KeepAlive(tunnel = false, downloads = 0))
+        keepAlive = combine(_remote, present, jobs.active) { remote, here, active ->
+            KeepAlive(tunnel = remote == true && (here || active.total > 0), jobs = active)
+        }.stateIn(scope, SharingStarted.Eagerly, KeepAlive())
         network = NetworkWatch(this, tailnet)
         network.start()
         scope.launch {
@@ -87,7 +91,11 @@ class App : Application() {
             }
         }
         PeerScanner(scope, tailnet, store).start()
-        orbit.start()
+        jobs.start()
+        scope.launch {
+            combine(jobs.active, visible) { active, shown -> active.total > 0 && shown }.first { it }
+            askForNotifications()
+        }
         lossless = LosslessFile(File(filesDir, LOSSLESS_DIR), scope, FrameGenTools)
         updater = AppUpdater(File(cacheDir, UPDATES_DIR), BuildConfig.VERSION_NAME, store, scope).also { it.start() }
         scope.launch {

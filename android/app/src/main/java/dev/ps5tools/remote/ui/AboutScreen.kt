@@ -30,11 +30,21 @@ import dev.ps5tools.remote.R
 
 data class Credit(@StringRes val name: Int, @StringRes val author: Int?, @StringRes val licence: Int)
 
+data class AboutSwitch(@StringRes val label: Int, val on: Boolean, val onChange: (Boolean) -> Unit)
+
 data class CreditLine(val name: String, val detail: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(credits: List<Credit>, onBack: () -> Unit, checkUpdates: Boolean? = null, onCheckUpdates: (Boolean) -> Unit = {}, onLossless: (() -> Unit)? = null) {
+fun AboutScreen(
+    credits: List<Credit>,
+    onBack: () -> Unit,
+    checkUpdates: Boolean? = null,
+    onCheckUpdates: (Boolean) -> Unit = {},
+    onLossless: (() -> Unit)? = null,
+    notices: List<AboutSwitch> = emptyList(),
+    onAllowNotices: (() -> Unit)? = null,
+) {
     val lines = credits.map { credit ->
         val licence = stringResource(credit.licence)
         CreditLine(
@@ -66,11 +76,7 @@ fun AboutScreen(credits: List<Credit>, onBack: () -> Unit, checkUpdates: Boolean
             }
             if (checkUpdates != null) {
                 item(key = "updates") {
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.app_update_check)) },
-                        trailingContent = { Switch(checked = checkUpdates, onCheckedChange = null) },
-                        modifier = Modifier.animateItem().toggleable(value = checkUpdates, role = Role.Switch, onValueChange = onCheckUpdates),
-                    )
+                    SwitchRow(AboutSwitch(R.string.app_update_check, checkUpdates, onCheckUpdates), Modifier.animateItem())
                 }
             }
             if (onLossless != null) {
@@ -87,6 +93,18 @@ fun AboutScreen(credits: List<Credit>, onBack: () -> Unit, checkUpdates: Boolean
                     supportingContent = { Text(stringResource(R.string.app_licence_id)) },
                 )
             }
+            if (notices.isNotEmpty()) {
+                item(key = "notices") { SectionHeader(stringResource(R.string.notices)) }
+                if (onAllowNotices != null) {
+                    item(key = "notices-allow") {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.notices_allow)) },
+                            modifier = Modifier.animateItem().clickable(role = Role.Button, onClick = onAllowNotices),
+                        )
+                    }
+                }
+                items(notices, key = { "notice-${it.label}" }) { SwitchRow(it, Modifier.animateItem()) }
+            }
             item {
                 SectionHeader(stringResource(R.string.credits))
             }
@@ -98,4 +116,13 @@ fun AboutScreen(credits: List<Credit>, onBack: () -> Unit, checkUpdates: Boolean
             }
         }
     }
+}
+
+@Composable
+private fun SwitchRow(item: AboutSwitch, modifier: Modifier) {
+    ListItem(
+        headlineContent = { Text(stringResource(item.label)) },
+        trailingContent = { Switch(checked = item.on, onCheckedChange = null) },
+        modifier = modifier.toggleable(value = item.on, role = Role.Switch, onValueChange = item.onChange),
+    )
 }

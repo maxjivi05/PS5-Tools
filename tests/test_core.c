@@ -7,6 +7,7 @@
 #include "../src/net/https.h"
 #include "../src/net/dnsfb.h"
 #include "../src/features/awake.h"
+#include "../src/core/logscrub.h"
 #include "../src/features/bootlog.h"
 #include "../src/features/kraken.h"
 #include "../src/features/setup_rules.h"
@@ -652,6 +653,46 @@ static void test_dnsfb(void)
     CHECK(dns_public_a("127.0.0.1", ip, sizeof(ip)) != 0);
 }
 
+static int scrubs(const char *in, const char *want)
+{
+    static const char *const names[] = {"VoyagerOne", "Al"};
+    sbuf b;
+    sb_init(&b);
+    scrub_text(&b, in, strlen(in), names, 2);
+    int same = strcmp(b.p ? b.p : "", want) == 0;
+    if (!same)
+        fprintf(stderr, "scrub: %s -> %s\n", in, b.p ? b.p : "");
+    sb_free(&b);
+    return same;
+}
+
+static void test_logscrub(void)
+{
+    static const char *const kept[] = {
+        "2026-12-25T12:05:09Z tools ingame: PPSA09806 closed 1200 ms after",
+        "module at 0xffffffff82a40010 rsp 0000000801234560",
+        "http 192.168.50.95:8090, 10.0.0.4, 172.16.3.9 and 127.0.0.1",
+        "content UP4139-PPSA09806_00-PEPPAPIGWORLD000 ready",
+        "guard: the last boot ended after kstuff v1.05 (0123456789ab) was loaded",
+        "Al started std::vector and version 1.2.0", "exit code: 5 pid=77", ""};
+    for (size_t i = 0; i < sizeof(kept) / sizeof(kept[0]); i++)
+        CHECK(scrubs(kept[i], kept[i]));
+    CHECK(scrubs("mail some.one+x@example.co.uk now", "mail [email] now"));
+    CHECK(scrubs("peer 203.0.113.7:443 and 8.8.8.8.", "peer [ip]:443 and [ip]."));
+    CHECK(scrubs("v6 2001:db8:0:1:2:3:4:5 and fe80::1:2:3 up", "v6 [ip] and [ip] up"));
+    CHECK(scrubs("mac 00:1a:2B:3c:4d:5e, 00-1a-2b-3c-4d-5e", "mac [mac], [mac]"));
+    CHECK(scrubs("GET https://cdn.example.com/game.pkg?sig=abc&x=1 done", "GET https://cdn.example.com/game.pkg?[removed] done"));
+    CHECK(scrubs("what? yes", "what? yes"));
+    CHECK(scrubs("access_token=abc&x=1 \"refresh_token\": \"1//zz\", Authorization: Bearer qq", "access_token=[removed]&x=1 \"refresh_token\": \"[removed]\", Authorization: Bearer [removed]"));
+    CHECK(scrubs("key ya29a0AfH6SMBx1234567890abcdefghijkl end", "key [token] end"));
+    CHECK(scrubs("user VoyagerOne signed in, VoyagerOnes", "user [user] signed in, VoyagerOnes"));
+    CHECK(scrubs("account 4f1c2b3a99887766 found", "account [id] found"));
+    char big[600];
+    memset(big, 'a', sizeof(big) - 1);
+    big[sizeof(big) - 1] = 0;
+    CHECK(scrubs(big, big));
+}
+
 static void test_bootlog(void)
 {
     static const char up[] = "Thu, 10 Dec 2026 12:00:00 -0500 Boot up (build#1777439, MAIN_SOC)\n";
@@ -916,6 +957,7 @@ int main(void)
     test_threads();
     test_tar_modes(tmp);
     test_dnsfb();
+    test_logscrub();
     test_bootlog();
     test_setup_rules();
     test_setup_order();

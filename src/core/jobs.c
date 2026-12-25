@@ -6,10 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define JOB_SLOTS 32
-
-typedef enum { JS_FREE, JS_QUEUED, JS_RUNNING, JS_DONE, JS_FAILED, JS_CANCELLED } job_state;
-
 struct job {
     int id;
     job_state state;
@@ -263,6 +259,30 @@ int jobs_active(const char *type)
     }
     pthread_mutex_unlock(&g_lock);
     return id;
+}
+
+int jobs_view(job_view *out, int max)
+{
+    int n = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < JOB_SLOTS && n < max; i++) {
+        const job *j = &g_jobs[i];
+        if (j->state == JS_FREE)
+            continue;
+        job_view *v = &out[n++];
+        v->id = j->id;
+        v->state = j->state;
+        str_copy(v->type, sizeof(v->type), j->type);
+        str_copy(v->msg_key, sizeof(v->msg_key), j->msg_key);
+        str_copy(v->detail, sizeof(v->detail), j->detail);
+        str_copy(v->err_key, sizeof(v->err_key), j->err_key);
+        v->pct = j->pct;
+        v->done = j->done;
+        v->total = j->total;
+        v->rate = j->rate;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return n;
 }
 
 static const char *state_name(job_state s)

@@ -282,7 +282,7 @@ static int link_job(job *j, void *arg, sbuf *res, char *err, size_t cap)
 {
     if (oauth_device_run(j, &g_link, gh_begin, gh_poll, err, cap) != 0)
         return -1;
-    i18n_notify("notify.github_linked", NULL, 0);
+    i18n_notify(NOTE_SYSTEM, "notify.github_linked", NULL, 0);
     return 0;
 }
 

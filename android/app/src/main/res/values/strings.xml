@@ -110,10 +110,7 @@
     <string name="lic_bsd3" translatable="false">BSD-3-Clause</string>
     <string name="lic_gpl3" translatable="false">GPL-3.0</string>
     <string name="lic_monocypher" translatable="false">CC0-1.0 / BSD-2-Clause</string>
-    <string name="orbit_channel_progress">Orbit Store downloads</string>
-    <string name="orbit_channel_done">Finished Orbit Store downloads</string>
     <string name="orbit_progress">%1$s of %2$s</string>
-    <string name="orbit_progress_speed">%1$s of %2$s · %3$s/s</string>
     <string name="orbit_status_downloading">Downloading</string>
     <string name="orbit_status_verifying">Verifying</string>
     <string name="orbit_status_inspecting">Checking files</string>
@@ -123,7 +120,6 @@
     <string name="orbit_status_retrying">Retrying</string>
     <string name="orbit_done">Download complete</string>
     <string name="orbit_failed">Download failed</string>
-    <string name="orbit_failed_detail">Download failed: %1$s</string>
     <plurals name="orbit_active">
         <item quantity="one">%d download in progress</item>
         <item quantity="other">%d downloads in progress</item>
@@ -280,4 +276,61 @@
     <string name="jailbreak_no_tile">The PS5-Tools tile isn’t on the Media tab of the console.</string>
     <string name="jailbreak_no_page">The PS5-Tools tile didn’t show its Jailbreak button.</string>
     <string name="jailbreak_failed">The jailbreak didn’t finish. Restart the console and try again.</string>
+    <string name="notices">Notifications</string>
+    <string name="notices_allow">Allow notifications</string>
+    <string name="notices_downloads">Downloads</string>
+    <string name="notices_downloads_done">Finished downloads</string>
+    <string name="notices_transfers">Game transfers</string>
+    <string name="notices_transfers_done">Finished game transfers</string>
+    <string name="notices_saves">Save backups</string>
+    <string name="notices_saves_done">Finished save backups</string>
+    <string name="notices_play_connected">Remote Play connected</string>
+    <string name="notices_play_lost">Remote Play disconnected</string>
+    <string name="notices_play_home">Home network</string>
+    <string name="notices_play_away">Over Tailscale</string>
+    <string name="notices_play_video" translatable="false">%1$dp %2$d fps</string>
+    <string name="notices_pair">%1$s: %2$s</string>
+    <string name="notices_percent">%1$d%%</string>
+    <string name="notices_speed">%1$s/s</string>
+    <string name="notices_left_minutes">%1$d min left</string>
+    <string name="notices_left_hours">%1$d h left</string>
+    <string name="notices_left_both">%1$d h %2$d min left</string>
+    <string name="job_installing">Installing</string>
+    <string name="job_installed">Installed</string>
+    <string name="job_install_failed">Installation failed</string>
+    <string name="job_storing">Moving to PC</string>
+    <string name="job_stored">Moved to PC</string>
+    <string name="job_fetching">Moving to PS5</string>
+    <string name="job_fetched">Moved to PS5</string>
+    <string name="job_move_failed">Move failed</string>
+    <string name="job_copying">Copying</string>
+    <string name="job_copied">Copied</string>
+    <string name="job_copy_failed">Copy failed</string>
+    <string name="job_moving">Moving</string>
+    <string name="job_moved">Moved</string>
+    <string name="job_extracted">Extracted</string>
+    <string name="job_extract_failed">Extraction failed</string>
+    <string name="job_compressing">Compressing</string>
+    <string name="job_compressed">Compressed</string>
+    <string name="job_compress_failed">Compression failed</string>
+    <string name="job_backing_up">Backing up</string>
+    <string name="job_backed_up">Backed up</string>
+    <string name="job_backup_failed">Backup failed</string>
+    <string name="job_restoring">Restoring</string>
+    <string name="job_restored">Restored</string>
+    <string name="job_restore_failed">Restore failed</string>
+    <string name="reason_no_space">Not enough free space</string>
+    <string name="reason_device_gone">The other device stopped responding</string>
+    <string name="reason_exists">It already exists</string>
+    <string name="reason_firmware">It needs newer system software</string>
+    <string name="reason_needs_game">Install the game first</string>
+    <string name="reason_refused">The console refused this package</string>
+    <plurals name="transfers_active">
+        <item quantity="one">%d transfer in progress</item>
+        <item quantity="other">%d transfers in progress</item>
+    </plurals>
+    <plurals name="saves_active">
+        <item quantity="one">%d save backup in progress</item>
+        <item quantity="other">%d save backups in progress</item>
+    </plurals>
 </resources>

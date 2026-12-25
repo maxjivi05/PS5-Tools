@@ -12,18 +12,18 @@ class OrbitTest {
     @Test
     fun phasesFollowOrbitStatuses() {
         listOf("downloading", "verifying", "inspecting", "extracting", "waiting-extraction").forEach {
-            assertEquals(it, OrbitPhase.RUNNING, Orbit.phase(it))
+            assertEquals(it, JobPhase.RUNNING, Orbit.phase(it))
         }
-        assertEquals(OrbitPhase.WAITING, Orbit.phase("queued"))
-        assertEquals(OrbitPhase.WAITING, Orbit.phase("retrying"))
-        assertEquals(OrbitPhase.PAUSED, Orbit.phase("paused"))
-        assertEquals(OrbitPhase.DONE, Orbit.phase("complete"))
-        assertEquals(OrbitPhase.FAILED, Orbit.phase("error"))
-        assertEquals(OrbitPhase.CANCELLED, Orbit.phase("cancelled"))
-        assertEquals(OrbitPhase.PAUSED, Orbit.phase("something-new"))
-        assertFalse(OrbitPhase.PAUSED.keepsAlive)
-        assertTrue(OrbitPhase.WAITING.keepsAlive)
-        assertTrue(OrbitPhase.CANCELLED.finished)
+        assertEquals(JobPhase.WAITING, Orbit.phase("queued"))
+        assertEquals(JobPhase.WAITING, Orbit.phase("retrying"))
+        assertEquals(JobPhase.PAUSED, Orbit.phase("paused"))
+        assertEquals(JobPhase.DONE, Orbit.phase("complete"))
+        assertEquals(JobPhase.FAILED, Orbit.phase("error"))
+        assertEquals(JobPhase.CANCELLED, Orbit.phase("cancelled"))
+        assertEquals(JobPhase.PAUSED, Orbit.phase("something-new"))
+        assertFalse(JobPhase.PAUSED.keepsAlive)
+        assertTrue(JobPhase.WAITING.keepsAlive)
+        assertTrue(JobPhase.CANCELLED.finished)
     }
 
     @Test
@@ -39,11 +39,15 @@ class OrbitTest {
         val jobs = Orbit.parseJobs(body)!!
         assertEquals(listOf("a1", "b2"), jobs.map { it.id })
         assertEquals("Some Game", jobs[0].name)
-        assertEquals(1073741824L, jobs[0].receivedBytes)
-        assertEquals(32212254720L, jobs[0].totalBytes)
-        assertEquals(12582912L, jobs[0].bytesPerSecond)
+        val live = jobs[0].live()
+        assertEquals(1073741824L, live.received)
+        assertEquals(32212254720L, live.total)
+        assertEquals(12582912L, live.rate)
+        assertEquals(3, live.percent)
+        assertEquals(NoticeKind.DOWNLOADS, live.action.kind)
+        assertTrue(live.orbit)
         assertEquals("other.pkg", jobs[1].name)
-        assertEquals(OrbitPhase.FAILED, jobs[1].phase)
+        assertEquals(JobPhase.FAILED, jobs[1].phase)
         assertNull(Orbit.parseJobs("{\"error\":\"Pair this device first.\"}"))
         assertNull(Orbit.parseJobs("not json"))
     }
@@ -60,11 +64,12 @@ class OrbitTest {
     }
 
     @Test
-    fun permilleIsClamped() {
-        assertEquals(0, Orbit.permille(5, 0))
-        assertEquals(500, Orbit.permille(50, 100))
-        assertEquals(1000, Orbit.permille(150, 100))
-        assertEquals(0, Orbit.permille(-5, 100))
-        assertEquals(333, Orbit.permille(32212254720L / 3, 32212254720L))
+    fun onlyDownloadingCountsBytes() {
+        val job = OrbitJob(id = "a", status = "verifying", received = 100.0, total = 100.0, speed = 5.0)
+        assertNull(job.live().percent)
+        assertEquals(0L, job.live().rate)
+        assertEquals(99, job.copy(status = "downloading").live().percent)
+        assertEquals(0L, job.copy(status = "paused").live().rate)
+        assertEquals(100L, job.copy(status = "complete").live().total)
     }
 }

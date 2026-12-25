@@ -15,6 +15,7 @@ static int g_head;
 static int g_count;
 static FILE *g_file;
 static char g_path[PS5T_PATH_MAX];
+static void (*g_sink)(const char *line);
 
 void log_init(const char *path)
 {
@@ -25,6 +26,11 @@ void log_init(const char *path)
         g_file = fopen(path, "a");
     }
     pthread_mutex_unlock(&g_lock);
+}
+
+void log_set_sink(void (*sink)(const char *line))
+{
+    __atomic_store_n(&g_sink, sink, __ATOMIC_RELEASE);
 }
 
 void log_msg(const char *fmt, ...)
@@ -54,6 +60,9 @@ void log_msg(const char *fmt, ...)
         }
     }
     pthread_mutex_unlock(&g_lock);
+    void (*sink)(const char *) = __atomic_load_n(&g_sink, __ATOMIC_ACQUIRE);
+    if (sink)
+        sink(line);
     fprintf(stderr, "[ps5-tools] %s\n", line);
 }
 

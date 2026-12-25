@@ -3,6 +3,8 @@
 
 #include "../core/util.h"
 
+#define VSHLOG "/system_data/priv/vshlog/vshlog.0.txt"
+
 void guard_start(int loads_boot_list);
 void guard_stop(int console_stays_up);
 void guard_loading(const char *path, const char *via);

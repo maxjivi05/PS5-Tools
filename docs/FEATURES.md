@@ -185,12 +185,36 @@ A PS5-Tools tile under Media that works after a restart, even before you've jail
   reached, the app says why and offers the fix.
 - Remote Play at home or away over Tailscale, with an on-screen DualSense-style controller or a real one. Pairing happens once on the same Wi-Fi.
   Optional frame generation on phones with Vulkan 1.3, off by default and not proven on a real phone yet.
-- Orbit Store downloads show up as notifications with progress.
+- Notifications show downloads, installs, game moves, file copies and save backups with percent, size, speed and time
+  left, and a Remote Play session while it's connected. **About** has a switch for each type.
 - Puts a paired console into rest mode at home, and wakes it again.
 - **Jailbreak** in one tap on firmware 3.00 to 13.60, for a paired console with the PS5-Tools tile. The app connects with
   Remote Play, finds the tile, starts the jailbreak and then installs or opens PS5-Tools. If nobody is signed in on the
   console, it asks first, then puts it into rest mode and wakes it.
 - On firmware 14.00 and later the app never starts the jailbreak. Use the tile on the console.
+
+## Pop-ups on the PS5
+
+- Installs, game moves and long file copies show percent, size, speed and time left at the start and at every quarter,
+  then the result with the average speed.
+- **Settings** has a switch for each type: installs and transfers, save backups, payloads, Remote Play, and PS5-Tools and
+  accounts.
+
+## Debug logs
+
+For when something goes wrong and you want help.
+
+1. Turn on **Settings > Debug logs > Record debug logs** and make the problem happen again.
+2. Choose **Share logs**. The Android app opens the share sheet and a browser downloads a zip. On the PS5 itself you get
+   a QR code that opens the page on your phone.
+3. Attach the zip to a [bug report](https://github.com/maxjivi05/PS5-Tools/issues/new?template=bug_report.yml).
+
+- The log is saved to the console's drive several times a second, so it's still there after a crash. It has PS5-Tools'
+  own log, the PS5's kernel log, the running game and the temperatures.
+- The console keeps the last 5 recordings, at most about 8 MB each. Older ones are deleted by themselves.
+- The zip leaves out email addresses, sign-in keys, public IP addresses and user names. Game names stay in. Look through
+  the files before you post them.
+- Recording is off until you turn it on. Nothing is sent anywhere by itself.
 
 ## Everywhere
 
