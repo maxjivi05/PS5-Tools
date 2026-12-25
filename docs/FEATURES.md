@@ -117,7 +117,7 @@
 - **Move to computer** copies a game into a folder you choose under **Game folders** in the Linux or Windows app, and
   **Install** brings it back. The console copy is deleted only after every file on the computer has been checked, and
   saves stay on the console. Tested from Linux on 13.20 with a PS5 game in a homebrew folder; Windows is not tested yet.
-- A game in a homebrew folder needs ShadowMountPlus running before its tile comes back.
+- A game in a homebrew folder needs ShadowMountPlus and kstuff running before its tile comes back.
 - Uninstalls through the console's own installer. A running game can't be removed.
 - **Frame generation** on a supported game downloads and starts the open-source mod made for it. Each mod works with one
   game at one exact version, so there is no mode that covers every game:

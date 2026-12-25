@@ -1054,7 +1054,7 @@
   "moves.safe": "The console copy is deleted only after every file on the computer has been checked. Your saves stay on the console.",
   "moves.space": "Needs {need}. Free in the folder: {free}.",
   "moves.start": "Start",
-  "moves.tile_waits": "{name} is back on the console. Its tile returns once ShadowMount+ is running.",
+  "moves.tile_waits": "{name} is back on the console. Its tile returns once ShadowMount+ and kstuff are running.",
   "moves.title": "Move {name}",
   "moves.to_pc": "Move to computer",
   "moves.where": "Folder"

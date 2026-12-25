@@ -1054,7 +1054,7 @@
   "moves.safe": "Die Kopie auf der Konsole wird erst gelöscht, wenn jede Datei auf dem Computer geprüft ist. Deine Spielstände bleiben auf der Konsole.",
   "moves.space": "Braucht {need}. Frei im Ordner: {free}.",
   "moves.start": "Starten",
-  "moves.tile_waits": "{name} ist wieder auf der Konsole. Die Kachel erscheint, sobald ShadowMount+ läuft.",
+  "moves.tile_waits": "{name} ist wieder auf der Konsole. Die Kachel erscheint, sobald ShadowMount+ und kstuff laufen.",
   "moves.title": "{name} verschieben",
   "moves.to_pc": "Auf Computer verschieben",
   "moves.where": "Ordner"

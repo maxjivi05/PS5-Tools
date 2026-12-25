@@ -1054,7 +1054,7 @@
   "moves.safe": "パソコン側の全ファイルを確認してから、本体のコピーを削除します。セーブデータは本体に残ります。",
   "moves.space": "必要 {need}、フォルダーの空き {free}。",
   "moves.start": "開始",
-  "moves.tile_waits": "{name} を本体に戻しました。ShadowMount+ が動作するとタイルが再び表示されます。",
+  "moves.tile_waits": "{name} を本体に戻しました。ShadowMount+ と kstuff が動作するとタイルが再び表示されます。",
   "moves.title": "{name} を移動",
   "moves.to_pc": "パソコンに移動",
   "moves.where": "フォルダー"
