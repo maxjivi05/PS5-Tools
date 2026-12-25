@@ -80,6 +80,8 @@ jobs:
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
       - name: Linux app
         uses: ./.github/actions/linux-app
+      - name: Google sign-in is built in
+        run: python3 tools/check_signin.py dist/ps5-tools.elf dist/PS5-Tools-homebrew-*.zip dist/PS5-Tools-Remote-*.apk
       - name: Windows app
         uses: actions/download-artifact@v5
         with:

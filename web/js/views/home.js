@@ -35,7 +35,7 @@ App.register({
     const tiles = [
       stat("chip", ctx.elfldr ? t("status.online") : t("status.offline"), t("home.elfldr"), ctx.elfldr ? "ok" : "err", () => App.show("payloads")),
       stat("cloud", ctx.ready ? (cloud.enabled ? t("saves.every", { n: cloud.interval_min }) : t("common.off")) : t("status.not_configured"), t("saves.auto"),
-        ctx.ready ? "ok" : "warn", () => App.show("saves")),
+        cloud.failing_since ? "err" : ctx.ready ? "ok" : "warn", () => App.show("saves")),
       stat("download", updates.length ? String(updates.length) : t("payloads.up_to_date"), t("home.updates"), updates.length ? "warn" : "ok", () => App.show("payloads")),
       stat("server", t("home.servers_n", { n: running }), t("nav.servers"), running ? "ok" : "info", () => App.show("servers")),
       storage && storage.total ? stat("folder", UI.bytes(storage.free), t("home.free_space"), storage.free / storage.total < 0.1 ? "warn" : "info", () => App.show("files")) : null
@@ -43,6 +43,8 @@ App.register({
     root.appendChild(UI.stats(tiles));
     const crashed = Flows.guardNotice(guard, () => App.reload());
     if (crashed) root.appendChild(crashed);
+    const failing = Flows.backupNotice(cloud);
+    if (failing) root.appendChild(failing);
     if (setup && !setup.goal) root.appendChild(el("div", { class: "grid setup-entry", "data-key": "list-setup" }, Setup.card(setup, ctx, () => App.reload())));
 
     const quick = [];

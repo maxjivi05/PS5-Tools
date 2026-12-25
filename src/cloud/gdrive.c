@@ -30,6 +30,8 @@ static char g_refresh[512];
 static char g_access[2048];
 static int64_t g_expires;
 static int g_relink;
+static char g_app_id[160];
+static char g_app_secret[80];
 
 typedef struct {
     char path[512];
@@ -70,6 +72,8 @@ static void load_locked(void)
     g_expires = (int64_t)json_int(o, "expires_at", 0, 0, INT64_MAX);
     g_relink = json_bool(o, "relink", 0);
     str_copy(g_client, sizeof(g_client), json_str(o, "client", ""));
+    str_copy(g_app_id, sizeof(g_app_id), json_str(o, "app_id", ""));
+    str_copy(g_app_secret, sizeof(g_app_secret), json_str(o, "app_secret", ""));
     json_free(o);
 }
 
@@ -83,6 +87,10 @@ static int save_locked(void)
     sb_json_str(&b, g_access);
     sb_printf(&b, ",\"expires_at\":%lld,\"relink\":%s,\"client\":", (long long)g_expires, g_relink ? "true" : "false");
     sb_json_str(&b, g_client);
+    sb_puts(&b, ",\"app_id\":");
+    sb_json_str(&b, g_app_id);
+    sb_puts(&b, ",\"app_secret\":");
+    sb_json_str(&b, g_app_secret);
     sb_putc(&b, '}');
     int rc = b.oom ? -1 : token_store_save("gdrive", b.p, b.len);
     sb_free(&b);
@@ -92,13 +100,13 @@ static int save_locked(void)
 static const char *web_id(void)
 {
     const char *e = getenv("PS5T_GOOGLE_WEB_ID");
-    return e && e[0] ? e : PS5T_GDRIVE_WEB_CLIENT_ID;
+    return e ? e : PS5T_GDRIVE_WEB_CLIENT_ID;
 }
 
 static const char *web_secret(void)
 {
     const char *e = getenv("PS5T_GOOGLE_WEB_SECRET");
-    return e && e[0] ? e : PS5T_GDRIVE_WEB_CLIENT_SECRET;
+    return e ? e : PS5T_GDRIVE_WEB_CLIENT_SECRET;
 }
 
 static int web_client_set(void)
@@ -110,7 +118,13 @@ static int gd_is_configured(void)
 {
     ps5t_config c;
     config_get(&c);
-    return (c.gdrive_client_id[0] && c.gdrive_client_secret[0]) || web_client_set();
+    if ((c.gdrive_client_id[0] && c.gdrive_client_secret[0]) || web_client_set())
+        return 1;
+    pthread_mutex_lock(&g_lock);
+    load_locked();
+    int kept = g_refresh[0] && g_app_id[0] && g_app_secret[0];
+    pthread_mutex_unlock(&g_lock);
+    return kept;
 }
 
 static int gd_phone_link(void)
@@ -118,13 +132,36 @@ static int gd_phone_link(void)
     return web_client_set();
 }
 
-static void client_form(sbuf *form, const char *client, const ps5t_config *c)
+typedef struct {
+    char id[160];
+    char secret[80];
+} google_app;
+
+static void current_app(google_app *a, const char *client, const ps5t_config *c)
 {
     int web = strcmp(client, "web") == 0;
+    str_copy(a->id, sizeof(a->id), web ? web_id() : c->gdrive_client_id);
+    str_copy(a->secret, sizeof(a->secret), web ? web_secret() : c->gdrive_client_secret);
+}
+
+static void signed_in_app(google_app *a, const char *client, const ps5t_config *c)
+{
+    current_app(a, client, c);
+    pthread_mutex_lock(&g_lock);
+    load_locked();
+    if (g_app_id[0] && g_app_secret[0] && (!a->id[0] || !a->secret[0] || strcmp(a->id, g_app_id) != 0)) {
+        str_copy(a->id, sizeof(a->id), g_app_id);
+        str_copy(a->secret, sizeof(a->secret), g_app_secret);
+    }
+    pthread_mutex_unlock(&g_lock);
+}
+
+static void client_form(sbuf *form, const google_app *a)
+{
     sb_puts(form, "client_id=");
-    url_encode(form, web ? web_id() : c->gdrive_client_id);
+    url_encode(form, a->id);
     sb_puts(form, "&client_secret=");
-    url_encode(form, web ? web_secret() : c->gdrive_client_secret);
+    url_encode(form, a->secret);
 }
 
 static int gd_is_linked(void)
@@ -190,7 +227,7 @@ static int gd_link_begin(cloud_link_info *info, char *err, size_t cap)
     return rc;
 }
 
-static int store_token_response(const jval *o, int keep_refresh, const char *client)
+static int store_token_response(const jval *o, int keep_refresh, const char *client, const google_app *app)
 {
     const char *at = json_str(o, "access_token", "");
     const char *rt = json_str(o, "refresh_token", "");
@@ -209,6 +246,8 @@ static int store_token_response(const jval *o, int keep_refresh, const char *cli
         g_nfolders = 0;
         str_copy(g_client, sizeof(g_client), client);
     }
+    str_copy(g_app_id, sizeof(g_app_id), app->id);
+    str_copy(g_app_secret, sizeof(g_app_secret), app->secret);
     g_expires = now_unix() + (int64_t)json_int(o, "expires_in", 3600, 0, 365LL * 24 * 3600);
     int rc = save_locked();
     pthread_mutex_unlock(&g_lock);
@@ -219,13 +258,12 @@ static link_result gd_link_poll(const cloud_link_info *info, char *err, size_t c
 {
     ps5t_config c;
     config_get(&c);
+    google_app app;
+    current_app(&app, "", &c);
     sbuf form, url;
     sb_init(&form);
     sb_init(&url);
-    sb_puts(&form, "client_id=");
-    url_encode(&form, c.gdrive_client_id);
-    sb_puts(&form, "&client_secret=");
-    url_encode(&form, c.gdrive_client_secret);
+    client_form(&form, &app);
     sb_puts(&form, "&device_code=");
     url_encode(&form, info->device_code);
     sb_puts(&form, "&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code");
@@ -238,7 +276,7 @@ static link_result gd_link_poll(const cloud_link_info *info, char *err, size_t c
         if (!json_str(o, "refresh_token", "")[0]) {
             str_copy(err, cap, "error.oauth");
             res = LINK_FAILED;
-        } else if (store_token_response(o, 0, "") != 0) {
+        } else if (store_token_response(o, 0, "", &app) != 0) {
             str_copy(err, cap, "error.save_failed");
             res = LINK_FAILED;
         }
@@ -265,14 +303,16 @@ static int refresh_access(char *err, size_t cap)
         str_copy(err, cap, "error.relink_required");
         return -1;
     }
-    if (strcmp(client, "web") == 0 && !web_client_set()) {
-        str_copy(err, cap, "error.no_client_id");
+    google_app app;
+    signed_in_app(&app, client, &c);
+    if (!app.id[0] || !app.secret[0]) {
+        str_copy(err, cap, "error.google_id_missing");
         return -1;
     }
     sbuf form, url;
     sb_init(&form);
     sb_init(&url);
-    client_form(&form, client, &c);
+    client_form(&form, &app);
     sb_puts(&form, "&refresh_token=");
     url_encode(&form, refresh);
     sb_puts(&form, "&grant_type=refresh_token");
@@ -283,7 +323,7 @@ static int refresh_access(char *err, size_t cap)
     sb_free(&form);
     sb_free(&url);
     jval *o = rc == 0 ? json_parse(rs.body.p, rs.body.len) : NULL;
-    if (rc != 0 || rs.status != 200 || !o || store_token_response(o, 1, NULL) != 0) {
+    if (rc != 0 || rs.status != 200 || !o || store_token_response(o, 1, NULL, &app) != 0) {
         oauth_map_error(o ? json_str(o, "error", "x") : NULL, err, cap);
         if (strcmp(err, "error.relink_required") == 0)
             mark_relink();
@@ -302,10 +342,12 @@ static int gd_link_code(const char *code, char *err, size_t cap)
     }
     ps5t_config c;
     config_get(&c);
+    google_app app;
+    current_app(&app, "web", &c);
     sbuf form, url;
     sb_init(&form);
     sb_init(&url);
-    client_form(&form, "web", &c);
+    client_form(&form, &app);
     sb_puts(&form, "&code=");
     url_encode(&form, code);
     sb_puts(&form, "&redirect_uri=&grant_type=authorization_code");
@@ -322,7 +364,7 @@ static int gd_link_code(const char *code, char *err, size_t cap)
     } else if (!json_str(o, "refresh_token", "")[0]) {
         str_copy(err, cap, "error.oauth");
         rc = -1;
-    } else if (store_token_response(o, 0, "web") != 0) {
+    } else if (store_token_response(o, 0, "web", &app) != 0) {
         str_copy(err, cap, "error.save_failed");
         rc = -1;
     }
@@ -783,6 +825,8 @@ static int gd_unlink(void)
     g_nfolders = 0;
     g_relink = 0;
     g_client[0] = 0;
+    g_app_id[0] = 0;
+    g_app_secret[0] = 0;
     pthread_mutex_unlock(&g_lock);
     if (token[0]) {
         sbuf form, url;

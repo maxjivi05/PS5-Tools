@@ -79,6 +79,8 @@ App.register({
       Saves.scan().catch(e => ({ error: e }))
     ]);
     if (!life.isCurrent()) return;
+    const failing = Flows.backupNotice(cloud, true);
+    if (failing) root.appendChild(failing);
     root.appendChild(el("div", { class: "grid" }, [autoCard, destsCard(), recent]));
     root.appendChild(el("h2", { class: "section-title", text: t("saves.local_title") }));
     const listHost = el("div", { class: "stack" });

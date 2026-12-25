@@ -278,7 +278,7 @@ Go to **`http://<console-ip>:8090`** in Chrome, Edge, Firefox or Safari and book
 | **3.00 – 13.60** | Relapse | Stable |
 | **14.00** | Kraken | Experimental |
 | **14.10** | Kraken, or TLG's chain | Experimental |
-| **14.20, 14.22, 14.23, 14.40** | ElNino | Experimental, not tested by us |
+| **14.20, 14.22, 14.23, 14.40, 14.42** | ElNino | Experimental, not tested by us |
 
 PS5-Tools itself starts on firmware up to 14.42 from an ELF loader you already have running. 14.20 and later are
 untested: their addresses come from the official ps5-payload-sdk, no owner has reported on them yet, and there is no
@@ -287,7 +287,7 @@ Mode after a power cut, where a reset erases all user data. **Back up your saves
 the console off from its menu, and avoid rest mode. If the jailbreak keeps failing on 14.x, try it from a guest profile:
 one user reported that it worked there after days of failures.
 
-On 14.20, 14.22, 14.23 and 14.40 the home screen app uses [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend,
+On 14.20, 14.22, 14.23, 14.40 and 14.42 the home screen app uses [ElNino](https://github.com/BreadJS/elnino) (BreadJS, Ascend,
 GK1899). **We have not run it on a console.** Some owners of the original report success, others that it fails again and
 again and needs a restart each time. PS5-Tools bundles it for offline use and starts itself afterwards instead of
 ElNino's Payload Manager.
