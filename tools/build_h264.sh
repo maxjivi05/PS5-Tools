@@ -7,13 +7,15 @@ sum=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 prefix="$(realpath -m "${1:?usage: build_h264.sh <prefix> [windows]}")"
 target="${2:-linux}"
 if [ "$target" = windows ]; then
-  system=(--enable-cross-compile --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --extra-ldflags=-static-libgcc)
+  system=(--enable-cross-compile --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --extra-ldflags=-static-libgcc
+    "--extra-libs=-Wl,-Bstatic -lwinpthread -Wl,-Bdynamic")
 else
   system=("--extra-ldflags=-Wl,-rpath,\\\$\$ORIGIN")
 fi
 stamp="$prefix/version"
+built="$version ${system[*]}"
 
-[ "$(cat "$stamp" 2> /dev/null)" = "$version" ] && exit 0
+[ "$(cat "$stamp" 2> /dev/null)" = "$built" ] && exit 0
 
 archive="$prefix.work/ffmpeg-$version.tar.xz"
 "$root/tools/fetch.sh" "https://ffmpeg.org/releases/ffmpeg-$version.tar.xz" "$sum" "$archive"
@@ -28,4 +30,4 @@ make -j "$(nproc)" > make.log 2>&1 || {
 }
 make install > install.log
 cp COPYING.LGPLv2.1 "$prefix/"
-echo "$version" > "$stamp"
+echo "$built" > "$stamp"

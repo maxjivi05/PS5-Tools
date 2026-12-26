@@ -31,6 +31,9 @@ print("RELAPSE: DONE")
 """
 
 
+CLEAN = dict(os.environ, PATH=";".join(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), n) for n in ("System32", "")))
+
+
 def check(cond, message):
     if not cond:
         raise AssertionError(message)
@@ -159,7 +162,7 @@ def main():
 
     def run(*args):
         with tempfile.TemporaryFile("w+", errors="replace") as out:
-            code = subprocess.run([app, *args], stdin=subprocess.DEVNULL, stdout=out, timeout=60).returncode
+            code = subprocess.run([app, *args], env=CLEAN, stdin=subprocess.DEVNULL, stdout=out, timeout=60).returncode
             out.seek(0)
             text = out.read()
         print("$ " + " ".join(args) + " -> %d\n%s" % (code, text), flush=True)
@@ -204,7 +207,7 @@ def window(app, ip, shots):
     user = ctypes.windll.user32
     user.SetProcessDPIAware()
     user.FindWindowW.restype = wintypes.HWND
-    running = subprocess.Popen([app])
+    running = subprocess.Popen([app], env=CLEAN)
     try:
         wait_for(lambda: user.FindWindowW(None, TITLE), 60, "no window")
         handle = user.FindWindowW(None, TITLE)
