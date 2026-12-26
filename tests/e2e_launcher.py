@@ -221,7 +221,7 @@ def main():
             check(not re.search(r"\?[vt]=['$`]", body), "%s loads files without cache-busting" % rel)
         arw = urllib.request.urlopen(lurl + m14 + "src/webkit/arw.js").read().decode()
         limits = re.findall(r"(?:>|x <) (0x100[1-9a-f][0-9a-f]{6})\b", arw)
-        check(limits == ["0x1004000000"] * 8, "Kraken accepts heap addresses up to 64 MiB in every check %s" % limits)
+        check(limits == ["0x1008000000"] * 8, "Kraken accepts heap addresses up to 128 MiB in every check %s" % limits)
         got13, _ = manifest_for("Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15")
         check(not [x for x in got13 if "/m14/" in x], "13.x consoles do not cache the 14.x files")
         check("/app/%s/payloads/relapse.js" % VERSION in got13, "13.x consoles keep Relapse")
