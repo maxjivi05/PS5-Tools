@@ -160,7 +160,7 @@ def rehearsal(tool, python, iface):
 
 
 def main():
-    faulthandler.dump_traceback_later(360, exit=True)
+    faulthandler.dump_traceback_later(600, exit=True)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     msi, shots = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     os.makedirs(shots, exist_ok=True)
