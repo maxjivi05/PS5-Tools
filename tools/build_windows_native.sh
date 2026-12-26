@@ -21,3 +21,4 @@ for name in avcodec-61.dll avutil-59.dll; do
 done
 cp "$work/native/picture_test.exe" "$work/native/net_test.exe" "$work/tests/"
 cp "$work/h264/COPYING.LGPLv2.1" "$work/files/FFmpeg-COPYING.LGPLv2.1"
+python3 "$root/tools/check_windows_imports.py" "$cross-objdump" "$work/files"

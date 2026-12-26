@@ -418,6 +418,8 @@ def wait_msg(sock, types, timeout=30, ra_interval=0):
             next_ra = time.time() + ra_interval
 
         rem = deadline - time.time()
+        if rem <= 0:
+            break
         if IS_WINDOWS:
             sock.settimeout(min(rem, 1.0))
             try:

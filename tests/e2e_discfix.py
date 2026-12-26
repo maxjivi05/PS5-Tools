@@ -155,6 +155,12 @@ def main():
         check(running.wait(10) == 130 and time.time() - started < 5, "removing the file stops the fix")
         check(knobs() == KNOBS and not has_address(), "IPv6 settings are back after stopping")
 
+        for windows in ("True", "False"):
+            code = "import sys, time; sys.path.insert(0, sys.argv[1]); import poc, socket; poc.IS_WINDOWS = %s; poc.send_ra = lambda: time.sleep(0.4); " % windows
+            code += "s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s.bind(('::1', 0)); print(poc.wait_msg(s, [1], timeout=1.2, ra_interval=0.9))"
+            done = subprocess.run([sys.executable, "-B", "-c", code, os.path.join(TOOL, "blu-point")], capture_output=True, text=True, timeout=20)
+            check(done.stdout.strip().endswith("(None, None, None, None)"), "a slow router advert ends in a timeout, not a crash (Windows %s) %s" % (windows, done.stderr[-200:]))
+
         check(run("--mac", MAC, "--firmware", "14.00").returncode == 1, "an unsupported firmware is refused")
         check(run("--mac", "x").returncode == 2 and run("--ps5-ip", "1.2.3").returncode == 2, "bad addresses are refused")
         check(not [d for d, _, _ in os.walk(tool) if d.endswith("__pycache__")], "no cache folders are left")
