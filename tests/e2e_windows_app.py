@@ -31,7 +31,7 @@ print("RELAPSE: DONE")
 """
 
 
-CLEAN = dict(os.environ, PATH=";".join(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), n) for n in ("System32", "")))
+CLEAN = dict(os.environ, PATH=";".join(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), n) for n in ("System32", "", "System32\\Wbem", "System32\\WindowsPowerShell\\v1.0")))
 
 
 def check(cond, message):
@@ -233,8 +233,9 @@ def window(app, ip, shots):
 
         look("1-home")
         press(492, 32, 2, "2-menu")
-        press(460, 233, 12, "3-network")
-        press(36, 504, 1, "4-ticked")
+        network = press(460, 233, 12, "3-network")
+        ticked = press(36, 504, 1, "4-ticked")
+        check(ticked > network + 1000, "Fix Disc Drive finds the console: %d, then %d" % (network, ticked))
         press(78, 554, 1, "5-start")
         print("ok window", flush=True)
     finally:
