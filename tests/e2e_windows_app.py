@@ -110,6 +110,21 @@ def advert(tool, iface):
     sock, scope = poc.create_socket()
     source = poc.get_interface_ipv6().split("%")[0]
     check(sock.getsockname()[1] == 547 and source.startswith("fe80"), "the DHCPv6 port opens on the link-local address")
+    started = time.monotonic()
+    poc.send_ra()
+    print("the first router advert took %.2f s" % (time.monotonic() - started), flush=True)
+    started = time.monotonic()
+    for _ in range(5):
+        assert poc.send_ra(), "the router advert was not sent"
+    took = time.monotonic() - started
+    check(took < 1, "five router adverts take %.2f s" % took)
+    with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as other:
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, scope)
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_LOOP, 1)
+        other.bind((source, 0, 0, scope))
+        other.sendto(bytes([1, 1, 2, 3]), ("ff02::1:2", 547, 0, scope))
+        kind, txid, _, came = poc.wait_msg(sock, [1], timeout=5)
+    check((kind, txid) == (1, b"\x01\x02\x03") and poc._norm6(came) == poc._norm6(source), "a console's DHCPv6 request arrives")
     folder = tempfile.mkdtemp()
     trace, packets = os.path.join(folder, "net.etl"), os.path.join(folder, "net.pcapng")
     subprocess.run(["pktmon", "start", "--capture", "--pkt-size", "0", "--file-name", trace], check=True, timeout=60)
