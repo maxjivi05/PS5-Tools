@@ -9,10 +9,15 @@ import tempfile
 import threading
 import time
 
+sys.dont_write_bytecode = True
+import fake_console
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "tools", "disc-fix")
 HOST = "192.0.2.5"
 PS5 = "192.0.2.10"
+HOST_LL = "fe80::1"
+CONSOLE_LL = "fe80::10"
 MAC = "02:00:00:00:00:10"
 KNOBS = {"accept_ra": "1", "autoconf": "1", "dad_transmits": "1", "accept_dad": "1", "disable_ipv6": "0"}
 STUB = """
@@ -160,6 +165,12 @@ def main():
             code += "s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); s.bind(('::1', 0)); print(poc.wait_msg(s, [1], timeout=1.2, ra_interval=0.9))"
             done = subprocess.run([sys.executable, "-B", "-c", code, os.path.join(TOOL, "blu-point")], capture_output=True, text=True, timeout=20)
             check(done.stdout.strip().endswith("(None, None, None, None)"), "a slow router advert ends in a timeout, not a crash (Windows %s) %s" % (windows, done.stderr[-200:]))
+
+        ip("-6", "addr", "add", HOST_LL + "/64", "dev", "lan0", "scope", "link", "nodad")
+        ip("-6", "addr", "add", CONSOLE_LL + "/64", "dev", "lan0", "scope", "link", "nodad")
+        for firmware in ("11.60", "13.20"):
+            passed, text = fake_console.rehearse(TOOL, sys.executable, firmware, "lan0", CONSOLE_LL, socket.if_nametoindex("lan0"))
+            check(passed, "the repair runs up to the kernel stage on %s%s" % (firmware, "" if passed else ":\n" + text[-3000:]))
 
         check(run("--mac", MAC, "--firmware", "14.00").returncode == 1, "an unsupported firmware is refused")
         check(run("--mac", "x").returncode == 2 and run("--ps5-ip", "1.2.3").returncode == 2, "bad addresses are refused")
