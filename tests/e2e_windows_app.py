@@ -31,6 +31,9 @@ print("RELAPSE: DONE")
 """
 
 
+CLEAN = dict(os.environ, PATH=";".join(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), n) for n in ("System32", "", "System32\\Wbem", "System32\\WindowsPowerShell\\v1.0")))
+
+
 def check(cond, message):
     if not cond:
         raise AssertionError(message)
@@ -107,6 +110,21 @@ def advert(tool, iface):
     sock, scope = poc.create_socket()
     source = poc.get_interface_ipv6().split("%")[0]
     check(sock.getsockname()[1] == 547 and source.startswith("fe80"), "the DHCPv6 port opens on the link-local address")
+    started = time.monotonic()
+    poc.send_ra()
+    print("the first router advert took %.2f s" % (time.monotonic() - started), flush=True)
+    started = time.monotonic()
+    for _ in range(5):
+        assert poc.send_ra(), "the router advert was not sent"
+    took = time.monotonic() - started
+    check(took < 1, "five router adverts take %.2f s" % took)
+    with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as other:
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, scope)
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_LOOP, 1)
+        other.bind((source, 0, 0, scope))
+        other.sendto(bytes([1, 1, 2, 3]), ("ff02::1:2", 547, 0, scope))
+        kind, txid, _, came = poc.wait_msg(sock, [1], timeout=5)
+    check((kind, txid) == (1, b"\x01\x02\x03") and poc._norm6(came) == poc._norm6(source), "a console's DHCPv6 request arrives")
     folder = tempfile.mkdtemp()
     trace, packets = os.path.join(folder, "net.etl"), os.path.join(folder, "net.pcapng")
     subprocess.run(["pktmon", "start", "--capture", "--pkt-size", "0", "--file-name", trace], check=True, timeout=60)
@@ -159,7 +177,7 @@ def main():
 
     def run(*args):
         with tempfile.TemporaryFile("w+", errors="replace") as out:
-            code = subprocess.run([app, *args], stdin=subprocess.DEVNULL, stdout=out, timeout=60).returncode
+            code = subprocess.run([app, *args], env=CLEAN, stdin=subprocess.DEVNULL, stdout=out, timeout=60).returncode
             out.seek(0)
             text = out.read()
         print("$ " + " ".join(args) + " -> %d\n%s" % (code, text), flush=True)
@@ -204,7 +222,7 @@ def window(app, ip, shots):
     user = ctypes.windll.user32
     user.SetProcessDPIAware()
     user.FindWindowW.restype = wintypes.HWND
-    running = subprocess.Popen([app])
+    running = subprocess.Popen([app], env=CLEAN)
     try:
         wait_for(lambda: user.FindWindowW(None, TITLE), 60, "no window")
         handle = user.FindWindowW(None, TITLE)
@@ -230,8 +248,9 @@ def window(app, ip, shots):
 
         look("1-home")
         press(492, 32, 2, "2-menu")
-        press(460, 233, 12, "3-network")
-        press(36, 504, 1, "4-ticked")
+        network = press(460, 233, 12, "3-network")
+        ticked = press(36, 504, 1, "4-ticked")
+        check(ticked > network + 1000, "Fix Disc Drive finds the console: %d, then %d" % (network, ticked))
         press(78, 554, 1, "5-start")
         print("ok window", flush=True)
     finally:

@@ -221,8 +221,15 @@ def resolve_interface(iface, ifindex=None):
         _scopeid = _ifindex
 
 
+_windows_ll = None
+_windows_mac = None
+
+
 def get_interface_ipv6():
+    global _windows_ll
     if IS_WINDOWS:
+        if _windows_ll:
+            return _windows_ll
         for query in [
             f'Get-NetIPAddress -InterfaceIndex {_ifindex} -AddressFamily IPv6 '
             f'| Where-Object {{ $_.PrefixOrigin -eq "WellKnown" }}',
@@ -231,10 +238,11 @@ def get_interface_ipv6():
         ]:
             try:
                 r = subprocess.run(
-                    ['powershell', '-Command', f'({query}).IPAddress'],
-                    capture_output=True, text=True, timeout=5)
+                    ['powershell', '-NoProfile', '-Command', f'({query}).IPAddress'],
+                    capture_output=True, text=True, timeout=30)
                 addr = r.stdout.strip().split('\n')[0].strip()
                 if addr and addr.startswith('fe80'):
+                    _windows_ll = addr
                     return addr
             except Exception:
                 continue
@@ -253,18 +261,22 @@ def get_interface_ipv6():
 
 
 def get_mac_address():
+    global _windows_mac
     if IS_WINDOWS:
+        if _windows_mac:
+            return _windows_mac
         for query in [
             f'(Get-NetAdapter | Where-Object InterfaceIndex -eq {_ifindex}).MacAddress',
             f'(Get-NetAdapter -Name "{_ifname}").MacAddress',
         ]:
             try:
                 r = subprocess.run(
-                    ['powershell', '-Command', query],
-                    capture_output=True, text=True, timeout=5)
+                    ['powershell', '-NoProfile', '-Command', query],
+                    capture_output=True, text=True, timeout=30)
                 mac_str = r.stdout.strip().replace('-', ':')
                 if mac_str and len(mac_str) >= 17:
-                    return bytes.fromhex(mac_str.replace(':', ''))
+                    _windows_mac = bytes.fromhex(mac_str.replace(':', ''))
+                    return _windows_mac
             except Exception:
                 continue
         import uuid
@@ -418,6 +430,8 @@ def wait_msg(sock, types, timeout=30, ra_interval=0):
             next_ra = time.time() + ra_interval
 
         rem = deadline - time.time()
+        if rem <= 0:
+            break
         if IS_WINDOWS:
             sock.settimeout(min(rem, 1.0))
             try:
