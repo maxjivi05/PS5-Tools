@@ -469,7 +469,7 @@ def ping_alive(ip, timeout=2):
     try:
         if IS_WINDOWS:
             r = subprocess.run(
-                ['ping', '-n', '1', '-w', str(timeout * 1000), ip],
+                ['ping', '-n', '1', '-w', str(int(timeout * 1000)), ip],
                 capture_output=True, timeout=timeout + 2)
         else:
             r = subprocess.run(

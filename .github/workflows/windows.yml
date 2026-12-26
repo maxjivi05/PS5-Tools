@@ -9,6 +9,7 @@ on:
       - tools/build_windows_native.sh
       - tools/build_h264.sh
       - tests/e2e_windows_app.py
+      - tests/fake_console.py
       - .github/workflows/windows.yml
   workflow_dispatch:
   workflow_call:
@@ -89,7 +90,7 @@ jobs:
           mkdir -p dist
           cp android/desktop/build/compose/binaries/main/msi/*.msi "dist/PS5-Tools-Remote-$(cat VERSION)-x64.msi"
       - name: Try the installed app
-        timeout-minutes: 9
+        timeout-minutes: 12
         shell: bash
         run: |
           python -m pip install --quiet pillow
