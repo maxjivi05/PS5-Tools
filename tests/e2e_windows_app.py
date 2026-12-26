@@ -233,7 +233,7 @@ def window(app, ip, shots):
 
         look("1-home")
         press(492, 32, 2, "2-menu")
-        press(460, 185, 12, "3-network")
+        press(460, 233, 12, "3-network")
         press(36, 504, 1, "4-ticked")
         press(78, 554, 1, "5-start")
         print("ok window", flush=True)
