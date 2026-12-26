@@ -256,6 +256,7 @@ test:
 	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
 	$(PYTHON) tests/signin_check_test.py
+	$(PYTHON) tests/scam_replies_test.py
 
 upstream-status:
 	python3 tools/upstream.py status
