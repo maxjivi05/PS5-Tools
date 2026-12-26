@@ -31,6 +31,7 @@ print("RELAPSE: DONE")
 """
 
 
+CONSOLE_LL = "fe80::10"
 CLEAN = dict(os.environ, PATH=";".join(os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), n) for n in ("System32", "", "System32\\Wbem", "System32\\WindowsPowerShell\\v1.0")))
 
 
@@ -146,8 +147,20 @@ def advert(tool, iface):
     check(poc.icmp6_checksum(plain, source, "ff02::1") == sent, "the router advert has the right checksum")
 
 
+def rehearsal(tool, python, iface):
+    import fake_console
+
+    shell("New-NetIPAddress -InterfaceAlias '%s' -IPAddress %s -PrefixLength 64 | Out-Null" % (iface, CONSOLE_LL))
+    wait_for(lambda: "Preferred" in shell("(Get-NetIPAddress -IPAddress '%s*').AddressState" % CONSOLE_LL, must=False), 30, "the console's address is not ready")
+    scope = int(shell("(Get-NetIPInterface -InterfaceAlias '%s' -AddressFamily IPv6).InterfaceIndex" % iface))
+    for firmware in ("11.60", "13.20"):
+        passed, text = fake_console.rehearse(tool, python, firmware, iface, CONSOLE_LL, scope)
+        print(text, flush=True)
+        check(passed, "the repair runs up to the kernel stage on " + firmware)
+
+
 def main():
-    faulthandler.dump_traceback_later(360, exit=True)
+    faulthandler.dump_traceback_later(600, exit=True)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     msi, shots = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
     os.makedirs(shots, exist_ok=True)
@@ -213,6 +226,7 @@ def main():
 
     window(app, ip, shots)
     advert(os.path.join(files, "disc-fix"), iface)
+    rehearsal(os.path.join(files, "disc-fix"), python, iface)
     print("e2e_windows_app: passed")
 
 
