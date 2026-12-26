@@ -215,7 +215,15 @@ def main():
 
         home_blue = blue(rows)
         press(492, 32, 2)
-        checked = blue(press(460, 185, 5))
+
+        def add_folder(rows):
+            return blue([row[72 * 3:202 * 3] for row in rows[210:250]])
+
+        assert add_folder(press(460, 185, 2)) > 3000, "the game folders page did not open"
+        assert add_folder(press(28, 32, 2)) == 0, "the console list did not come back"
+        print("ok game folders page")
+        press(492, 32, 2)
+        checked = blue(press(460, 233, 5))
         assert 0 < checked < home_blue, "the disc drive page did not open"
         ready = blue(press(36, 504, 1))
         assert ready > checked + 1000, "the page did not find the console, or Continue stayed off"
