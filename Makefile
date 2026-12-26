@@ -73,6 +73,8 @@ CRT_RTLD := upstream/ps5-payload-sdk/crt/rtld.c
 CRT_NAMES := crt syscall klog nid kernel rtld rtld_so rtld_sprx rtld_payload rtld_dlfcn mdbg patch kernel_procio kernel_iommu _start
 CRT_OBJ := $(addprefix $(BUILD)/crt/,$(addsuffix .o,$(CRT_NAMES)))
 CRT1 := $(BUILD)/crt/crt1.o
+LIBC_CALLS := upstream/ps5-payload-sdk/libc/syscalls.c
+LIBC_OBJ := $(BUILD)/crt/libc_syscalls.o
 CRT_CC := $(PS5_PAYLOAD_SDK)/bin/clang
 CRT_LD := $(shell $(PS5_PAYLOAD_SDK)/bin/prospero-llvm-config --bindir 2>/dev/null)/ld.lld
 CRT_CFLAGS := -ffreestanding -fno-builtin -nostdlib -fPIC -target x86_64-sie-ps5 -fno-plt -fno-stack-protector \
@@ -179,8 +181,8 @@ $(BUILD)/obj/gen/%.o: $(BUILD)/gen/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(OUT): $(OBJ) $(TN_LIBS) $(CRT1) Makefile
-	$(CC) $(CFLAGS) $(CRT_LINK) -o $@ $(OBJ) $(CRT1) $(TN_LIBS) $(LDLIBS)
+$(OUT): $(OBJ) $(TN_LIBS) $(CRT1) $(LIBC_OBJ) Makefile
+	$(CC) $(CFLAGS) $(CRT_LINK) -o $@ $(LIBC_OBJ) $(OBJ) $(CRT1) $(TN_LIBS) $(LDLIBS)
 
 ifdef CRT1
 $(CRT1): $(CRT_OBJ)
@@ -190,12 +192,20 @@ $(BUILD)/gen/crt/kernel.c: $(CRT_DIR)/kernel.c $(CRT_TABLE) tools/gen_crt_kernel
 	@mkdir -p $(dir $@)
 	$(PYTHON) tools/gen_crt_kernel.py $(CRT_DIR)/kernel.c $(CRT_TABLE) $@
 
-$(CRT_TABLE) $(CRT_RTLD):
+$(CRT_TABLE) $(CRT_RTLD) $(LIBC_CALLS):
 	$(error Run git submodule update --init upstream/ps5-payload-sdk)
 
 $(BUILD)/crt/kernel.o: $(BUILD)/gen/crt/kernel.c $(wildcard $(CRT_DIR)/*.h)
 	@mkdir -p $(dir $@)
 	$(CRT_CC) -c $(CRT_CFLAGS) -I$(CRT_DIR) -o $@ $<
+
+$(BUILD)/gen/crt/libc_syscalls.c: $(LIBC_CALLS) tools/gen_libc_syscalls.py
+	@mkdir -p $(dir $@)
+	$(PYTHON) tools/gen_libc_syscalls.py $(LIBC_CALLS) $@
+
+$(LIBC_OBJ): $(BUILD)/gen/crt/libc_syscalls.c
+	@mkdir -p $(dir $@)
+	$(CRT_CC) -c -w -target x86_64-sie-ps5 -fPIC -fno-plt -fno-stack-protector -fvisibility-nodllstorageclass=default -O1 -ffunction-sections -o $@ $<
 
 $(BUILD)/crt/rtld.o: $(CRT_RTLD) $(wildcard $(dir $(CRT_RTLD))*.h)
 	@mkdir -p $(dir $@)
@@ -250,6 +260,7 @@ test:
 	$(PYTHON) tests/e2e_discfix.py
 	$(PYTHON) tests/kernel_lock_test.py
 	$(PYTHON) tests/crt_kernel_test.py
+	$(PYTHON) tests/libc_syscalls_test.py
 	node tests/ui_time_test.js
 	$(PYTHON) tests/release_notes_test.py
 	$(PYTHON) tests/signin_check_test.py
